@@ -389,3 +389,42 @@ common_address = 2
         }
     }
 }
+
+#[test]
+fn households_and_congestion_points_are_read_and_checked() {
+    let toml = TOML.replace("name = \"Owner\"", "name = \"Owner\"\nhousehold = true");
+    let header =
+        "id,kind,technical_unit,owner,rated_kw,energy_kwh,malo,sr_id,tr_id,congestion_point\n";
+    let csv = format!(
+        "{header}a1,battery,tu1,o1,8,10,,,,ea1.2026-11.dso.example:cp-17\na2,pv,tu1,o1,5,,,,,ean.871685900012636543\na3,pv,tu1,o1,5,,,,,\n"
+    );
+    let p = parse(&toml, &csv).unwrap();
+    let a1 = p.asset(&AssetId::parse("a1").unwrap()).unwrap();
+    assert!(p.in_home(a1));
+    assert_eq!(
+        a1.congestion_point.as_deref(),
+        Some("ea1.2026-11.dso.example:cp-17")
+    );
+    let a3 = p.asset(&AssetId::parse("a3").unwrap()).unwrap();
+    assert_eq!(a3.congestion_point, None);
+
+    // The column is optional, and a business owner is not a household.
+    let p = parse(TOML, &format!("{HEADER}a1,pv,tu1,o1,5,,,,\n")).unwrap();
+    assert!(!p.in_home(p.asset(&AssetId::parse("a1").unwrap()).unwrap()));
+
+    for bad in [
+        "cp-17",
+        "ean.123",
+        "ea1.2026-1.dso.example:cp",
+        "ea1.2026-11.DSO.example:cp",
+        "ea1.2026-11.dso.example:",
+    ] {
+        let problems = parse(TOML, &format!("{header}a1,pv,tu1,o1,5,,,,,{bad}\n")).unwrap_err();
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.column == Some("congestion_point")),
+            "{bad}: {problems:?}"
+        );
+    }
+}

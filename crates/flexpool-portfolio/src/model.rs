@@ -66,6 +66,9 @@ pub struct Owner {
     pub id: OwnerId,
     /// Display name.
     pub name: String,
+    /// A household (a person): its units and meters are personal data (GDPR), and an
+    /// `erasure@1` may remove them.
+    pub household: bool,
 }
 
 /// A pool: the unit flexpool markets.
@@ -124,6 +127,9 @@ pub struct Asset {
     pub sr_id: Option<String>,
     /// Technische Ressource id.
     pub tr_id: Option<String>,
+    /// The UFTP entity address of the congestion point the asset sits behind, if it takes part
+    /// in a local flexibility market.
+    pub congestion_point: Option<String>,
 }
 
 /// A share of an asset's power and energy with its own owner.
@@ -176,6 +182,13 @@ impl Portfolio {
     #[must_use]
     pub fn asset(&self, id: &AssetId) -> Option<&Asset> {
         self.assets.get(id)
+    }
+
+    /// Whether an asset sits in a home: its owner is a household, so anything about the asset
+    /// alone is personal data.
+    #[must_use]
+    pub fn in_home(&self, asset: &Asset) -> bool {
+        self.owners.get(&asset.owner).is_some_and(|o| o.household)
     }
 
     /// The pool an asset belongs to (through its technical unit).

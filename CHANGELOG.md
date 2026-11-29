@@ -6,6 +6,13 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Portfolio: `household = true` on an `[[owner]]` marks a person; their units and meters are
+  personal data. `assets.csv` takes an optional `congestion_point` column, the UFTP entity address
+  an asset sits behind. The demo marks its household owner and puts its homes behind one
+  congestion point per region.
+
 ### Changed
 
 - The command line is the `flexpool` crate (was `flexpool-cli`) and no longer links the daemon:

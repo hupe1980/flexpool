@@ -28,6 +28,42 @@ const COLUMNS: [&str; 9] = [
     "tr_id",
 ];
 
+/// Columns a file may leave out.
+const OPTIONAL_COLUMNS: [&str; 1] = [
+    // The UFTP entity address of the congestion point the asset sits behind (flexibility market).
+    "congestion_point",
+];
+
+/// A UFTP entity address: `ean.<18 digits>` or `ea1.<yyyy-mm>.<domain>:<id>` (UFTP 3.1 § 4.2.2).
+fn entity_address(s: &str) -> bool {
+    if let Some(digits) = s.strip_prefix("ean.") {
+        return digits.len() == 18 && digits.bytes().all(|b| b.is_ascii_digit());
+    }
+    let Some(rest) = s.strip_prefix("ea1.") else {
+        return false;
+    };
+    let (month, rest) = rest.split_at_checked(7).unwrap_or(("", ""));
+    let month_ok = month.len() == 7
+        && month.bytes().enumerate().all(|(i, b)| {
+            if i == 4 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    let Some((domain, id)) = rest.strip_prefix('.').and_then(|r| r.split_once(':')) else {
+        return false;
+    };
+    month_ok
+        && s.len() <= 128
+        && !domain.is_empty()
+        && domain
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
+        && !id.is_empty()
+        && !id.chars().any(char::is_whitespace)
+}
+
 /// One problem in a portfolio.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
@@ -72,6 +108,8 @@ struct RawOwner {
     id: Spanned<String>,
     #[serde(default)]
     name: String,
+    #[serde(default)]
+    household: bool,
 }
 
 #[derive(Deserialize)]
@@ -234,6 +272,7 @@ pub fn parse(portfolio_toml: &str, assets_csv: &str) -> Result<Portfolio, Vec<Pr
                 Owner {
                     id,
                     name: o.name.clone(),
+                    household: o.household,
                 },
             );
         }
@@ -479,10 +518,18 @@ fn parse_assets(text: &str, p: &mut Portfolio, c: &mut Collector) {
             None => c.csv(1, Some(col), format!("missing column {col}")),
         }
     }
-    for extra in headers.iter().filter(|h| !COLUMNS.contains(&h.as_str())) {
+    for col in OPTIONAL_COLUMNS {
+        if let Some(i) = headers.iter().position(|h| h == col) {
+            index.insert(col, i);
+        }
+    }
+    for extra in headers
+        .iter()
+        .filter(|h| !COLUMNS.contains(&h.as_str()) && !OPTIONAL_COLUMNS.contains(&h.as_str()))
+    {
         c.csv(1, None, format!("unknown column {extra}"));
     }
-    if index.len() != COLUMNS.len() {
+    if COLUMNS.iter().any(|col| !index.contains_key(col)) {
         return;
     }
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
@@ -613,6 +660,16 @@ fn parse_assets(text: &str, p: &mut Portfolio, c: &mut Collector) {
         {
             c.csv(line, Some("tr_id"), format!("{t}: {e}"));
         }
+        let congestion_point = opt("congestion_point");
+        if let Some(cp) = &congestion_point
+            && !entity_address(cp)
+        {
+            c.csv(
+                line,
+                Some("congestion_point"),
+                format!("{cp:?} is not a UFTP entity address (ean.<18 digits> or ea1.<yyyy-mm>.<domain>:<id>)"),
+            );
+        }
         if let (Some(id), Some(kind), Some(technical_unit), Some(owner), Some(rated_kw)) =
             (id, kind, tu, owner, rated)
         {
@@ -628,6 +685,7 @@ fn parse_assets(text: &str, p: &mut Portfolio, c: &mut Collector) {
                     malo,
                     sr_id,
                     tr_id,
+                    congestion_point,
                 },
             );
         }

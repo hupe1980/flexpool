@@ -11,6 +11,7 @@ name = "Energiepark Süd"
 [[owner]]
 id = "haushalte"
 name = "Haushaltskunden"
+household = true
 
 [[pool]]
 id = "nord"
