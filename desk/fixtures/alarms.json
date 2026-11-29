@@ -1,0 +1,188 @@
+{
+  "at": "2025-10-01T10:57:00Z",
+  "alarms": [
+    {
+      "id": "alarm.pool-availability/sued",
+      "rule": "alarm.pool-availability",
+      "subject": "sued",
+      "priority": 1,
+      "state": "active-unacknowledged",
+      "raised_at": "2025-10-01T10:08:01Z",
+      "cleared_at": null,
+      "acknowledged_by": null,
+      "acknowledged_at": null,
+      "shelved": null,
+      "affected": 1,
+      "respond_minutes": 15,
+      "title": {
+        "de": "Pool S\u00fcd: weniger als 90 % der Leistung mit aktuellen Werten",
+        "en": "Pool S\u00fcd: less than 90 % of its power with current values"
+      },
+      "cause": {
+        "de": "Anlagen mit gro\u00dfer Nennleistung melden keine, veraltete oder unplausible Werte.",
+        "en": "Assets with large rated power report no, stale or implausible values."
+      },
+      "consequence": {
+        "de": "Die verf\u00fcgbare Flexibilit\u00e4t des Pools ist unbekannt; zugesagte Leistung kann ausbleiben.",
+        "en": "The pool's available flexibility is unknown; committed power may not be delivered."
+      },
+      "action": {
+        "de": "Betroffene Anlagen in Anlagen (Zustand) pr\u00fcfen, Verbindungen in Integrationen pr\u00fcfen, bei anhaltender St\u00f6rung Zusagen des Pools mit dem Handel abstimmen.",
+        "en": "Check the affected assets in Anlagen (status) and their connections in Integrationen; if it persists, agree the pool's commitments with trading."
+      }
+    },
+    {
+      "id": "alarm.asset-offline/home-nord-00008-ev",
+      "rule": "alarm.asset-offline",
+      "subject": "home-nord-00008-ev",
+      "priority": 3,
+      "state": "active-acknowledged",
+      "raised_at": "2025-10-01T09:35:00Z",
+      "cleared_at": null,
+      "acknowledged_by": "local@127.0.0.1",
+      "acknowledged_at": "2025-10-01T10:57:00Z",
+      "shelved": null,
+      "affected": 1,
+      "respond_minutes": 240,
+      "title": {
+        "de": "Anlage home-nord-00008-ev ohne Daten",
+        "en": "Asset home-nord-00008-ev without data"
+      },
+      "cause": {
+        "de": "Die Anlage liefert keine Werte, ihre Verbindung ist aber nicht als getrennt gemeldet.",
+        "en": "The asset delivers no values although its connection is not reported down."
+      },
+      "consequence": {
+        "de": "Die Anlage fehlt in den Summen ihres Pools.",
+        "en": "The asset is missing from its pool's totals."
+      },
+      "action": {
+        "de": "Im Laufe der Schicht kl\u00e4ren: Anlage, Zuordnung oder St\u00f6rung am Standort.",
+        "en": "Clear up during the shift: the asset, its mapping or a fault on site."
+      }
+    },
+    {
+      "id": "alarm.asset-stale/pv-sued-1",
+      "rule": "alarm.asset-stale",
+      "subject": "pv-sued-1",
+      "priority": 3,
+      "state": "active-unacknowledged",
+      "raised_at": "2025-10-01T10:11:01Z",
+      "cleared_at": null,
+      "acknowledged_by": null,
+      "acknowledged_at": null,
+      "shelved": null,
+      "affected": 1,
+      "respond_minutes": 240,
+      "title": {
+        "de": "Anlage pv-sued-1 meldet veraltete Werte",
+        "en": "Asset pv-sued-1 reports stale values"
+      },
+      "cause": {
+        "de": "Der letzte Wert ist \u00e4lter als erlaubt oder vom Ger\u00e4t als fraglich markiert \u2014 h\u00e4ufig eingefrorene Messung.",
+        "en": "The last value is older than allowed or marked questionable by the device \u2014 often a frozen measurement."
+      },
+      "consequence": {
+        "de": "Die Anlage z\u00e4hlt in keiner Summe.",
+        "en": "The asset counts in no total."
+      },
+      "action": {
+        "de": "Messung und Ger\u00e4tezeit am Standort pr\u00fcfen lassen.",
+        "en": "Have the measurement and the device's clock checked on site."
+      }
+    }
+  ],
+  "shelved": [],
+  "unacknowledged": {
+    "p1": 1,
+    "p2": 0,
+    "p3": 1
+  },
+  "recent": [
+    {
+      "seq": 5,
+      "at": "2025-10-01T10:57:00Z",
+      "kind": "note",
+      "alarm": null,
+      "priority": null,
+      "who": "local@127.0.0.1",
+      "text": "PV-Park S\u00fcd: Messung eingefroren, Betreiber informiert.",
+      "until": null,
+      "title": null,
+      "hash": "7e6c3de7c865ae3bde2447a16d890c9effe110bd5fbbe15a2c2a7e1f095310ca"
+    },
+    {
+      "seq": 4,
+      "at": "2025-10-01T10:57:00Z",
+      "kind": "acknowledged",
+      "alarm": "alarm.asset-offline/home-nord-00008-ev",
+      "priority": null,
+      "who": "local@127.0.0.1",
+      "text": null,
+      "until": null,
+      "title": null,
+      "hash": "b5f1a5012d0b12bf25cbbbca49b0f4679f23600d45a7fbb4594a28e34e97ff37"
+    },
+    {
+      "seq": 3,
+      "at": "2025-10-01T10:08:01Z",
+      "kind": "raised",
+      "alarm": "alarm.pool-availability/sued",
+      "priority": 1,
+      "who": null,
+      "text": null,
+      "until": null,
+      "title": null,
+      "hash": "cbcdbe8e3d816b0d708fe66fe32236d4f2972a9a697d64300a46edddc10ac7bc"
+    },
+    {
+      "seq": 2,
+      "at": "2025-10-01T10:11:01Z",
+      "kind": "raised",
+      "alarm": "alarm.asset-stale/pv-sued-1",
+      "priority": 3,
+      "who": null,
+      "text": null,
+      "until": null,
+      "title": null,
+      "hash": "ab66b04864b351d746acab4a54268a12e66fd40bb9d5c753125c5dd8ff2f2827"
+    },
+    {
+      "seq": 1,
+      "at": "2025-10-01T09:35:00Z",
+      "kind": "raised",
+      "alarm": "alarm.asset-offline/home-nord-00008-ev",
+      "priority": 3,
+      "who": null,
+      "text": null,
+      "until": null,
+      "title": null,
+      "hash": "0b139d7f792d5a0d93145655215de4e5a06b01c00f34fd34baea7903eae5090f"
+    }
+  ],
+  "kpis": {
+    "rate_per_10min": 0.02,
+    "target_per_10min": 1.0,
+    "peak_10min": 2,
+    "flood": false,
+    "flood_threshold": 10,
+    "standing": 0,
+    "top": [
+      {
+        "alarm": "alarm.asset-offline/home-nord-00008-ev",
+        "count": 1,
+        "chattering": false
+      },
+      {
+        "alarm": "alarm.asset-stale/pv-sued-1",
+        "count": 1,
+        "chattering": false
+      },
+      {
+        "alarm": "alarm.pool-availability/sued",
+        "count": 1,
+        "chattering": false
+      }
+    ]
+  }
+}

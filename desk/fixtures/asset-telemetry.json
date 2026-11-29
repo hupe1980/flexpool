@@ -1,0 +1,413 @@
+{
+  "at": "2025-10-01T10:57:00Z",
+  "day": "2025-10-01",
+  "day_start": "2025-09-30T22:00:00Z",
+  "day_end": "2025-10-01T22:00:00Z",
+  "quality": "good",
+  "offline_since": null,
+  "latest": {
+    "power": {
+      "value": 0.0,
+      "at": "2025-10-01T10:57:00Z",
+      "quality": "good",
+      "age_secs": 0
+    },
+    "soc": {
+      "value": 95.0,
+      "at": "2025-10-01T10:57:00Z",
+      "quality": "good",
+      "age_secs": 0
+    }
+  },
+  "quarters": [
+    {
+      "start": "2025-09-30T22:00:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-09-30T22:15:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-09-30T22:30:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-09-30T22:45:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-09-30T23:00:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-09-30T23:15:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-09-30T23:30:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-09-30T23:45:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T00:00:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T00:15:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T00:30:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T00:45:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T01:00:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T01:15:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T01:30:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T01:45:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T02:00:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T02:15:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T02:30:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T02:45:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T03:00:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T03:15:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T03:30:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T03:45:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T04:00:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T04:15:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T04:30:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T04:45:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T05:00:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T05:15:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T05:30:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T05:45:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T06:00:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T06:15:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T06:30:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T06:45:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T07:00:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T07:15:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T07:30:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T07:45:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 43.435,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T08:00:00Z",
+      "mean_power_kw": -5333.333,
+      "last_soc": 46.496,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T08:15:00Z",
+      "mean_power_kw": -10000.0,
+      "last_soc": 52.746,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T08:30:00Z",
+      "mean_power_kw": -10000.0,
+      "last_soc": 58.996,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T08:45:00Z",
+      "mean_power_kw": -10000.0,
+      "last_soc": 65.246,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T09:00:00Z",
+      "mean_power_kw": -10000.0,
+      "last_soc": 71.496,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T09:15:00Z",
+      "mean_power_kw": -10000.0,
+      "last_soc": 77.746,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T09:30:00Z",
+      "mean_power_kw": -10000.0,
+      "last_soc": 83.996,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T09:45:00Z",
+      "mean_power_kw": -10000.0,
+      "last_soc": 90.246,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T10:00:00Z",
+      "mean_power_kw": -7333.333,
+      "last_soc": 95.0,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T10:15:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 95.0,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T10:30:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 95.0,
+      "good_share": 1.0
+    },
+    {
+      "start": "2025-10-01T10:45:00Z",
+      "mean_power_kw": 0.0,
+      "last_soc": 95.0,
+      "good_share": 0.801
+    }
+  ],
+  "recent": [
+    {
+      "at": "2025-10-01T10:43:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:44:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:45:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:46:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:47:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:48:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:49:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:50:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:51:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:52:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:53:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:54:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:55:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:56:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    },
+    {
+      "at": "2025-10-01T10:57:00Z",
+      "power_kw": 0.0,
+      "soc": 95.0
+    }
+  ]
+}

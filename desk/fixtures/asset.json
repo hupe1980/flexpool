@@ -1,0 +1,54 @@
+{
+  "asset": {
+    "id": "bess-hamburg-1",
+    "kind": "battery",
+    "technical_unit": "bess-hamburg",
+    "pool": "nord",
+    "owner": "stadtwerke-nord",
+    "rated_kw": "20000",
+    "energy_kwh": "40000",
+    "malo": "50000000013",
+    "sr_id": "C0000000011",
+    "tr_id": null,
+    "quality": null
+  },
+  "technical_unit": {
+    "id": "bess-hamburg",
+    "name": "BESS Hamburg"
+  },
+  "technical_unit_tr_id": "D0000001000",
+  "reserve_group": {
+    "id": "nord-rg1",
+    "name": "RG Nord 1 (aFRR/FCR)"
+  },
+  "pool": {
+    "id": "nord",
+    "name": "Pool Nord"
+  },
+  "owner": {
+    "id": "stadtwerke-nord",
+    "name": "Stadtwerke Nord"
+  },
+  "slices": [
+    {
+      "id": "bess-hamburg-1-nord",
+      "owner": {
+        "id": "stadtwerke-nord",
+        "name": "Stadtwerke Nord"
+      },
+      "power_share": "0.5",
+      "energy_share": "0.5",
+      "implicit": false
+    },
+    {
+      "id": "bess-hamburg-1-sued",
+      "owner": {
+        "id": "energiepark-sued",
+        "name": "Energiepark S\u00fcd"
+      },
+      "power_share": "0.5",
+      "energy_share": "0.5",
+      "implicit": false
+    }
+  ]
+}

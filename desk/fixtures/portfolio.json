@@ -1,0 +1,50 @@
+{
+  "pools": [
+    {
+      "id": "nord",
+      "name": "Pool Nord",
+      "assets": 201,
+      "rated_kw": "46470.8",
+      "energy_kwh": "91198.2",
+      "kinds": {
+        "battery": 121,
+        "ev-charger": 17,
+        "heat-pump": 23,
+        "pv": 40
+      },
+      "technical_units": 3,
+      "reserve_groups": [
+        {
+          "id": "nord-rg1",
+          "name": "RG Nord 1 (aFRR/FCR)",
+          "technical_units": 2
+        }
+      ]
+    },
+    {
+      "id": "sued",
+      "name": "Pool S\u00fcd",
+      "assets": 199,
+      "rated_kw": "38979.0",
+      "energy_kwh": "26222.0",
+      "kinds": {
+        "battery": 126,
+        "ev-charger": 14,
+        "heat-pump": 23,
+        "pv": 36
+      },
+      "technical_units": 2,
+      "reserve_groups": [
+        {
+          "id": "sued-rg1",
+          "name": "RG S\u00fcd 1 (FCR)",
+          "technical_units": 1
+        }
+      ]
+    }
+  ],
+  "owners": 3,
+  "assets": 400,
+  "rated_kw": "85449.8",
+  "energy_kwh": "117420.2"
+}

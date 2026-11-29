@@ -1,0 +1,16 @@
+{
+  "seq": 1,
+  "at": "2025-10-01T08:00:00Z",
+  "by": "local@127.0.0.1",
+  "day": "2025-10-02",
+  "model": "blend",
+  "risk": "balanced",
+  "issued_at": "2025-10-01T08:00:00Z",
+  "settings": { "round_trip_percent": 88, "cycle_cost": 0, "max_order_mw": 0 },
+  "rules_recorded": "0c35569d3fe57cbdba63b4157f20d43069a44876738504a75f01131b1f80fd75",
+  "rules_now": "0c35569d3fe57cbdba63b4157f20d43069a44876738504a75f01131b1f80fd75",
+  "digest_recorded": "dd0daf802eca7380077a223fdf45afc7feb0ece8f9341f75028300feb6e7d33b",
+  "digest_recomputed": "dd0daf802eca7380077a223fdf45afc7feb0ece8f9341f75028300feb6e7d33b",
+  "identical": true,
+  "differences": []
+}

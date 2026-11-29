@@ -1,0 +1,53 @@
+{
+  "at": "2025-10-01T10:57:00Z",
+  "pools": [
+    {
+      "id": "nord",
+      "name": "Pool Nord",
+      "feed_in_kw": 327.703,
+      "consumption_kw": 60.315,
+      "net_kw": 267.388,
+      "stored_kwh": 86629.961,
+      "assets": 201,
+      "included": 200,
+      "by_quality": {
+        "good": 200,
+        "stale": 0,
+        "invalid": 0,
+        "offline": 1
+      }
+    },
+    {
+      "id": "sued",
+      "name": "Pool S\u00fcd",
+      "feed_in_kw": 314.255,
+      "consumption_kw": 48.283,
+      "net_kw": 265.972,
+      "stored_kwh": 24907.378,
+      "assets": 199,
+      "included": 198,
+      "by_quality": {
+        "good": 198,
+        "stale": 1,
+        "invalid": 0,
+        "offline": 0
+      }
+    }
+  ],
+  "total": {
+    "id": null,
+    "name": null,
+    "feed_in_kw": 641.958,
+    "consumption_kw": 108.598,
+    "net_kw": 533.36,
+    "stored_kwh": 111537.339,
+    "assets": 400,
+    "included": 398,
+    "by_quality": {
+      "good": 398,
+      "stale": 1,
+      "invalid": 0,
+      "offline": 1
+    }
+  }
+}

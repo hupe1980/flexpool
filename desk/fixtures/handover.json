@@ -1,0 +1,162 @@
+{
+  "from": "2025-09-30T10:57:00Z",
+  "to": "2025-10-01T10:57:00Z",
+  "active": [
+    {
+      "id": "alarm.pool-availability/sued",
+      "rule": "alarm.pool-availability",
+      "subject": "sued",
+      "priority": 1,
+      "state": "active-unacknowledged",
+      "raised_at": "2025-10-01T10:08:01Z",
+      "cleared_at": null,
+      "acknowledged_by": null,
+      "acknowledged_at": null,
+      "shelved": null,
+      "affected": 1,
+      "respond_minutes": 15,
+      "title": {
+        "de": "Pool Süd: weniger als 90 % der Leistung mit aktuellen Werten",
+        "en": "Pool Süd: less than 90 % of its power with current values"
+      },
+      "cause": {
+        "de": "Anlagen mit großer Nennleistung melden keine, veraltete oder unplausible Werte.",
+        "en": "Assets with large rated power report no, stale or implausible values."
+      },
+      "consequence": {
+        "de": "Die verfügbare Flexibilität des Pools ist unbekannt; zugesagte Leistung kann ausbleiben.",
+        "en": "The pool's available flexibility is unknown; committed power may not be delivered."
+      },
+      "action": {
+        "de": "Betroffene Anlagen in Anlagen (Zustand) prüfen, Verbindungen in Integrationen prüfen, bei anhaltender Störung Zusagen des Pools mit dem Handel abstimmen.",
+        "en": "Check the affected assets in Anlagen (status) and their connections in Integrationen; if it persists, agree the pool's commitments with trading."
+      }
+    },
+    {
+      "id": "alarm.asset-offline/home-nord-00008-ev",
+      "rule": "alarm.asset-offline",
+      "subject": "home-nord-00008-ev",
+      "priority": 3,
+      "state": "active-unacknowledged",
+      "raised_at": "2025-10-01T09:35:00Z",
+      "cleared_at": null,
+      "acknowledged_by": null,
+      "acknowledged_at": null,
+      "shelved": null,
+      "affected": 1,
+      "respond_minutes": 240,
+      "title": {
+        "de": "Anlage home-nord-00008-ev ohne Daten",
+        "en": "Asset home-nord-00008-ev without data"
+      },
+      "cause": {
+        "de": "Die Anlage liefert keine Werte, ihre Verbindung ist aber nicht als getrennt gemeldet.",
+        "en": "The asset delivers no values although its connection is not reported down."
+      },
+      "consequence": {
+        "de": "Die Anlage fehlt in den Summen ihres Pools.",
+        "en": "The asset is missing from its pool's totals."
+      },
+      "action": {
+        "de": "Im Laufe der Schicht klären: Anlage, Zuordnung oder Störung am Standort.",
+        "en": "Clear up during the shift: the asset, its mapping or a fault on site."
+      }
+    },
+    {
+      "id": "alarm.asset-stale/pv-sued-1",
+      "rule": "alarm.asset-stale",
+      "subject": "pv-sued-1",
+      "priority": 3,
+      "state": "active-unacknowledged",
+      "raised_at": "2025-10-01T10:11:01Z",
+      "cleared_at": null,
+      "acknowledged_by": null,
+      "acknowledged_at": null,
+      "shelved": null,
+      "affected": 1,
+      "respond_minutes": 240,
+      "title": {
+        "de": "Anlage pv-sued-1 meldet veraltete Werte",
+        "en": "Asset pv-sued-1 reports stale values"
+      },
+      "cause": {
+        "de": "Der letzte Wert ist älter als erlaubt oder vom Gerät als fraglich markiert — häufig eingefrorene Messung.",
+        "en": "The last value is older than allowed or marked questionable by the device — often a frozen measurement."
+      },
+      "consequence": {
+        "de": "Die Anlage zählt in keiner Summe.",
+        "en": "The asset counts in no total."
+      },
+      "action": {
+        "de": "Messung und Gerätezeit am Standort prüfen lassen.",
+        "en": "Have the measurement and the device's clock checked on site."
+      }
+    }
+  ],
+  "shelved": [],
+  "raised": [
+    {
+      "seq": 3,
+      "at": "2025-10-01T10:11:01Z",
+      "kind": "raised",
+      "alarm": "alarm.asset-stale/pv-sued-1",
+      "priority": 3,
+      "who": null,
+      "text": null,
+      "until": null,
+      "title": {
+        "de": "Anlage pv-sued-1 meldet veraltete Werte",
+        "en": "Asset pv-sued-1 reports stale values"
+      },
+      "hash": "710582a92ea42871d8d2627d2142c5cb8bd3bda2a83f5dda4a0b60a621fba2c7"
+    },
+    {
+      "seq": 4,
+      "at": "2025-10-01T10:08:01Z",
+      "kind": "raised",
+      "alarm": "alarm.pool-availability/sued",
+      "priority": 1,
+      "who": null,
+      "text": null,
+      "until": null,
+      "title": {
+        "de": "Pool Süd: weniger als 90 % der Leistung mit aktuellen Werten",
+        "en": "Pool Süd: less than 90 % of its power with current values"
+      },
+      "hash": "63b14934be58bcf1f75c23b72b76314db3c2f7d67ca01be091a437ef5a8d7820"
+    },
+    {
+      "seq": 2,
+      "at": "2025-10-01T09:35:00Z",
+      "kind": "raised",
+      "alarm": "alarm.asset-offline/home-nord-00008-ev",
+      "priority": 3,
+      "who": null,
+      "text": null,
+      "until": null,
+      "title": {
+        "de": "Anlage home-nord-00008-ev ohne Daten",
+        "en": "Asset home-nord-00008-ev without data"
+      },
+      "hash": "52682e4d6c4943a6fd6851d1c50c2b5cc9d08ca93ed427720dca96b2e59b47c3"
+    }
+  ],
+  "cleared": [],
+  "notes": [],
+  "trading": [
+    {
+      "seq": 1,
+      "at": "2025-10-01T08:00:00Z",
+      "kind": "released",
+      "alarm": null,
+      "priority": null,
+      "who": "local@127.0.0.1",
+      "text": "2025-10-02 blend balanced issued 2025-10-01T08:00:00Z: 68 orders, 461.5 MWh, purchase at most 27306 EUR, sha256:dd0daf802eca7380077a223fdf45afc7feb0ece8f9341f75028300feb6e7d33b",
+      "until": null,
+      "title": null,
+      "hash": "ef758cede92396a7de6bb5b863076756c5030745b30b44342f24d97841ca326a"
+    }
+  ],
+  "accepted": null,
+  "raised_by_priority": [1, 0, 2]
+}

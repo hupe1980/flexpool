@@ -1,0 +1,72 @@
+{
+  "day": "2025-10-02",
+  "now": "2025-10-01T10:57:00Z",
+  "gate": "2025-10-01T10:00:00Z",
+  "gate_passed": true,
+  "published": true,
+  "halt": { "halted": false, "since": null, "by": null, "reason": null },
+  "limits": { "max_order_mw": 0, "max_day_buy_eur": 0 },
+  "plan": {
+    "model": "blend",
+    "risk": "balanced",
+    "issued_at": "2025-10-01T10:00:00Z",
+    "orders": 68,
+    "mwh": 461.47,
+    "buy_eur": 27306.42
+  },
+  "plan_problem": null,
+  "checks": [
+    { "id": "order-size", "passed": true, "value": 45.8, "limit": null, "detail": null },
+    { "id": "day-buy", "passed": true, "value": 27306.42, "limit": null, "detail": null },
+    {
+      "id": "price-limits",
+      "passed": true,
+      "value": 0.0,
+      "limit": 0.0,
+      "detail": "-500 … 4000 EUR/MWh"
+    },
+    { "id": "units", "passed": true, "value": 0.0, "limit": 0.0, "detail": null },
+    {
+      "id": "gate",
+      "passed": false,
+      "value": -3420.0,
+      "limit": 0.0,
+      "detail": "2025-10-01T10:00:00Z"
+    },
+    { "id": "halt", "passed": true, "value": 0.0, "limit": 0.0, "detail": null }
+  ],
+  "can_release": false,
+  "release": {
+    "model": "blend",
+    "risk": "balanced",
+    "issued_at": "2025-10-01T08:00:00Z",
+    "at": "2025-10-01T08:00:00Z",
+    "by": "local@127.0.0.1",
+    "digest": "dd0daf802eca7380077a223fdf45afc7feb0ece8f9341f75028300feb6e7d33b",
+    "orders": 68,
+    "mwh": 461.47,
+    "buy_eur": 27306.42,
+    "withdrawn_at": null,
+    "withdrawn_by": null
+  },
+  "positions": [
+    {
+      "pool": "nord",
+      "name": "Pool Nord",
+      "bought_mwh": 191.02,
+      "sold_mwh": 168.12,
+      "pnl": 8161.36,
+      "filled": 34,
+      "orders": 34
+    },
+    {
+      "pool": "sued",
+      "name": "Pool Süd",
+      "bought_mwh": 54.43,
+      "sold_mwh": 47.9,
+      "pnl": 2338.9,
+      "filled": 34,
+      "orders": 34
+    }
+  ]
+}

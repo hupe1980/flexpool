@@ -1,0 +1,95 @@
+/*
+ * flexpool Desk tokens. The base — surfaces, text, the one accent, status, type, motion — is mako's
+ * desk file, copied verbatim (PROVENANCE.md, `npm run drift`). What an operations console needs and
+ * a back office does not is added here: alarm priorities, data quality, modes, and a muted palette
+ * for chart series that never reuses a status hue.
+ */
+@import "./mako-tokens.css";
+
+:root {
+  /* Alarm priorities (ISA-18.2): always icon + word + shape, never colour alone. */
+  --p1: var(--critical);
+  /* Text on a solid critical surface (the kill switch, the halt banner): contrast in both themes. */
+  --text-on-critical: light-dark(#ffffff, #1f0003);
+  --p1-fill: var(--critical-fill);
+  --p2: var(--soon);
+  --p2-fill: var(--soon-fill);
+  --p3: var(--info);
+  --p3-fill: var(--info-fill);
+
+  /* Data quality: a live value is plain text; stale is muted and hatched; bad is struck. */
+  --quality-stale: var(--text-2);
+  --quality-hatch: repeating-linear-gradient(
+    135deg,
+    transparent 0 6px,
+    light-dark(rgb(0 0 0 / 0.04), rgb(255 255 255 / 0.05)) 6px 12px
+  );
+
+  /* Modes: the badge every pool and the sandbox wear. */
+  --mode-sandbox: light-dark(#6b4e00, #f5c84c);
+  --mode-sandbox-fill: light-dark(rgb(107 78 0 / 0.1), rgb(245 200 76 / 0.14));
+  --mode-paper: var(--info);
+  --mode-paper-fill: var(--info-fill);
+  --mode-live: var(--done);
+  --mode-live-fill: var(--done-fill);
+  --mode-manual: var(--critical);
+  --mode-manual-fill: var(--critical-fill);
+
+  /* Muted data palette for chart series — distinct from every status hue. */
+  --series-1: light-dark(#3f5f8a, #8fb3e0);
+  --series-2: light-dark(#7a5c99, #c2a8e0);
+  --series-3: light-dark(#4f7a6a, #9ccdb9);
+  --series-4: light-dark(#8a6a3f, #e0c08f);
+  --series-band: light-dark(rgb(63 95 138 / 0.12), rgb(143 179 224 / 0.16));
+  --now-line: var(--accent);
+  --gate-line: light-dark(rgb(0 0 0 / 0.28), rgb(255 255 255 / 0.32));
+}
+
+@theme inline {
+  --color-p1: var(--p1);
+  --color-p1-fill: var(--p1-fill);
+  --color-mode-sandbox: var(--mode-sandbox);
+  --color-mode-sandbox-fill: var(--mode-sandbox-fill);
+  --color-series-1: var(--series-1);
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-feature-settings: "tnum" 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.stale {
+  color: var(--quality-stale);
+  background-image: var(--quality-hatch);
+}
+
+kbd {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.75rem;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--separator);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface);
+}
+
+/* A key hint inside a filled button takes the button's colours, not a white chip. */
+button kbd {
+  background: transparent;
+  border-color: currentColor;
+  color: inherit;
+  opacity: 0.8;
+}

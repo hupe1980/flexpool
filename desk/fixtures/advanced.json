@@ -1,0 +1,11 @@
+{
+  "now": "2025-10-01T10:57:00Z",
+  "fired": [
+    {
+      "at": "2025-10-01T10:57:00Z",
+      "kind": "published",
+      "id": "da.prices"
+    }
+  ],
+  "finished": false
+}

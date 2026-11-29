@@ -1,0 +1,2520 @@
+{
+  "beta": 0.5,
+  "committed": true,
+  "correlation": 0.97,
+  "day": "2025-10-02",
+  "gate": "2025-10-01T10:00:00Z",
+  "issued_at": "2025-10-01T10:00:00Z",
+  "minutes": 15,
+  "model": "blend",
+  "models": ["blend", "naive-day", "naive-week"],
+  "pools": [
+    {
+      "energy_mwh": 91.2,
+      "idle": false,
+      "name": "Pool Nord",
+      "orders": [
+        {
+          "expected_price": 95.91,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "66.1",
+          "mw": "45.8",
+          "price": 84.72,
+          "side": "sell",
+          "start": "2025-10-01T22:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 94.82,
+          "filled": true,
+          "filled_mw": 33.7,
+          "limit": "63.05",
+          "mw": "33.7",
+          "price": 83.73,
+          "side": "sell",
+          "start": "2025-10-01T22:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 93.9,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "71.5",
+          "mw": "45.8",
+          "price": 72.33,
+          "side": "sell",
+          "start": "2025-10-01T23:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 80.0,
+          "filled": true,
+          "filled_mw": 39.5,
+          "limit": "126.38",
+          "mw": "39.5",
+          "price": 65.87,
+          "side": "buy",
+          "start": "2025-10-02T00:45:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 76.02,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "142.99",
+          "mw": "45.8",
+          "price": 65.46,
+          "side": "buy",
+          "start": "2025-10-02T01:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 76.86,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "146.49",
+          "mw": "45.8",
+          "price": 61.09,
+          "side": "buy",
+          "start": "2025-10-02T01:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 77.72,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "146.66",
+          "mw": "45.8",
+          "price": 67.27,
+          "side": "buy",
+          "start": "2025-10-02T01:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 75.46,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "140.31",
+          "mw": "45.8",
+          "price": 61.7,
+          "side": "buy",
+          "start": "2025-10-02T01:45:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 79.63,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "122.25",
+          "mw": "45.8",
+          "price": 63.29,
+          "side": "buy",
+          "start": "2025-10-02T02:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 80.65,
+          "filled": true,
+          "filled_mw": 29.3,
+          "limit": "119.22",
+          "mw": "29.3",
+          "price": 64.87,
+          "side": "buy",
+          "start": "2025-10-02T02:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 125.67,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "97.75",
+          "mw": "45.8",
+          "price": 108.51,
+          "side": "sell",
+          "start": "2025-10-02T05:15:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 126.13,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "96.55",
+          "mw": "45.8",
+          "price": 115.89,
+          "side": "sell",
+          "start": "2025-10-02T05:30:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 124.04,
+          "filled": true,
+          "filled_mw": 20.9,
+          "limit": "92.02",
+          "mw": "20.9",
+          "price": 119.99,
+          "side": "sell",
+          "start": "2025-10-02T05:45:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 127.7,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "87.42",
+          "mw": "45.8",
+          "price": 119.33,
+          "side": "sell",
+          "start": "2025-10-02T06:00:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 127.85,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "86.23",
+          "mw": "45.8",
+          "price": 119.89,
+          "side": "sell",
+          "start": "2025-10-02T06:15:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 123.33,
+          "filled": true,
+          "filled_mw": 23.7,
+          "limit": "84.54",
+          "mw": "23.7",
+          "price": 112.97,
+          "side": "sell",
+          "start": "2025-10-02T06:30:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 125.35,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "89.82",
+          "mw": "45.8",
+          "price": 108.1,
+          "side": "sell",
+          "start": "2025-10-02T06:45:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 26.66,
+          "filled": true,
+          "filled_mw": 36.1,
+          "limit": "83.96",
+          "mw": "36.1",
+          "price": 51.4,
+          "side": "buy",
+          "start": "2025-10-02T10:00:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 22.09,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "81.9",
+          "mw": "45.8",
+          "price": 45.63,
+          "side": "buy",
+          "start": "2025-10-02T10:15:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 22.84,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "81.95",
+          "mw": "45.8",
+          "price": 37.91,
+          "side": "buy",
+          "start": "2025-10-02T10:30:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 25.32,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "83.41",
+          "mw": "45.8",
+          "price": 46.1,
+          "side": "buy",
+          "start": "2025-10-02T10:45:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 19.52,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "88.86",
+          "mw": "45.8",
+          "price": 35.87,
+          "side": "buy",
+          "start": "2025-10-02T11:00:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 20.26,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "87.2",
+          "mw": "45.8",
+          "price": 42.6,
+          "side": "buy",
+          "start": "2025-10-02T11:15:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 17.62,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "85.99",
+          "mw": "45.8",
+          "price": 50.55,
+          "side": "buy",
+          "start": "2025-10-02T11:45:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 143.67,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "109.68",
+          "mw": "45.8",
+          "price": 135.28,
+          "side": "sell",
+          "start": "2025-10-02T16:30:00Z",
+          "water_value": 133.51
+        },
+        {
+          "expected_price": 145.93,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "109.89",
+          "mw": "45.8",
+          "price": 134.07,
+          "side": "sell",
+          "start": "2025-10-02T16:45:00Z",
+          "water_value": 133.51
+        },
+        {
+          "expected_price": 151.72,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "123.73",
+          "mw": "45.8",
+          "price": 138.41,
+          "side": "sell",
+          "start": "2025-10-02T17:00:00Z",
+          "water_value": 133.51
+        },
+        {
+          "expected_price": 150.04,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "123.92",
+          "mw": "45.8",
+          "price": 138.94,
+          "side": "sell",
+          "start": "2025-10-02T17:15:00Z",
+          "water_value": 133.51
+        },
+        {
+          "expected_price": 148.15,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "119.19",
+          "mw": "45.8",
+          "price": 137.34,
+          "side": "sell",
+          "start": "2025-10-02T17:30:00Z",
+          "water_value": 133.51
+        },
+        {
+          "expected_price": 143.82,
+          "filled": true,
+          "filled_mw": 44.6,
+          "limit": "114.85",
+          "mw": "44.6",
+          "price": 123.62,
+          "side": "sell",
+          "start": "2025-10-02T17:45:00Z",
+          "water_value": 133.51
+        },
+        {
+          "expected_price": 94.62,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "114.53",
+          "mw": "45.8",
+          "price": 81.66,
+          "side": "buy",
+          "start": "2025-10-02T20:00:00Z",
+          "water_value": 101.84
+        },
+        {
+          "expected_price": 94.12,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "118.01",
+          "mw": "45.8",
+          "price": 84.11,
+          "side": "buy",
+          "start": "2025-10-02T21:00:00Z",
+          "water_value": 101.84
+        },
+        {
+          "expected_price": 94.29,
+          "filled": true,
+          "filled_mw": 18.0,
+          "limit": "118.2",
+          "mw": "18",
+          "price": 85.74,
+          "side": "buy",
+          "start": "2025-10-02T21:30:00Z",
+          "water_value": 101.84
+        },
+        {
+          "expected_price": 92.09,
+          "filled": true,
+          "filled_mw": 45.8,
+          "limit": "117.53",
+          "mw": "45.8",
+          "price": 79.29,
+          "side": "buy",
+          "start": "2025-10-02T21:45:00Z",
+          "water_value": 101.84
+        }
+      ],
+      "pool": "nord",
+      "power_mw": 45.82,
+      "result": { "capture": 0.9214, "paper": 8161.36, "perfect": 8857.71 },
+      "revenue": { "cvar10": 6693.98, "expected": 10531.34, "p10": 7068.57, "p90": 14701.46 },
+      "steps": [
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 45.82,
+          "expected_price": 95.91,
+          "price": 84.72,
+          "soc_percent": 36.61,
+          "start": "2025-10-01T22:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 94.44,
+          "price": 85.86,
+          "soc_percent": 36.61,
+          "start": "2025-10-01T22:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 33.71,
+          "expected_price": 94.82,
+          "price": 83.73,
+          "soc_percent": 26.76,
+          "start": "2025-10-01T22:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 91.6,
+          "price": 84.32,
+          "soc_percent": 26.76,
+          "start": "2025-10-01T22:45:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 93.5,
+          "price": 77.1,
+          "soc_percent": 26.76,
+          "start": "2025-10-01T23:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 45.82,
+          "expected_price": 93.9,
+          "price": 72.33,
+          "soc_percent": 13.37,
+          "start": "2025-10-01T23:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 90.68,
+          "price": 81.04,
+          "soc_percent": 13.37,
+          "start": "2025-10-01T23:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 89.47,
+          "price": 75.01,
+          "soc_percent": 13.37,
+          "start": "2025-10-01T23:45:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 85.27,
+          "price": 71.21,
+          "soc_percent": 13.37,
+          "start": "2025-10-02T00:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 85.27,
+          "price": 73.31,
+          "soc_percent": 13.37,
+          "start": "2025-10-02T00:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 84.46,
+          "price": 63.38,
+          "soc_percent": 13.37,
+          "start": "2025-10-02T00:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 39.54,
+          "discharge_mw": 0.0,
+          "expected_price": 80.0,
+          "price": 65.87,
+          "soc_percent": 23.54,
+          "start": "2025-10-02T00:45:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 76.02,
+          "price": 65.46,
+          "soc_percent": 35.32,
+          "start": "2025-10-02T01:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 76.86,
+          "price": 61.09,
+          "soc_percent": 47.1,
+          "start": "2025-10-02T01:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 77.72,
+          "price": 67.27,
+          "soc_percent": 58.88,
+          "start": "2025-10-02T01:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 75.46,
+          "price": 61.7,
+          "soc_percent": 70.67,
+          "start": "2025-10-02T01:45:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 79.63,
+          "price": 63.29,
+          "soc_percent": 82.45,
+          "start": "2025-10-02T02:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 80.84,
+          "price": 71.53,
+          "soc_percent": 82.45,
+          "start": "2025-10-02T02:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 29.36,
+          "discharge_mw": 0.0,
+          "expected_price": 80.65,
+          "price": 64.87,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T02:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 87.04,
+          "price": 70.16,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T02:45:00Z",
+          "water_value": 92.01
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 86.87,
+          "price": 77.38,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T03:00:00Z",
+          "water_value": 92.88
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 85.38,
+          "price": 79.68,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T03:15:00Z",
+          "water_value": 93.83
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 91.28,
+          "price": 75.54,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T03:30:00Z",
+          "water_value": 95.77
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 90.02,
+          "price": 84.16,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T03:45:00Z",
+          "water_value": 97.76
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 101.55,
+          "price": 92.73,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T04:00:00Z",
+          "water_value": 103.83
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 105.97,
+          "price": 88.84,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T04:15:00Z",
+          "water_value": 107.56
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 103.79,
+          "price": 92.84,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T04:30:00Z",
+          "water_value": 110.2
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 106.64,
+          "price": 96.6,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T04:45:00Z",
+          "water_value": 113.55
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 119.02,
+          "price": 106.74,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T05:00:00Z",
+          "water_value": 118.54
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 45.82,
+          "expected_price": 125.67,
+          "price": 108.51,
+          "soc_percent": 76.61,
+          "start": "2025-10-02T05:15:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 45.82,
+          "expected_price": 126.13,
+          "price": 115.89,
+          "soc_percent": 63.22,
+          "start": "2025-10-02T05:30:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 20.91,
+          "expected_price": 124.04,
+          "price": 119.99,
+          "soc_percent": 57.11,
+          "start": "2025-10-02T05:45:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 45.82,
+          "expected_price": 127.7,
+          "price": 119.33,
+          "soc_percent": 43.72,
+          "start": "2025-10-02T06:00:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 45.82,
+          "expected_price": 127.85,
+          "price": 119.89,
+          "soc_percent": 30.33,
+          "start": "2025-10-02T06:15:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 23.76,
+          "expected_price": 123.33,
+          "price": 112.97,
+          "soc_percent": 23.39,
+          "start": "2025-10-02T06:30:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 45.82,
+          "expected_price": 125.35,
+          "price": 108.1,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T06:45:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 108.74,
+          "price": 110.21,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T07:00:00Z",
+          "water_value": 116.7
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 107.94,
+          "price": 98.62,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T07:15:00Z",
+          "water_value": 113.57
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 105.71,
+          "price": 91.91,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T07:30:00Z",
+          "water_value": 110.3
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 103.42,
+          "price": 82.65,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T07:45:00Z",
+          "water_value": 106.37
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 87.49,
+          "price": 80.16,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T08:00:00Z",
+          "water_value": 98.46
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 83.73,
+          "price": 80.67,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T08:15:00Z",
+          "water_value": 94.01
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 81.67,
+          "price": 74.41,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T08:30:00Z",
+          "water_value": 90.49
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 78.08,
+          "price": 69.25,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T08:45:00Z",
+          "water_value": 85.78
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 53.26,
+          "price": 67.91,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T09:00:00Z",
+          "water_value": 68.66
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 51.68,
+          "price": 59.85,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T09:15:00Z",
+          "water_value": 65.87
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 51.65,
+          "price": 52.47,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T09:30:00Z",
+          "water_value": 63.78
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 49.43,
+          "price": 55.06,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T09:45:00Z",
+          "water_value": 60.53
+        },
+        {
+          "charge_mw": 36.18,
+          "discharge_mw": 0.0,
+          "expected_price": 26.66,
+          "price": 51.4,
+          "soc_percent": 19.31,
+          "start": "2025-10-02T10:00:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 22.09,
+          "price": 45.63,
+          "soc_percent": 31.09,
+          "start": "2025-10-02T10:15:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 22.84,
+          "price": 37.91,
+          "soc_percent": 42.87,
+          "start": "2025-10-02T10:30:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 25.32,
+          "price": 46.1,
+          "soc_percent": 54.65,
+          "start": "2025-10-02T10:45:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 19.52,
+          "price": 35.87,
+          "soc_percent": 66.44,
+          "start": "2025-10-02T11:00:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 20.26,
+          "price": 42.6,
+          "soc_percent": 78.22,
+          "start": "2025-10-02T11:15:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 21.74,
+          "price": 39.95,
+          "soc_percent": 78.22,
+          "start": "2025-10-02T11:30:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 17.62,
+          "price": 50.55,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T11:45:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 25.85,
+          "price": 48.07,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T12:00:00Z",
+          "water_value": 51.07
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 31.11,
+          "price": 49.63,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T12:15:00Z",
+          "water_value": 51.56
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 32.21,
+          "price": 56.65,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T12:30:00Z",
+          "water_value": 52.01
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 30.89,
+          "price": 64.17,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T12:45:00Z",
+          "water_value": 52.45
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 57.26,
+          "price": 65.51,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T13:00:00Z",
+          "water_value": 67.36
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 55.52,
+          "price": 68.78,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T13:15:00Z",
+          "water_value": 69.35
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 61.25,
+          "price": 68.01,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T13:30:00Z",
+          "water_value": 71.94
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 60.61,
+          "price": 75.94,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T13:45:00Z",
+          "water_value": 73.99
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 78.89,
+          "price": 75.0,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T14:00:00Z",
+          "water_value": 81.34
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 77.09,
+          "price": 82.19,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T14:15:00Z",
+          "water_value": 83.57
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 78.84,
+          "price": 88.23,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T14:30:00Z",
+          "water_value": 86.3
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 84.89,
+          "price": 91.74,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T14:45:00Z",
+          "water_value": 91.61
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 109.88,
+          "price": 93.49,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T15:00:00Z",
+          "water_value": 110.08
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 111.38,
+          "price": 100.84,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T15:15:00Z",
+          "water_value": 114.56
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 117.0,
+          "price": 114.71,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T15:30:00Z",
+          "water_value": 119.03
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 118.9,
+          "price": 110.69,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T15:45:00Z",
+          "water_value": 123.36
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 138.36,
+          "price": 127.13,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T16:00:00Z",
+          "water_value": 132.07
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 138.16,
+          "price": 134.86,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T16:15:00Z",
+          "water_value": 132.89
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 45.82,
+          "expected_price": 143.67,
+          "price": 135.28,
+          "soc_percent": 76.61,
+          "start": "2025-10-02T16:30:00Z",
+          "water_value": 133.51
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 45.82,
+          "expected_price": 145.93,
+          "price": 134.07,
+          "soc_percent": 63.22,
+          "start": "2025-10-02T16:45:00Z",
+          "water_value": 133.51
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 45.82,
+          "expected_price": 151.72,
+          "price": 138.41,
+          "soc_percent": 49.83,
+          "start": "2025-10-02T17:00:00Z",
+          "water_value": 133.51
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 45.82,
+          "expected_price": 150.04,
+          "price": 138.94,
+          "soc_percent": 36.44,
+          "start": "2025-10-02T17:15:00Z",
+          "water_value": 133.51
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 45.82,
+          "expected_price": 148.15,
+          "price": 137.34,
+          "soc_percent": 23.05,
+          "start": "2025-10-02T17:30:00Z",
+          "water_value": 133.51
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 44.67,
+          "expected_price": 143.82,
+          "price": 123.62,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T17:45:00Z",
+          "water_value": 133.51
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 133.88,
+          "price": 128.63,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T18:00:00Z",
+          "water_value": 130.47
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 127.31,
+          "price": 120.42,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T18:15:00Z",
+          "water_value": 126.82
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 127.32,
+          "price": 113.79,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T18:30:00Z",
+          "water_value": 123.84
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 123.91,
+          "price": 100.63,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T18:45:00Z",
+          "water_value": 120.27
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 110.67,
+          "price": 96.43,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T19:00:00Z",
+          "water_value": 113.62
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 112.79,
+          "price": 95.22,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T19:15:00Z",
+          "water_value": 111.32
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 110.82,
+          "price": 90.96,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T19:30:00Z",
+          "water_value": 108.81
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 109.62,
+          "price": 86.01,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T19:45:00Z",
+          "water_value": 106.1
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 94.62,
+          "price": 81.66,
+          "soc_percent": 21.78,
+          "start": "2025-10-02T20:00:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 96.68,
+          "price": 88.46,
+          "soc_percent": 21.78,
+          "start": "2025-10-02T20:15:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 97.76,
+          "price": 86.49,
+          "soc_percent": 21.78,
+          "start": "2025-10-02T20:30:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 97.13,
+          "price": 85.95,
+          "soc_percent": 21.78,
+          "start": "2025-10-02T20:45:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 94.12,
+          "price": 84.11,
+          "soc_percent": 33.56,
+          "start": "2025-10-02T21:00:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 95.1,
+          "price": 79.63,
+          "soc_percent": 33.56,
+          "start": "2025-10-02T21:15:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 18.09,
+          "discharge_mw": 0.0,
+          "expected_price": 94.29,
+          "price": 85.74,
+          "soc_percent": 38.22,
+          "start": "2025-10-02T21:30:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 45.82,
+          "discharge_mw": 0.0,
+          "expected_price": 92.09,
+          "price": 79.29,
+          "soc_percent": 50.0,
+          "start": "2025-10-02T21:45:00Z",
+          "water_value": 101.84
+        }
+      ]
+    },
+    {
+      "energy_mwh": 26.22,
+      "idle": false,
+      "name": "Pool Süd",
+      "orders": [
+        {
+          "expected_price": 95.91,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "66.1",
+          "mw": "13.3",
+          "price": 84.72,
+          "side": "sell",
+          "start": "2025-10-01T22:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 94.82,
+          "filled": true,
+          "filled_mw": 8.5,
+          "limit": "63.05",
+          "mw": "8.5",
+          "price": 83.73,
+          "side": "sell",
+          "start": "2025-10-01T22:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 93.9,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "71.5",
+          "mw": "13.3",
+          "price": 72.33,
+          "side": "sell",
+          "start": "2025-10-01T23:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 80.0,
+          "filled": true,
+          "filled_mw": 9.7,
+          "limit": "126.38",
+          "mw": "9.7",
+          "price": 65.87,
+          "side": "buy",
+          "start": "2025-10-02T00:45:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 76.02,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "142.99",
+          "mw": "13.3",
+          "price": 65.46,
+          "side": "buy",
+          "start": "2025-10-02T01:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 76.86,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "146.49",
+          "mw": "13.3",
+          "price": 61.09,
+          "side": "buy",
+          "start": "2025-10-02T01:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 77.72,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "146.66",
+          "mw": "13.3",
+          "price": 67.27,
+          "side": "buy",
+          "start": "2025-10-02T01:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 75.46,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "140.31",
+          "mw": "13.3",
+          "price": 61.7,
+          "side": "buy",
+          "start": "2025-10-02T01:45:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 79.63,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "122.25",
+          "mw": "13.3",
+          "price": 63.29,
+          "side": "buy",
+          "start": "2025-10-02T02:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 80.65,
+          "filled": true,
+          "filled_mw": 8.2,
+          "limit": "119.22",
+          "mw": "8.2",
+          "price": 64.87,
+          "side": "buy",
+          "start": "2025-10-02T02:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "expected_price": 125.67,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "97.75",
+          "mw": "13.3",
+          "price": 108.51,
+          "side": "sell",
+          "start": "2025-10-02T05:15:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 126.13,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "96.55",
+          "mw": "13.3",
+          "price": 115.89,
+          "side": "sell",
+          "start": "2025-10-02T05:30:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 124.04,
+          "filled": true,
+          "filled_mw": 5.6,
+          "limit": "92.02",
+          "mw": "5.6",
+          "price": 119.99,
+          "side": "sell",
+          "start": "2025-10-02T05:45:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 127.7,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "87.42",
+          "mw": "13.3",
+          "price": 119.33,
+          "side": "sell",
+          "start": "2025-10-02T06:00:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 127.85,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "86.23",
+          "mw": "13.3",
+          "price": 119.89,
+          "side": "sell",
+          "start": "2025-10-02T06:15:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 123.33,
+          "filled": true,
+          "filled_mw": 6.1,
+          "limit": "84.54",
+          "mw": "6.1",
+          "price": 112.97,
+          "side": "sell",
+          "start": "2025-10-02T06:30:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 125.35,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "89.82",
+          "mw": "13.3",
+          "price": 108.1,
+          "side": "sell",
+          "start": "2025-10-02T06:45:00Z",
+          "water_value": 120.96
+        },
+        {
+          "expected_price": 26.66,
+          "filled": true,
+          "filled_mw": 9.1,
+          "limit": "83.96",
+          "mw": "9.1",
+          "price": 51.4,
+          "side": "buy",
+          "start": "2025-10-02T10:00:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 22.09,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "81.9",
+          "mw": "13.3",
+          "price": 45.63,
+          "side": "buy",
+          "start": "2025-10-02T10:15:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 22.84,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "81.95",
+          "mw": "13.3",
+          "price": 37.91,
+          "side": "buy",
+          "start": "2025-10-02T10:30:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 25.32,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "83.41",
+          "mw": "13.3",
+          "price": 46.1,
+          "side": "buy",
+          "start": "2025-10-02T10:45:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 19.52,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "88.86",
+          "mw": "13.3",
+          "price": 35.87,
+          "side": "buy",
+          "start": "2025-10-02T11:00:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 20.26,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "87.2",
+          "mw": "13.3",
+          "price": 42.6,
+          "side": "buy",
+          "start": "2025-10-02T11:15:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 17.62,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "85.99",
+          "mw": "13.3",
+          "price": 50.55,
+          "side": "buy",
+          "start": "2025-10-02T11:45:00Z",
+          "water_value": 50.94
+        },
+        {
+          "expected_price": 143.67,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "109.68",
+          "mw": "13.3",
+          "price": 135.28,
+          "side": "sell",
+          "start": "2025-10-02T16:30:00Z",
+          "water_value": 133.51
+        },
+        {
+          "expected_price": 145.93,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "109.89",
+          "mw": "13.3",
+          "price": 134.07,
+          "side": "sell",
+          "start": "2025-10-02T16:45:00Z",
+          "water_value": 133.51
+        },
+        {
+          "expected_price": 151.72,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "123.73",
+          "mw": "13.3",
+          "price": 138.41,
+          "side": "sell",
+          "start": "2025-10-02T17:00:00Z",
+          "water_value": 133.51
+        },
+        {
+          "expected_price": 150.04,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "123.92",
+          "mw": "13.3",
+          "price": 138.94,
+          "side": "sell",
+          "start": "2025-10-02T17:15:00Z",
+          "water_value": 133.51
+        },
+        {
+          "expected_price": 148.15,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "119.19",
+          "mw": "13.3",
+          "price": 137.34,
+          "side": "sell",
+          "start": "2025-10-02T17:30:00Z",
+          "water_value": 133.51
+        },
+        {
+          "expected_price": 143.82,
+          "filled": true,
+          "filled_mw": 11.8,
+          "limit": "114.85",
+          "mw": "11.8",
+          "price": 123.62,
+          "side": "sell",
+          "start": "2025-10-02T17:45:00Z",
+          "water_value": 133.51
+        },
+        {
+          "expected_price": 94.62,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "114.53",
+          "mw": "13.3",
+          "price": 81.66,
+          "side": "buy",
+          "start": "2025-10-02T20:00:00Z",
+          "water_value": 101.84
+        },
+        {
+          "expected_price": 94.12,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "118.01",
+          "mw": "13.3",
+          "price": 84.11,
+          "side": "buy",
+          "start": "2025-10-02T21:00:00Z",
+          "water_value": 101.84
+        },
+        {
+          "expected_price": 94.29,
+          "filled": true,
+          "filled_mw": 4.5,
+          "limit": "118.2",
+          "mw": "4.5",
+          "price": 85.74,
+          "side": "buy",
+          "start": "2025-10-02T21:30:00Z",
+          "water_value": 101.84
+        },
+        {
+          "expected_price": 92.09,
+          "filled": true,
+          "filled_mw": 13.3,
+          "limit": "117.53",
+          "mw": "13.3",
+          "price": 79.29,
+          "side": "buy",
+          "start": "2025-10-02T21:45:00Z",
+          "water_value": 101.84
+        }
+      ],
+      "pool": "sued",
+      "power_mw": 13.38,
+      "result": { "capture": 0.9162, "paper": 2338.9, "perfect": 2552.92 },
+      "revenue": { "cvar10": 1928.18, "expected": 3031.63, "p10": 2037.91, "p90": 4237.47 },
+      "steps": [
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 13.38,
+          "expected_price": 95.91,
+          "price": 84.72,
+          "soc_percent": 36.41,
+          "start": "2025-10-01T22:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 94.44,
+          "price": 85.86,
+          "soc_percent": 36.41,
+          "start": "2025-10-01T22:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 8.59,
+          "expected_price": 94.82,
+          "price": 83.73,
+          "soc_percent": 27.68,
+          "start": "2025-10-01T22:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 91.6,
+          "price": 84.32,
+          "soc_percent": 27.68,
+          "start": "2025-10-01T22:45:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 93.5,
+          "price": 77.1,
+          "soc_percent": 27.68,
+          "start": "2025-10-01T23:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 13.38,
+          "expected_price": 93.9,
+          "price": 72.33,
+          "soc_percent": 14.08,
+          "start": "2025-10-01T23:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 90.68,
+          "price": 81.04,
+          "soc_percent": 14.08,
+          "start": "2025-10-01T23:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 89.47,
+          "price": 75.01,
+          "soc_percent": 14.08,
+          "start": "2025-10-01T23:45:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 85.27,
+          "price": 71.21,
+          "soc_percent": 14.08,
+          "start": "2025-10-02T00:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 85.27,
+          "price": 73.31,
+          "soc_percent": 14.08,
+          "start": "2025-10-02T00:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 84.46,
+          "price": 63.38,
+          "soc_percent": 14.08,
+          "start": "2025-10-02T00:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 9.76,
+          "discharge_mw": 0.0,
+          "expected_price": 80.0,
+          "price": 65.87,
+          "soc_percent": 22.81,
+          "start": "2025-10-02T00:45:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 76.02,
+          "price": 65.46,
+          "soc_percent": 34.77,
+          "start": "2025-10-02T01:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 76.86,
+          "price": 61.09,
+          "soc_percent": 46.74,
+          "start": "2025-10-02T01:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 77.72,
+          "price": 67.27,
+          "soc_percent": 58.7,
+          "start": "2025-10-02T01:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 75.46,
+          "price": 61.7,
+          "soc_percent": 70.66,
+          "start": "2025-10-02T01:45:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 79.63,
+          "price": 63.29,
+          "soc_percent": 82.62,
+          "start": "2025-10-02T02:00:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 80.84,
+          "price": 71.53,
+          "soc_percent": 82.62,
+          "start": "2025-10-02T02:15:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 8.25,
+          "discharge_mw": 0.0,
+          "expected_price": 80.65,
+          "price": 64.87,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T02:30:00Z",
+          "water_value": 91.13
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 87.04,
+          "price": 70.16,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T02:45:00Z",
+          "water_value": 92.01
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 86.87,
+          "price": 77.38,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T03:00:00Z",
+          "water_value": 92.88
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 85.38,
+          "price": 79.68,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T03:15:00Z",
+          "water_value": 93.83
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 91.28,
+          "price": 75.54,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T03:30:00Z",
+          "water_value": 95.77
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 90.02,
+          "price": 84.16,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T03:45:00Z",
+          "water_value": 97.77
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 101.55,
+          "price": 92.73,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T04:00:00Z",
+          "water_value": 103.84
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 105.97,
+          "price": 88.84,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T04:15:00Z",
+          "water_value": 107.57
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 103.79,
+          "price": 92.84,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T04:30:00Z",
+          "water_value": 110.2
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 106.64,
+          "price": 96.6,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T04:45:00Z",
+          "water_value": 113.54
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 119.02,
+          "price": 106.74,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T05:00:00Z",
+          "water_value": 118.53
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 13.38,
+          "expected_price": 125.67,
+          "price": 108.51,
+          "soc_percent": 76.41,
+          "start": "2025-10-02T05:15:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 13.38,
+          "expected_price": 126.13,
+          "price": 115.89,
+          "soc_percent": 62.81,
+          "start": "2025-10-02T05:30:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 5.66,
+          "expected_price": 124.04,
+          "price": 119.99,
+          "soc_percent": 57.06,
+          "start": "2025-10-02T05:45:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 13.38,
+          "expected_price": 127.7,
+          "price": 119.33,
+          "soc_percent": 43.47,
+          "start": "2025-10-02T06:00:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 13.38,
+          "expected_price": 127.85,
+          "price": 119.89,
+          "soc_percent": 29.87,
+          "start": "2025-10-02T06:15:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 6.18,
+          "expected_price": 123.33,
+          "price": 112.97,
+          "soc_percent": 23.59,
+          "start": "2025-10-02T06:30:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 13.38,
+          "expected_price": 125.35,
+          "price": 108.1,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T06:45:00Z",
+          "water_value": 120.96
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 108.74,
+          "price": 110.21,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T07:00:00Z",
+          "water_value": 116.66
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 107.94,
+          "price": 98.62,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T07:15:00Z",
+          "water_value": 113.52
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 105.71,
+          "price": 91.91,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T07:30:00Z",
+          "water_value": 110.27
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 103.42,
+          "price": 82.65,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T07:45:00Z",
+          "water_value": 106.33
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 87.49,
+          "price": 80.16,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T08:00:00Z",
+          "water_value": 98.39
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 83.73,
+          "price": 80.67,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T08:15:00Z",
+          "water_value": 93.99
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 81.67,
+          "price": 74.41,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T08:30:00Z",
+          "water_value": 90.51
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 78.08,
+          "price": 69.25,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T08:45:00Z",
+          "water_value": 85.85
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 53.26,
+          "price": 67.91,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T09:00:00Z",
+          "water_value": 68.64
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 51.68,
+          "price": 59.85,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T09:15:00Z",
+          "water_value": 65.86
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 51.65,
+          "price": 52.47,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T09:30:00Z",
+          "water_value": 63.71
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 49.43,
+          "price": 55.06,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T09:45:00Z",
+          "water_value": 60.29
+        },
+        {
+          "charge_mw": 9.2,
+          "discharge_mw": 0.0,
+          "expected_price": 26.66,
+          "price": 51.4,
+          "soc_percent": 18.22,
+          "start": "2025-10-02T10:00:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 22.09,
+          "price": 45.63,
+          "soc_percent": 30.19,
+          "start": "2025-10-02T10:15:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 22.84,
+          "price": 37.91,
+          "soc_percent": 42.15,
+          "start": "2025-10-02T10:30:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 25.32,
+          "price": 46.1,
+          "soc_percent": 54.11,
+          "start": "2025-10-02T10:45:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 19.52,
+          "price": 35.87,
+          "soc_percent": 66.07,
+          "start": "2025-10-02T11:00:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 20.26,
+          "price": 42.6,
+          "soc_percent": 78.04,
+          "start": "2025-10-02T11:15:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 21.74,
+          "price": 39.95,
+          "soc_percent": 78.04,
+          "start": "2025-10-02T11:30:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 17.62,
+          "price": 50.55,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T11:45:00Z",
+          "water_value": 50.94
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 25.85,
+          "price": 48.07,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T12:00:00Z",
+          "water_value": 51.07
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 31.11,
+          "price": 49.63,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T12:15:00Z",
+          "water_value": 51.55
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 32.21,
+          "price": 56.65,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T12:30:00Z",
+          "water_value": 51.99
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 30.89,
+          "price": 64.17,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T12:45:00Z",
+          "water_value": 52.43
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 57.26,
+          "price": 65.51,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T13:00:00Z",
+          "water_value": 67.25
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 55.52,
+          "price": 68.78,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T13:15:00Z",
+          "water_value": 69.31
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 61.25,
+          "price": 68.01,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T13:30:00Z",
+          "water_value": 71.97
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 60.61,
+          "price": 75.94,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T13:45:00Z",
+          "water_value": 74.1
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 78.89,
+          "price": 75.0,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T14:00:00Z",
+          "water_value": 81.29
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 77.09,
+          "price": 82.19,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T14:15:00Z",
+          "water_value": 83.43
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 78.84,
+          "price": 88.23,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T14:30:00Z",
+          "water_value": 86.14
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 84.89,
+          "price": 91.74,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T14:45:00Z",
+          "water_value": 91.47
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 109.88,
+          "price": 93.49,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T15:00:00Z",
+          "water_value": 110.05
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 111.38,
+          "price": 100.84,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T15:15:00Z",
+          "water_value": 114.56
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 117.0,
+          "price": 114.71,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T15:30:00Z",
+          "water_value": 119.03
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 118.9,
+          "price": 110.69,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T15:45:00Z",
+          "water_value": 123.37
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 138.36,
+          "price": 127.13,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T16:00:00Z",
+          "water_value": 132.08
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 138.16,
+          "price": 134.86,
+          "soc_percent": 90.0,
+          "start": "2025-10-02T16:15:00Z",
+          "water_value": 132.89
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 13.38,
+          "expected_price": 143.67,
+          "price": 135.28,
+          "soc_percent": 76.41,
+          "start": "2025-10-02T16:30:00Z",
+          "water_value": 133.51
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 13.38,
+          "expected_price": 145.93,
+          "price": 134.07,
+          "soc_percent": 62.81,
+          "start": "2025-10-02T16:45:00Z",
+          "water_value": 133.51
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 13.38,
+          "expected_price": 151.72,
+          "price": 138.41,
+          "soc_percent": 49.22,
+          "start": "2025-10-02T17:00:00Z",
+          "water_value": 133.51
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 13.38,
+          "expected_price": 150.04,
+          "price": 138.94,
+          "soc_percent": 35.62,
+          "start": "2025-10-02T17:15:00Z",
+          "water_value": 133.51
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 13.38,
+          "expected_price": 148.15,
+          "price": 137.34,
+          "soc_percent": 22.03,
+          "start": "2025-10-02T17:30:00Z",
+          "water_value": 133.51
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 11.84,
+          "expected_price": 143.82,
+          "price": 123.62,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T17:45:00Z",
+          "water_value": 133.51
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 133.88,
+          "price": 128.63,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T18:00:00Z",
+          "water_value": 130.49
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 127.31,
+          "price": 120.42,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T18:15:00Z",
+          "water_value": 126.8
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 127.32,
+          "price": 113.79,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T18:30:00Z",
+          "water_value": 124.02
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 123.91,
+          "price": 100.63,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T18:45:00Z",
+          "water_value": 120.18
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 110.67,
+          "price": 96.43,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T19:00:00Z",
+          "water_value": 113.58
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 112.79,
+          "price": 95.22,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T19:15:00Z",
+          "water_value": 111.3
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 110.82,
+          "price": 90.96,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T19:30:00Z",
+          "water_value": 108.81
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 109.62,
+          "price": 86.01,
+          "soc_percent": 10.0,
+          "start": "2025-10-02T19:45:00Z",
+          "water_value": 106.12
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 94.62,
+          "price": 81.66,
+          "soc_percent": 21.96,
+          "start": "2025-10-02T20:00:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 96.68,
+          "price": 88.46,
+          "soc_percent": 21.96,
+          "start": "2025-10-02T20:15:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 97.76,
+          "price": 86.49,
+          "soc_percent": 21.96,
+          "start": "2025-10-02T20:30:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 97.13,
+          "price": 85.95,
+          "soc_percent": 21.96,
+          "start": "2025-10-02T20:45:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 94.12,
+          "price": 84.11,
+          "soc_percent": 33.93,
+          "start": "2025-10-02T21:00:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 0.0,
+          "discharge_mw": 0.0,
+          "expected_price": 95.1,
+          "price": 79.63,
+          "soc_percent": 33.93,
+          "start": "2025-10-02T21:15:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 4.6,
+          "discharge_mw": 0.0,
+          "expected_price": 94.29,
+          "price": 85.74,
+          "soc_percent": 38.04,
+          "start": "2025-10-02T21:30:00Z",
+          "water_value": 101.84
+        },
+        {
+          "charge_mw": 13.38,
+          "discharge_mw": 0.0,
+          "expected_price": 92.09,
+          "price": 79.29,
+          "soc_percent": 50.0,
+          "start": "2025-10-02T21:45:00Z",
+          "water_value": 101.84
+        }
+      ]
+    }
+  ],
+  "published": true,
+  "risk": "balanced",
+  "scenarios": 200,
+  "settings": { "cycle_cost": 0, "round_trip_percent": 88 },
+  "skipped": []
+}

@@ -1,0 +1,150 @@
+// The desk's only access to the daemon: its public API, typed by the generated schema.
+import { fixture } from "./fixtures.ts";
+import type {
+  Advanced,
+  AlarmsView,
+  AssetDetailView,
+  AssetPage,
+  AssetTelemetryView,
+  BacktestView,
+  BookView,
+  ClockView,
+  ConnectionsView,
+  DayAheadView,
+  DeliveriesView,
+  Delivery,
+  DeliveryView,
+  ForecastView,
+  HaltView,
+  HandoverView,
+  Health,
+  LadderView,
+  PlanView,
+  PortfolioView,
+  RecordView,
+  ReplayView,
+  TelemetryView,
+  WhyView,
+} from "./schema.ts";
+
+declare const __FIXTURES__: boolean;
+
+/** An RFC 9457 problem document, or a transport failure in the same shape. */
+export type Problem = {
+  type?: string;
+  title: string;
+  status: number;
+  code: string;
+  request_id?: string;
+  detail?: string | null;
+  /** For `not-yet-known`: when the data becomes known. */
+  available_at?: string | null;
+};
+
+export type Result<T> = { ok: true; data: T } | { ok: false; problem: Problem };
+
+async function call<T>(path: string, init?: RequestInit): Promise<Result<T>> {
+  if (__FIXTURES__) return fixture<T>(path, init);
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers: { accept: "application/json", ...init?.headers },
+    });
+  } catch {
+    return {
+      ok: false,
+      problem: { title: "flexpoold unreachable", status: 0, code: "unreachable" },
+    };
+  }
+  const body = await response.json().catch(() => null);
+  if (response.ok) return { ok: true, data: body as T };
+  if (body && typeof body.code === "string") return { ok: false, problem: body as Problem };
+  return {
+    ok: false,
+    problem: { title: response.statusText, status: response.status, code: "internal" },
+  };
+}
+
+/** Actions are JSON only: the daemon refuses anything else (alarms/SR-001). */
+function post<T>(path: string, body: unknown): Promise<Result<T>> {
+  return call<T>(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export const api = {
+  health: () => call<Health>("/healthz"),
+  clock: () => call<ClockView>("/api/v1/sandbox/clock"),
+  advance: (to: string) =>
+    call<Advanced>("/api/v1/sandbox/clock/advance", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ to }),
+    }),
+  portfolio: () => call<PortfolioView>("/api/v1/portfolio"),
+  assets: (params: {
+    pool?: string | undefined;
+    kind?: string | undefined;
+    q?: string | undefined;
+    quality?: string | undefined;
+    after?: string | undefined;
+    limit?: number;
+  }) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params))
+      if (v !== undefined && v !== "") q.set(k, String(v));
+    return call<AssetPage>(`/api/v1/assets?${q}`);
+  },
+  asset: (id: string) => call<AssetDetailView>(`/api/v1/assets/${encodeURIComponent(id)}`),
+  telemetry: () => call<TelemetryView>("/api/v1/telemetry"),
+  assetTelemetry: (id: string) =>
+    call<AssetTelemetryView>(`/api/v1/assets/${encodeURIComponent(id)}/telemetry`),
+  connections: () => call<ConnectionsView>("/api/v1/connections"),
+  alarms: () => call<AlarmsView>("/api/v1/alarms"),
+  acknowledge: (alarm: string) => post<AlarmsView>("/api/v1/alarms/acknowledge", { alarm }),
+  shelve: (alarm: string, minutes: number, reason: string) =>
+    post<AlarmsView>("/api/v1/alarms/shelve", { alarm, minutes, reason }),
+  unshelve: (alarm: string) => post<AlarmsView>("/api/v1/alarms/unshelve", { alarm }),
+  handover: (hours: number) => call<HandoverView>(`/api/v1/handover?hours=${hours}`),
+  note: (text: string) => post<RecordView>("/api/v1/handover/notes", { text }),
+  accept: () => post<RecordView>("/api/v1/handover/accept", {}),
+  deliveries: () => call<DeliveriesView>("/api/v1/deliveries"),
+  resend: (id: number) => post<Delivery>("/api/v1/deliveries/resend", { id }),
+  forecast: (day: string, model: string) =>
+    call<ForecastView>(
+      `/api/v1/forecasts/day-ahead?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}`,
+    ),
+  ladder: () => call<LadderView>("/api/v1/forecasts/day-ahead/ladder"),
+  book: (day: string, model: string, risk: string) =>
+    call<BookView>(
+      `/api/v1/book/day-ahead?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}&risk=${encodeURIComponent(risk)}`,
+    ),
+  release: (day: string, model: string, risk: string) =>
+    post<BookView>("/api/v1/book/day-ahead/release", { day, model, risk }),
+  halt: () => call<HaltView>("/api/v1/book/halt"),
+  replay: (day: string) =>
+    call<ReplayView>(`/api/v1/book/day-ahead/replay?day=${encodeURIComponent(day)}`),
+  why: (day: string, model: string, risk: string, pool: string, start: string) =>
+    call<WhyView>(
+      `/api/v1/plan/day-ahead/why?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}&risk=${encodeURIComponent(risk)}&pool=${encodeURIComponent(pool)}&start=${encodeURIComponent(start)}`,
+    ),
+  delivery: (day: string) =>
+    call<DeliveryView>(`/api/v1/book/day-ahead/delivery?day=${encodeURIComponent(day)}`),
+  haltTrading: (reason: string) => post<HaltView>("/api/v1/book/halt", { reason }),
+  resumeTrading: (reason: string) => post<HaltView>("/api/v1/book/resume", { reason }),
+  scheduleUrl: (day: string) =>
+    `/api/v1/book/day-ahead/schedule.csv?day=${encodeURIComponent(day)}`,
+  plan: (day: string, model: string, risk: string) =>
+    call<PlanView>(
+      `/api/v1/plan/day-ahead?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}&risk=${encodeURIComponent(risk)}`,
+    ),
+  backtest: (day: string, model: string, risk: string) =>
+    call<BacktestView>(
+      `/api/v1/plan/day-ahead/backtest?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}&risk=${encodeURIComponent(risk)}`,
+    ),
+  dayAhead: (day: string) =>
+    call<DayAheadView>(`/api/v1/market/day-ahead/prices?day=${encodeURIComponent(day)}`),
+};

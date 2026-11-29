@@ -1,0 +1,352 @@
+{
+  "at": "2025-10-01T10:57:00Z",
+  "reference": "naive-week",
+  "days": [
+    "2025-09-19",
+    "2025-09-20",
+    "2025-09-21",
+    "2025-09-22",
+    "2025-09-23",
+    "2025-09-24",
+    "2025-09-25",
+    "2025-09-26",
+    "2025-09-27",
+    "2025-09-28",
+    "2025-09-29",
+    "2025-09-30",
+    "2025-10-01",
+    "2025-10-02"
+  ],
+  "rows": [
+    {
+      "model": "blend",
+      "builtin": true,
+      "days": 14,
+      "quantile_score": 5.978,
+      "skill": 0.1,
+      "coverage80": 0.746,
+      "coverage50": 0.464,
+      "mae": 17.265,
+      "scores": [
+        {
+          "day": "2025-09-19",
+          "quantile_score": 2.669,
+          "coverage80": 1.0,
+          "coverage50": 0.958,
+          "mae": 5.015
+        },
+        {
+          "day": "2025-09-20",
+          "quantile_score": 14.933,
+          "coverage80": 0.0,
+          "coverage50": 0.0,
+          "mae": 36.071
+        },
+        {
+          "day": "2025-09-21",
+          "quantile_score": 3.33,
+          "coverage80": 1.0,
+          "coverage50": 0.75,
+          "mae": 9.238
+        },
+        {
+          "day": "2025-09-22",
+          "quantile_score": 4.38,
+          "coverage80": 0.75,
+          "coverage50": 0.333,
+          "mae": 15.784
+        },
+        {
+          "day": "2025-09-23",
+          "quantile_score": 10.278,
+          "coverage80": 0.125,
+          "coverage50": 0.0,
+          "mae": 29.126
+        },
+        {
+          "day": "2025-09-24",
+          "quantile_score": 4.175,
+          "coverage80": 0.75,
+          "coverage50": 0.625,
+          "mae": 12.901
+        },
+        {
+          "day": "2025-09-25",
+          "quantile_score": 6.913,
+          "coverage80": 0.583,
+          "coverage50": 0.125,
+          "mae": 21.504
+        },
+        {
+          "day": "2025-09-26",
+          "quantile_score": 6.33,
+          "coverage80": 0.833,
+          "coverage50": 0.333,
+          "mae": 21.14
+        },
+        {
+          "day": "2025-09-27",
+          "quantile_score": 3.505,
+          "coverage80": 1.0,
+          "coverage50": 0.667,
+          "mae": 9.193
+        },
+        {
+          "day": "2025-09-28",
+          "quantile_score": 3.529,
+          "coverage80": 1.0,
+          "coverage50": 0.625,
+          "mae": 9.252
+        },
+        {
+          "day": "2025-09-29",
+          "quantile_score": 4.497,
+          "coverage80": 1.0,
+          "coverage50": 0.667,
+          "mae": 13.357
+        },
+        {
+          "day": "2025-09-30",
+          "quantile_score": 8.061,
+          "coverage80": 0.708,
+          "coverage50": 0.458,
+          "mae": 23.427
+        },
+        {
+          "day": "2025-10-01",
+          "quantile_score": 6.909,
+          "coverage80": 0.75,
+          "coverage50": 0.271,
+          "mae": 21.971
+        },
+        {
+          "day": "2025-10-02",
+          "quantile_score": 4.177,
+          "coverage80": 0.938,
+          "coverage50": 0.688,
+          "mae": 13.733
+        }
+      ]
+    },
+    {
+      "model": "naive-week",
+      "builtin": true,
+      "days": 14,
+      "quantile_score": 6.642,
+      "skill": 0.0,
+      "coverage80": 0.722,
+      "coverage50": 0.491,
+      "mae": 18.269,
+      "scores": [
+        {
+          "day": "2025-09-19",
+          "quantile_score": 4.249,
+          "coverage80": 0.833,
+          "coverage50": 0.667,
+          "mae": 11.555
+        },
+        {
+          "day": "2025-09-20",
+          "quantile_score": 18.197,
+          "coverage80": 0.042,
+          "coverage50": 0.0,
+          "mae": 43.501
+        },
+        {
+          "day": "2025-09-21",
+          "quantile_score": 5.873,
+          "coverage80": 0.792,
+          "coverage50": 0.167,
+          "mae": 21.133
+        },
+        {
+          "day": "2025-09-22",
+          "quantile_score": 4.094,
+          "coverage80": 0.917,
+          "coverage50": 0.625,
+          "mae": 11.275
+        },
+        {
+          "day": "2025-09-23",
+          "quantile_score": 7.014,
+          "coverage80": 0.667,
+          "coverage50": 0.583,
+          "mae": 19.248
+        },
+        {
+          "day": "2025-09-24",
+          "quantile_score": 4.204,
+          "coverage80": 1.0,
+          "coverage50": 0.75,
+          "mae": 10.083
+        },
+        {
+          "day": "2025-09-25",
+          "quantile_score": 6.008,
+          "coverage80": 0.5,
+          "coverage50": 0.333,
+          "mae": 21.234
+        },
+        {
+          "day": "2025-09-26",
+          "quantile_score": 6.173,
+          "coverage80": 0.792,
+          "coverage50": 0.542,
+          "mae": 16.397
+        },
+        {
+          "day": "2025-09-27",
+          "quantile_score": 3.079,
+          "coverage80": 1.0,
+          "coverage50": 0.917,
+          "mae": 5.345
+        },
+        {
+          "day": "2025-09-28",
+          "quantile_score": 3.433,
+          "coverage80": 0.958,
+          "coverage50": 0.792,
+          "mae": 9.717
+        },
+        {
+          "day": "2025-09-29",
+          "quantile_score": 3.144,
+          "coverage80": 0.958,
+          "coverage50": 0.958,
+          "mae": 7.799
+        },
+        {
+          "day": "2025-09-30",
+          "quantile_score": 14.885,
+          "coverage80": 0.125,
+          "coverage50": 0.0,
+          "mae": 40.033
+        },
+        {
+          "day": "2025-10-01",
+          "quantile_score": 5.211,
+          "coverage80": 0.813,
+          "coverage50": 0.354,
+          "mae": 16.096
+        },
+        {
+          "day": "2025-10-02",
+          "quantile_score": 7.422,
+          "coverage80": 0.708,
+          "coverage50": 0.188,
+          "mae": 22.352
+        }
+      ]
+    },
+    {
+      "model": "naive-day",
+      "builtin": true,
+      "days": 14,
+      "quantile_score": 6.916,
+      "skill": -0.041,
+      "coverage80": 0.675,
+      "coverage50": 0.436,
+      "mae": 20.284,
+      "scores": [
+        {
+          "day": "2025-09-19",
+          "quantile_score": 5.371,
+          "coverage80": 0.792,
+          "coverage50": 0.792,
+          "mae": 13.229
+        },
+        {
+          "day": "2025-09-20",
+          "quantile_score": 8.065,
+          "coverage80": 0.542,
+          "coverage50": 0.167,
+          "mae": 26.335
+        },
+        {
+          "day": "2025-09-21",
+          "quantile_score": 3.774,
+          "coverage80": 0.958,
+          "coverage50": 0.75,
+          "mae": 9.137
+        },
+        {
+          "day": "2025-09-22",
+          "quantile_score": 5.214,
+          "coverage80": 0.792,
+          "coverage50": 0.417,
+          "mae": 17.352
+        },
+        {
+          "day": "2025-09-23",
+          "quantile_score": 13.461,
+          "coverage80": 0.167,
+          "coverage50": 0.0,
+          "mae": 39.106
+        },
+        {
+          "day": "2025-09-24",
+          "quantile_score": 10.56,
+          "coverage80": 0.167,
+          "coverage50": 0.0,
+          "mae": 30.339
+        },
+        {
+          "day": "2025-09-25",
+          "quantile_score": 7.116,
+          "coverage80": 0.542,
+          "coverage50": 0.167,
+          "mae": 22.677
+        },
+        {
+          "day": "2025-09-26",
+          "quantile_score": 8.168,
+          "coverage80": 0.458,
+          "coverage50": 0.167,
+          "mae": 25.744
+        },
+        {
+          "day": "2025-09-27",
+          "quantile_score": 5.634,
+          "coverage80": 0.792,
+          "coverage50": 0.333,
+          "mae": 17.445
+        },
+        {
+          "day": "2025-09-28",
+          "quantile_score": 4.407,
+          "coverage80": 1.0,
+          "coverage50": 0.75,
+          "mae": 10.592
+        },
+        {
+          "day": "2025-09-29",
+          "quantile_score": 7.104,
+          "coverage80": 0.708,
+          "coverage50": 0.375,
+          "mae": 23.889
+        },
+        {
+          "day": "2025-09-30",
+          "quantile_score": 5.725,
+          "coverage80": 0.833,
+          "coverage50": 0.708,
+          "mae": 14.578
+        },
+        {
+          "day": "2025-10-01",
+          "quantile_score": 8.413,
+          "coverage80": 0.698,
+          "coverage50": 0.552,
+          "mae": 25.76
+        },
+        {
+          "day": "2025-10-02",
+          "quantile_score": 3.805,
+          "coverage80": 1.0,
+          "coverage50": 0.927,
+          "mae": 7.791
+        }
+      ]
+    }
+  ]
+}

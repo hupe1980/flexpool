@@ -1,0 +1,30 @@
+{
+  "at": "2025-10-01T10:57:00Z",
+  "connections": [
+    {
+      "id": "simulator",
+      "protocol": "simulator",
+      "address": "sandbox",
+      "assets": [],
+      "state": "connected",
+      "since": "2025-10-01T08:00:00Z",
+      "last_message": "2025-10-01T10:57:00Z",
+      "last_message_age_secs": 0,
+      "values": 0,
+      "undeclared": 0,
+      "attempts": 1,
+      "errors": [
+        {
+          "seq": 2,
+          "at": "2025-10-01T10:05:00Z",
+          "message": "scenario fault: pv-sued-1 stuck until 2025-10-01 15:00 +02:00"
+        },
+        {
+          "seq": 1,
+          "at": "2025-10-01T09:30:00Z",
+          "message": "scenario fault: home-nord-00008-ev offline until 2025-10-01 13:30 +02:00"
+        }
+      ]
+    }
+  ]
+}

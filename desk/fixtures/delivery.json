@@ -1,0 +1,36 @@
+{
+  "day": "2025-10-02",
+  "now": "2025-10-01T10:57:00Z",
+  "begins": "2025-10-01T22:00:00Z",
+  "ends": "2025-10-02T22:00:00Z",
+  "pools": [
+    {
+      "pool": "nord",
+      "name": "Pool Nord",
+      "power_mw": 45.82,
+      "completed": 0,
+      "of": 96,
+      "scheduled_mwh": 0.0,
+      "measured_mwh": 0.0,
+      "short_mwh": 0.0,
+      "long_mwh": 0.0,
+      "value_eur": 0.0,
+      "lowest_share": 1.0,
+      "units": []
+    },
+    {
+      "pool": "sued",
+      "name": "Pool Süd",
+      "power_mw": 13.38,
+      "completed": 0,
+      "of": 96,
+      "scheduled_mwh": 0.0,
+      "measured_mwh": 0.0,
+      "short_mwh": 0.0,
+      "long_mwh": 0.0,
+      "value_eur": 0.0,
+      "lowest_share": 1.0,
+      "units": []
+    }
+  ]
+}
