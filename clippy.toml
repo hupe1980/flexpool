@@ -1,0 +1,23 @@
+# Workspace clippy configuration: the non-negotiables clippy can see at a call site.
+# `just ci` runs clippy with `-D warnings`, so each entry is a build failure.
+#
+# What clippy cannot express stays an xtask guard:
+#   - `Decimal::try_from(f64)` is a trait method on a generic impl — `check-conversions`.
+#   - "no clock, I/O or task in a domain crate" is a property of a crate — `check-purity`.
+#   - `f64` itself is legitimate (a ratio, a solver variable); what reaches money is the
+#     conversion into `Decimal`, which only `flexpool_core::quantize` may perform.
+
+disallowed-methods = [
+    { path = "rust_decimal::Decimal::from_f64_retain", reason = "an f64 cannot represent 0.1; planner numbers become market units only through flexpool_core::quantize" },
+    { path = "rust_decimal::Decimal::from_f32_retain", reason = "an f32 cannot represent 0.1; planner numbers become market units only through flexpool_core::quantize" },
+    { path = "num_traits::cast::FromPrimitive::from_f64", reason = "an f64 cannot represent 0.1; planner numbers become market units only through flexpool_core::quantize" },
+    { path = "num_traits::cast::FromPrimitive::from_f32", reason = "an f32 cannot represent 0.1; planner numbers become market units only through flexpool_core::quantize" },
+    { path = "tokio::runtime::Handle::try_current", reason = "runtime detection is a backdoor around an explicit async boundary; take the runtime as a parameter or make the function async" },
+]
+
+disallowed-types = [
+    { path = "chrono::DateTime", allow-invalid = true, reason = "timestamps are `time::OffsetDateTime`" },
+    { path = "chrono::NaiveDate", allow-invalid = true, reason = "dates are `time::Date` on the Berlin business day" },
+    { path = "chrono::Utc", allow-invalid = true, reason = "timestamps are `time::OffsetDateTime`" },
+    { path = "chrono::Local", allow-invalid = true, reason = "business dates are Europe/Berlin via flexpool_core::calendar, never the host's zone" },
+]

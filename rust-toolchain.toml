@@ -1,0 +1,4 @@
+[toolchain]
+# Keep aligned with workspace.package.rust-version.
+channel    = "1.100"
+components = ["rustfmt", "clippy"]
