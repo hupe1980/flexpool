@@ -5,7 +5,7 @@
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
  {"@type":"WebSite","name":"flexpool","url":"{{ section.permalink | safe }}","inLanguage":"{{ lang }}","description":{{ section.description | json_encode() | safe }}},
- {"@type":"SoftwareApplication","name":"flexpool","applicationCategory":"BusinessApplication","applicationSubCategory":"Virtual power plant","operatingSystem":"Linux, macOS, Windows (container)","description":{{ section.description | json_encode() | safe }},"url":"{{ section.permalink | safe }}","softwareVersion":"0.1.0","license":"https://spdx.org/licenses/MIT.html","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"codeRepository":"{{ config.extra.repo }}","programmingLanguage":"Rust"}
+ {"@type":"SoftwareApplication","name":"flexpool","applicationCategory":"BusinessApplication","applicationSubCategory":"Virtual power plant","operatingSystem":"Linux, macOS, Windows (container)","description":{{ section.description | json_encode() | safe }},"url":"{{ section.permalink | safe }}","softwareVersion":"{{ config.extra.version }}","license":"https://spdx.org/licenses/MIT.html","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"codeRepository":"{{ config.extra.repo }}","programmingLanguage":"Rust"}
 ]}
 </script>
 {% endblock %}

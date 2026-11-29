@@ -5,8 +5,7 @@ ARG DAEMON=flexpoold
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .cargo ./.cargo
-# Rule packs are embedded at compile time.
-COPY rules ./rules
+# Rule packs live in crates/flexpool-rules/rules and are embedded at compile time.
 COPY crates ./crates
 COPY services ./services
 COPY xtask ./xtask

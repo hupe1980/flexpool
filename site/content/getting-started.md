@@ -9,7 +9,7 @@ description = "Run flexpoold in three minutes with Docker, then from source."
 git clone https://github.com/hupe1980/flexpool && cd flexpool
 docker compose up -d --wait
 curl -s localhost:8080/healthz
-# {"status":"ok","version":"0.1.0","service":"flexpoold"}
+# {"status":"ok","version":"0.2.0","service":"flexpoold"}
 ```
 
 The daemon listens on `127.0.0.1:8080` only. Every response carries an `x-request-id`; every error

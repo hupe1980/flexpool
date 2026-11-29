@@ -5,7 +5,7 @@
 //! the 15-minute day-ahead market went live for delivery day 2025-10-01, so a replay of
 //! 2025-09-30 must run hourly and one of 2025-10-01 quarter-hourly.
 //!
-//! The packs in the repository's `rules/` directory are embedded at compile time
+//! The packs in `rules/` (this crate's, linked from the repository root) are embedded at compile time
 //! ([`RuleBook::bundled`]); this crate performs no I/O.
 
 #![forbid(unsafe_code)]
@@ -19,20 +19,17 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime, Time};
 
-const BUNDLED_SOURCES: &str = include_str!("../../../rules/sources.toml");
+const BUNDLED_SOURCES: &str = include_str!("../rules/sources.toml");
 const BUNDLED_PACKS: &[(&str, &str)] = &[
     (
         "rules/day-ahead.toml",
-        include_str!("../../../rules/day-ahead.toml"),
+        include_str!("../rules/day-ahead.toml"),
     ),
     (
         "rules/intraday.toml",
-        include_str!("../../../rules/intraday.toml"),
+        include_str!("../rules/intraday.toml"),
     ),
-    (
-        "rules/alarms.toml",
-        include_str!("../../../rules/alarms.toml"),
-    ),
+    ("rules/alarms.toml", include_str!("../rules/alarms.toml")),
 ];
 
 /// How far a source has been confirmed.

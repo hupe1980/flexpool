@@ -6,7 +6,11 @@ edition.workspace      = true
 rust-version.workspace = true
 license.workspace      = true
 repository.workspace   = true
-publish.workspace      = true
+publish     = true
+homepage.workspace = true
+documentation = "https://docs.rs/flexpool-rules"
+keywords    = ["energy", "market-rules", "epex", "alarms", "electricity"]
+categories  = ["science"]
 
 [dependencies]
 flexpool-core = { workspace = true }

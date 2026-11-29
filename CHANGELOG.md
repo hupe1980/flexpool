@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
 ### Added
 
 - Portfolio: `household = true` on an `[[owner]]` marks a person; their units and meters are
@@ -66,6 +68,12 @@ All notable changes are documented here. The format follows
 
 ### Changed
 
+- Published to crates.io: `flexpool` (the CLI) and the domain crates `flexpool-core`, `-portfolio`,
+  `-rules`, `-sim`, `-telemetry`, `-alarms`, `-forecast`, `-plan` and `-files`. `flexpoold`,
+  `flexpool-service` and `flexpool-adapters` stay unpublished; no published crate names a stack
+  contract.
+- The rule packs live in `crates/flexpool-rules/rules/` so they ship with the crate; `rules/` at
+  the repository root links to them.
 - Dependencies: `ems-core` and `ems-drv` 0.10, `metering` 0.29. `metering` now speaks `jiff`;
   `flexpool_core::calendar` is the one place it is called (`to_berlin`, `BusinessDay`) and converts
   exactly at that boundary, so the rest of flexpool stays on `time`.
@@ -236,5 +244,6 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/hupe1980/flexpool/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/hupe1980/flexpool/releases/tag/v0.1.0

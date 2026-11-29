@@ -66,8 +66,8 @@ pub struct Owner {
     pub id: OwnerId,
     /// Display name.
     pub name: String,
-    /// A household (a person): its units and meters are personal data (GDPR), and an
-    /// `erasure@1` may remove them.
+    /// A household (a person): its units and meters are personal data (GDPR), and erasing the
+    /// person removes them.
     pub household: bool,
 }
 
