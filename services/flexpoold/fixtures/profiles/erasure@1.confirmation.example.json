@@ -1,0 +1,12 @@
+{
+  "profile": "erasure@1",
+  "subject": {
+    "kind": "party",
+    "id": "4f1a2b3c-5d6e-4f70-8a91-b2c3d4e5f607",
+    "scheme": "esales"
+  },
+  "erasure": "0193a1b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b",
+  "consumer": "fieldlink",
+  "done_at": "2026-11-29T09:31:12Z",
+  "outcome": "anonymised"
+}

@@ -122,9 +122,9 @@ pub struct Delivery {
     pub event_id: String,
     /// `de.flexpool.alarm.raised` or `.cleared`.
     pub event_type: String,
-    /// The alarm.
+    /// The alarm, or for another event its subject.
     pub alarm: String,
-    /// Its priority.
+    /// Its priority; 0 for an event that is not an alarm.
     pub priority: u8,
     /// The webhook, as it may be shown (scheme and host).
     pub url: String,
@@ -296,14 +296,50 @@ impl Pager {
                 return;
             }
         };
+        self.queue(&event_id, event_type, &alarm, priority, &body, trace);
+    }
+
+    /// Queues a built CloudEvent (from [`crate::events::envelope`]) for every configured
+    /// webhook: the flexibility market's offers, erasure confirmations. `subject` is shown in
+    /// the delivery log; priority filtering is for alarms only.
+    pub fn enqueue(&self, event: &serde_json::Value, trace: Option<Trace>) {
+        let attr = |name: &str| {
+            event
+                .get(name)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+        };
+        if self.cfg.urls.is_empty() {
+            return;
+        }
+        let trace = trace.unwrap_or_default();
+        self.queue(
+            attr("id"),
+            attr("type"),
+            attr("subject"),
+            0,
+            &event.to_string(),
+            trace,
+        );
+    }
+
+    fn queue(
+        &self,
+        event_id: &str,
+        event_type: &str,
+        alarm: &str,
+        priority: u8,
+        body: &str,
+        trace: Trace,
+    ) {
         let mut st = lock(&self.state);
         for url in &self.cfg.urls {
             st.next_id += 1;
             let mut d = Delivery {
                 id: st.next_id,
-                event_id: event_id.clone(),
+                event_id: event_id.to_owned(),
                 event_type: event_type.to_owned(),
-                alarm: alarm.clone(),
+                alarm: alarm.to_owned(),
                 priority,
                 url: redact(url),
                 target: Target(url.clone()),
@@ -313,7 +349,7 @@ impl Pager {
                 last_error: None,
                 next_at: Some(now()),
                 created_at: now(),
-                body: body.clone(),
+                body: body.to_owned(),
                 trace,
             };
             if self.cfg.sandbox {

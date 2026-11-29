@@ -11,11 +11,14 @@ pub mod book;
 pub mod cli;
 pub mod commands;
 pub mod desk;
+pub mod erasure;
 pub mod events;
 pub mod forecast;
+pub mod market;
 pub mod pager;
 pub mod plan;
 pub mod portfolio;
+pub mod profiles;
 pub mod sandbox;
 pub mod telemetry;
 
@@ -113,6 +116,8 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     doc.merge(forecast::ForecastDoc::openapi());
     doc.merge(plan::PlanDoc::openapi());
     doc.merge(book::BookDoc::openapi());
+    doc.merge(market::MarketDoc::openapi());
+    doc.merge(erasure::ErasureDoc::openapi());
     doc.info.version = VERSION.to_owned();
     doc
 }
@@ -143,6 +148,62 @@ pub const DAEMON_SETTINGS: &[Setting] = &[
     Setting {
         key: "events.source",
         help: "CloudEvents source: a URI naming this deployment, e.g. https://estate.example/tenants/swm/flexpool (required once events are sent)",
+        default: Some(""),
+        secret: false,
+        kind: Kind::Text,
+    },
+    Setting {
+        key: "events.webhooks",
+        help: "Comma-separated webhook URLs for the market's events (offers, erasure confirmations): https://, or http:// to loopback (empty: none)",
+        default: Some(""),
+        secret: false,
+        kind: Kind::Text,
+    },
+    Setting {
+        key: "events.webhook_secret",
+        help: "Standard Webhooks secret (whsec_…) signing every market event; `flexpool alarms secret` makes one",
+        default: Some(""),
+        secret: true,
+        kind: Kind::Text,
+    },
+    Setting {
+        key: "events.inbound_secrets",
+        help: "Comma-separated Standard Webhooks secrets that may sign events sent to POST /api/v1/events (empty: every event is refused)",
+        default: Some(""),
+        secret: true,
+        kind: Kind::Text,
+    },
+    Setting {
+        key: "flex.domain",
+        help: "Our UFTP domain, the sender of flexibility offers, e.g. agr.example (empty: no offers)",
+        default: Some(""),
+        secret: false,
+        kind: Kind::Text,
+    },
+    Setting {
+        key: "flex.price_eur_per_mwh",
+        help: "Offer price per MWh of offered flexibility, EUR (a decimal)",
+        default: Some("150"),
+        secret: false,
+        kind: Kind::Text,
+    },
+    Setting {
+        key: "flex.min_activation_factor",
+        help: "The smallest share of an offer the grid operator may order, 0 to 1",
+        default: Some("1"),
+        secret: false,
+        kind: Kind::Text,
+    },
+    Setting {
+        key: "erasure.consumer",
+        help: "This system's name in erasure@1 confirmations",
+        default: Some("flexpool"),
+        secret: false,
+        kind: Kind::Text,
+    },
+    Setting {
+        key: "erasure.pending_file",
+        help: "File keeping erasures that wait for a person (a unit still in the portfolio) across restarts (empty: in memory)",
         default: Some(""),
         secret: false,
         kind: Kind::Text,
@@ -286,6 +347,72 @@ pub fn cross_check(r: &Resolved) -> Vec<ConfigProblem> {
             message: "not a Standard Webhooks secret (whsec_ followed by base64)".into(),
         });
     }
+    let market_hooks = list(r, "events.webhooks");
+    for url in &market_hooks {
+        if let Some(message) = pager::url_problem(url) {
+            problems.push(ConfigProblem {
+                key: "events.webhooks".into(),
+                source: Some(source_of("events.webhooks")),
+                message,
+            });
+        }
+    }
+    let market_secret = r.text("events.webhook_secret");
+    if !market_hooks.is_empty() && market_secret.is_empty() {
+        problems.push(ConfigProblem {
+            key: "events.webhook_secret".into(),
+            source: Some(source_of("events.webhook_secret")),
+            message: "market webhooks need a signing secret; run `flexpool alarms secret`".into(),
+        });
+    } else if !market_secret.is_empty() && standardwebhooks::Webhook::new(&market_secret).is_err() {
+        problems.push(ConfigProblem {
+            key: "events.webhook_secret".into(),
+            source: Some(source_of("events.webhook_secret")),
+            message: "not a Standard Webhooks secret (whsec_ followed by base64)".into(),
+        });
+    }
+    if list(r, "events.inbound_secrets")
+        .iter()
+        .any(|s| standardwebhooks::Webhook::new(s).is_err())
+    {
+        problems.push(ConfigProblem {
+            key: "events.inbound_secrets".into(),
+            source: Some(source_of("events.inbound_secrets")),
+            message: "every entry must be a Standard Webhooks secret (whsec_ followed by base64)"
+                .into(),
+        });
+    }
+    let domain = r.text("flex.domain");
+    if !domain.is_empty() && domain.parse::<uftp::InternetDomain>().is_err() {
+        problems.push(ConfigProblem {
+            key: "flex.domain".into(),
+            source: Some(source_of("flex.domain")),
+            message: format!("{domain:?} is not a UFTP domain such as agr.example"),
+        });
+    }
+    match r
+        .text("flex.price_eur_per_mwh")
+        .parse::<rust_decimal::Decimal>()
+    {
+        Ok(p) if p >= rust_decimal::Decimal::ZERO => {}
+        _ => problems.push(ConfigProblem {
+            key: "flex.price_eur_per_mwh".into(),
+            source: Some(source_of("flex.price_eur_per_mwh")),
+            message: "must be a decimal of zero or more, such as 150 or 149.50".into(),
+        }),
+    }
+    match r
+        .text("flex.min_activation_factor")
+        .parse::<rust_decimal::Decimal>()
+    {
+        Ok(f) if f > rust_decimal::Decimal::ZERO && f <= rust_decimal::Decimal::ONE => {}
+        _ => problems.push(ConfigProblem {
+            key: "flex.min_activation_factor".into(),
+            source: Some(source_of("flex.min_activation_factor")),
+            message: "must be a share above 0 and at most 1, such as 0.5".into(),
+        }),
+    }
+    let sends = !webhooks.is_empty() || !market_hooks.is_empty();
     let source = r.text("events.source");
     if !source.is_empty() && !events::is_uri(&source) {
         problems.push(ConfigProblem {
@@ -293,7 +420,7 @@ pub fn cross_check(r: &Resolved) -> Vec<ConfigProblem> {
             source: Some(source_of("events.source")),
             message: format!("{source:?} is not a URI; name the deployment, e.g. https://estate.example/tenants/swm/flexpool"),
         });
-    } else if source.is_empty() && !webhooks.is_empty() && scenario.is_empty() {
+    } else if source.is_empty() && sends && scenario.is_empty() {
         problems.push(ConfigProblem {
             key: "events.source".into(),
             source: Some(source_of("events.source")),
@@ -332,15 +459,95 @@ pub fn event_source(r: &Resolved) -> String {
     }
 }
 
-/// The webhook URLs configured in `alarms.webhooks`.
+/// The comma-separated entries of the setting `key`, trimmed, without empty ones.
 #[must_use]
-pub fn webhook_urls(r: &Resolved) -> Vec<String> {
-    r.text("alarms.webhooks")
+pub fn list(r: &Resolved, key: &str) -> Vec<String> {
+    r.text(key)
         .split(',')
         .map(str::trim)
         .filter(|u| !u.is_empty())
         .map(str::to_owned)
         .collect()
+}
+
+/// The webhook URLs configured in `alarms.webhooks`.
+#[must_use]
+pub fn webhook_urls(r: &Resolved) -> Vec<String> {
+    list(r, "alarms.webhooks")
+}
+
+/// The market, the erasure service and the outbox their events leave through.
+pub type MarketParts = (
+    Arc<market::Market>,
+    Arc<erasure::Erasures>,
+    Option<Arc<pager::Pager>>,
+);
+
+/// The flexibility market and the erasure service over `portfolio`, as configured, with the
+/// outbox their events leave through (to run with [`pager::Pager::run`]).
+///
+/// # Errors
+/// An outbox that cannot be built (a bad URL or secret).
+pub fn market_parts(
+    r: &Resolved,
+    portfolio: &Arc<flexpool_portfolio::Portfolio>,
+    telemetry: Option<Arc<telemetry::Telemetry>>,
+    sandbox: bool,
+) -> Result<MarketParts, String> {
+    let source = event_source(r);
+    let hooks = list(r, "events.webhooks");
+    let outbox = if hooks.is_empty() {
+        None
+    } else {
+        Some(
+            pager::Pager::new(pager::PagerConfig {
+                urls: hooks,
+                secret: r.text("events.webhook_secret"),
+                max_priority: 3,
+                desk_url: None,
+                sandbox,
+                source: source.clone(),
+            })
+            .map_err(|e| e.replace("alarms.webhook_secret", "events.webhook_secret"))?,
+        )
+    };
+    let path = |key: &str| {
+        Some(r.text(key))
+            .filter(|p| !p.is_empty())
+            .map(std::path::PathBuf::from)
+    };
+    let erasures = erasure::Erasures::new(
+        erasure::Settings {
+            consumer: r.text("erasure.consumer"),
+            source: source.clone(),
+            journal: path("alarms.journal").filter(|_| !sandbox),
+            pending_file: path("erasure.pending_file").filter(|_| !sandbox),
+        },
+        Arc::clone(portfolio),
+        outbox.clone(),
+    );
+    let inbound = list(r, "events.inbound_secrets")
+        .iter()
+        .filter_map(|s| standardwebhooks::Webhook::new(s).ok())
+        .collect();
+    let market = market::Market::new(
+        market::Settings {
+            domain: r.text("flex.domain"),
+            price_per_mwh: r.text("flex.price_eur_per_mwh").parse().unwrap_or_default(),
+            min_activation_factor: r
+                .text("flex.min_activation_factor")
+                .parse()
+                .unwrap_or(rust_decimal::Decimal::ONE),
+            source,
+        },
+        Arc::clone(portfolio),
+        telemetry,
+        outbox.clone(),
+        inbound,
+        Some(Arc::clone(&erasures)),
+    );
+    erasures.resume(&|ids| market.offered(ids));
+    Ok((market, erasures, outbox))
 }
 
 /// The routes, without hardening — tests extend this before hardening.
@@ -366,6 +573,10 @@ pub struct Parts<'a> {
     pub alarms: Option<Arc<alarms::Alarms>>,
     /// Storage settings for the plan.
     pub plan: plan::Settings,
+    /// The flexibility market and inbound events.
+    pub market: Option<Arc<market::Market>>,
+    /// Erasure.
+    pub erasures: Option<Arc<erasure::Erasures>>,
 }
 
 /// The complete, hardened router. With a sandbox, every response is marked `x-flexpool-sandbox: true`.
@@ -400,6 +611,12 @@ pub fn router(config: &ServiceConfig, parts: Parts<'_>) -> Router {
             app = app.merge(plan::routes(plans));
         }
         app = app.merge(forecast::routes(f));
+    }
+    if let Some(m) = parts.market {
+        app = app.merge(market::routes(m));
+    }
+    if let Some(e) = parts.erasures {
+        app = app.merge(erasure::routes(e));
     }
     if let Some(dir) = parts.desk_dir {
         app = app.merge(desk::routes(dir));

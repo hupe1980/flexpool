@@ -1,0 +1,80 @@
+{
+  "profile": "flex-settlement@1",
+  "market": {
+    "congestion_point": "ea1.2026-11.dso.example:cp-17",
+    "period": {
+      "date": "2026-12-01",
+      "zone": "Europe/Berlin"
+    },
+    "isp_duration": "PT15M",
+    "sender": "dso.example",
+    "recipient": "agr.example",
+    "message_id": "e9f8a7b6-c5d4-4e3f-a2b1-c0d9e8f7a6b5"
+  },
+  "client_reference": "DSO-2026-1201-0042",
+  "baseline": {
+    "method": "dprognosis@1"
+  },
+  "price": {
+    "currency": "EUR",
+    "value": "180.00",
+    "scale": 2
+  },
+  "penalty": {
+    "currency": "EUR",
+    "value": "36.00",
+    "scale": 2
+  },
+  "net_settlement": {
+    "currency": "EUR",
+    "value": "144.00",
+    "scale": 2
+  },
+  "isps": [
+    {
+      "start": 69,
+      "duration": 1,
+      "baseline_power": 10000000,
+      "ordered_flex_power": -2000000,
+      "actual_power": 7000000,
+      "delivered_flex_power": -2000000,
+      "power_deficiency": 0
+    },
+    {
+      "start": 70,
+      "duration": 1,
+      "baseline_power": 10000000,
+      "ordered_flex_power": -2000000,
+      "actual_power": 8000000,
+      "delivered_flex_power": -2000000,
+      "power_deficiency": 0
+    },
+    {
+      "start": 71,
+      "duration": 1,
+      "baseline_power": 10000000,
+      "ordered_flex_power": -2000000,
+      "actual_power": 9000000,
+      "delivered_flex_power": -1000000,
+      "power_deficiency": 1000000
+    },
+    {
+      "start": 72,
+      "duration": 1,
+      "baseline_power": 10000000,
+      "ordered_flex_power": -2000000,
+      "actual_power": 10000000,
+      "delivered_flex_power": 0,
+      "power_deficiency": 2000000
+    },
+    {
+      "start": 73,
+      "duration": 1,
+      "baseline_power": 10000000,
+      "ordered_flex_power": -2000000,
+      "actual_power": 11000000,
+      "delivered_flex_power": 0,
+      "power_deficiency": 3000000
+    }
+  ]
+}

@@ -27,7 +27,12 @@ fn to_jiff_date(date: Date) -> Option<jiff::civil::Date> {
 
 fn from_jiff_date(date: jiff::civil::Date) -> Option<Date> {
     let month = Month::try_from(u8::try_from(date.month()).ok()?).ok()?;
-    Date::from_calendar_date(i32::from(date.year()), month, u8::try_from(date.day()).ok()?).ok()
+    Date::from_calendar_date(
+        i32::from(date.year()),
+        month,
+        u8::try_from(date.day()).ok()?,
+    )
+    .ok()
 }
 
 fn to_timestamp(instant: OffsetDateTime) -> Option<jiff::Timestamp> {

@@ -239,6 +239,20 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
         if let Some(p) = pager {
             tokio::spawn(p.run());
         }
+        // The flexibility market and erasure, over the portfolio (FX3, N6).
+        let (market, erasures) = match portfolio.as_ref().map(|(p, _)| crate::market_parts(&resolved, p, telemetry.clone(), sandbox.is_some())).transpose() {
+            Ok(Some((m, e, outbox))) => {
+                if let Some(o) = outbox {
+                    tokio::spawn(o.run());
+                }
+                (Some(m), Some(e))
+            }
+            Ok(None) => (None, None),
+            Err(e) => {
+                let _ = writeln!(std::io::stderr(), "✗ events: {e}");
+                return ExitCode::from(EXIT_CONFIG);
+            }
+        };
         let listener = match tokio::net::TcpListener::bind(config.listen).await {
             Ok(l) => l,
             Err(e) => {
@@ -268,6 +282,8 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
                         max_order_mw: resolved.text("book.max_order_mw").parse().unwrap_or(0),
                         max_day_buy_eur: resolved.text("book.max_day_buy_eur").parse().unwrap_or(0),
                     },
+                    market,
+                    erasures,
                 },
             ),
             config.limits,

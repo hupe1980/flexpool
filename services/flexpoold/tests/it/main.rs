@@ -2366,7 +2366,11 @@ mod alarms_api {
             assert_eq!(out.status.code(), Some(2), "{bad:?}");
             assert!(String::from_utf8_lossy(&out.stderr).contains("events.source"));
         }
-        assert!(run(Some("https://estate.example/tenants/swm/flexpool")).status.success());
+        assert!(
+            run(Some("https://estate.example/tenants/swm/flexpool"))
+                .status
+                .success()
+        );
     }
 
     /// alarms/SR-006: check-config never prints the webhook secret.
@@ -2376,7 +2380,10 @@ mod alarms_api {
             .args(["check-config"])
             .env("FLEXPOOL_ALARMS_WEBHOOKS", "https://pager.example/hook")
             .env("FLEXPOOL_ALARMS_WEBHOOK_SECRET", SECRET)
-            .env("FLEXPOOL_EVENTS_SOURCE", "https://estate.example/tenants/swm/flexpool")
+            .env(
+                "FLEXPOOL_EVENTS_SOURCE",
+                "https://estate.example/tenants/swm/flexpool",
+            )
             .env_remove("FLEXPOOL_CONFIG")
             .output()
             .unwrap();
@@ -4313,5 +4320,367 @@ mod binary {
         let level = &json["entries"]["log.level"];
         assert_eq!(level["value"], "debug");
         assert_eq!(level["source"]["at"], "FLEXPOOL_LOG_LEVEL");
+    }
+}
+
+/// The flexibility market end to end (FX3) and erasure (N6), over HTTP: signed inbound events,
+/// an offer drafted and sent by a person, an order, a settlement, an erasure.
+mod market_api {
+    use super::*;
+    use serde_json::{Value, json};
+    use std::sync::{Arc, Mutex};
+
+    const SECRET: &str = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+    const CP: &str = "ea1.2026-11.netz-nord.example:cp-hh-nord";
+    const SOURCE: &str = "https://estate.example/tenants/swm/fms";
+
+    type Received = Arc<Mutex<Vec<(http::HeaderMap, String)>>>;
+
+    async fn receiver() -> (String, Received) {
+        let got: Received = Arc::default();
+        let g = Arc::clone(&got);
+        let app = axum::Router::new().route(
+            "/hook",
+            post(move |headers: http::HeaderMap, body: String| {
+                let g = Arc::clone(&g);
+                async move {
+                    g.lock().unwrap().push((headers, body));
+                    http::StatusCode::NO_CONTENT
+                }
+            }),
+        );
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/hook", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        (url, got)
+    }
+
+    fn demo() -> Arc<flexpool_portfolio::Portfolio> {
+        let dir =
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../portfolio/demo"));
+        Arc::new(flexpoold::portfolio::load(dir).unwrap().0)
+    }
+
+    async fn start(hook: &str) -> Daemon {
+        let env = [
+            (
+                "FLEXPOOL_EVENTS_SOURCE",
+                "https://estate.example/tenants/swm/flexpool",
+            ),
+            ("FLEXPOOL_EVENTS_WEBHOOKS", hook),
+            ("FLEXPOOL_EVENTS_WEBHOOK_SECRET", SECRET),
+            ("FLEXPOOL_EVENTS_INBOUND_SECRETS", SECRET),
+            ("FLEXPOOL_FLEX_DOMAIN", "agr.example"),
+            ("FLEXPOOL_FLEX_PRICE_EUR_PER_MWH", "120"),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.to_owned()));
+        let resolved = flexpool_service::config::resolve(&flexpoold::schema(), None, env).unwrap();
+        assert!(
+            flexpoold::cross_check(&resolved).is_empty(),
+            "{:?}",
+            flexpoold::cross_check(&resolved)
+        );
+        let portfolio = demo();
+        let (market, erasures, outbox) =
+            flexpoold::market_parts(&resolved, &portfolio, None, false).unwrap();
+        tokio::spawn(outbox.unwrap().run());
+        let mut config = flexpool_service::config::ServiceConfig::from_resolved(&resolved);
+        config.auth = Arc::new(loopback_auth());
+        let app = flexpoold::router(
+            &config,
+            flexpoold::Parts {
+                portfolio: Some(portfolio),
+                market: Some(market),
+                erasures: Some(erasures),
+                ..Default::default()
+            },
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = oneshot::channel();
+        let done = tokio::spawn(serve(listener, app, Limits::default(), async {
+            let _ = rx.await;
+        }));
+        Daemon {
+            addr,
+            stop: Some(tx),
+            done,
+        }
+    }
+
+    /// POSTs `body`, signed with `SECRET` unless `signed` is false.
+    async fn post_events(addr: SocketAddr, body: &str, signed: bool) -> (u16, String) {
+        let mut head = String::new();
+        if signed {
+            let id = "msg_1";
+            let ts = time::OffsetDateTime::now_utc().unix_timestamp();
+            let sig = standardwebhooks::Webhook::new(SECRET)
+                .unwrap()
+                .sign(id, ts, body.as_bytes())
+                .unwrap();
+            head = format!(
+                "webhook-id: {id}\r\nwebhook-timestamp: {ts}\r\nwebhook-signature: {sig}\r\n"
+            );
+        }
+        let mut s = TcpStream::connect(addr).await.unwrap();
+        s.write_all(
+            format!(
+                "POST /api/v1/events HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/cloudevents+json\r\n{head}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+        let mut out = Vec::new();
+        let _ = s.read_to_end(&mut out).await;
+        let text = String::from_utf8_lossy(&out).into_owned();
+        (
+            text.split(' ')
+                .nth(1)
+                .and_then(|c| c.parse().ok())
+                .unwrap_or(0),
+            text,
+        )
+    }
+
+    fn fixture(name: &str) -> Value {
+        let path = format!(
+            "{}/fixtures/profiles/{name}.example.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    fn event(id: &str, dataschema: &str, classification: &str, data: Value) -> Value {
+        json!({"specversion": "1.0", "id": id, "source": SOURCE, "type": "de.fms.flex.anything", "dataschema": dataschema,
+            "time": "2026-11-29T10:00:00Z", "dataclassification": classification, "data": data,
+            "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"})
+    }
+
+    /// The example request, moved to the demo's congestion point and to the day after tomorrow.
+    fn flex_request() -> Value {
+        let day = time::OffsetDateTime::now_utc().date() + time::Duration::days(2);
+        let expires = (time::OffsetDateTime::now_utc() + time::Duration::days(1))
+            .replace_nanosecond(0)
+            .unwrap()
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap();
+        let mut r = fixture("flex-request@1");
+        r["market"]["congestion_point"] = json!(CP);
+        r["market"]["period"]["date"] = json!(day.to_string());
+        r["expiration"] = json!(expires);
+        // The demo homes are small: ask for less consumption, 0 to 200 kW, 17:00 to 18:15.
+        r["isps"] = json!([{"start": 69, "duration": 5, "disposition": "requested", "min_power": -200000, "max_power": 0}]);
+        r
+    }
+
+    async fn get_json(addr: SocketAddr, path: &str) -> Value {
+        let (status, text) = request(addr, "GET", path, b"").await;
+        assert_eq!(status, 200, "{path}: {text}");
+        json_body(&text)
+    }
+
+    #[tokio::test]
+    async fn a_request_becomes_an_offer_a_person_sends_then_order_settlement_and_erasure() {
+        let (hook, got) = receiver().await;
+        let d = start(&hook).await;
+        let req = event(
+            "req-1",
+            "urn:open-utility-stack:flex-request:1",
+            "internal",
+            flex_request(),
+        );
+        let body = req.to_string();
+
+        // G8: an unsigned event is refused; CE-6: no classification is refused.
+        assert_eq!(post_events(d.addr, &body, false).await.0, 401);
+        let mut bare = req.clone();
+        bare.as_object_mut().unwrap().remove("dataclassification");
+        let (status, text) = post_events(d.addr, &bare.to_string(), true).await;
+        assert_eq!(status, 400, "{text}");
+        assert!(text.contains("dataclassification"));
+
+        // A signed request drafts an offer; the resend is a duplicate (CE-1).
+        let (status, text) = post_events(d.addr, &body, true).await;
+        assert_eq!(status, 200, "{text}");
+        let outcome = &json_body(&text)["events"][0];
+        assert_eq!(outcome["outcome"], "accepted", "{outcome}");
+        assert!(
+            outcome["detail"].as_str().unwrap().contains("drafted"),
+            "{outcome}"
+        );
+        let (_, again) = post_events(d.addr, &body, true).await;
+        assert_eq!(json_body(&again)["events"][0]["outcome"], "duplicate");
+
+        let offers = get_json(d.addr, "/api/v1/flex/offers").await;
+        let offer = &offers[0];
+        assert_eq!(offer["status"], "draft");
+        let id = offer["message_id"].as_str().unwrap().to_owned();
+        assert!(
+            offer["document"]["options"][0]["isps"][0]["power"]
+                .as_i64()
+                .unwrap()
+                < 0,
+            "less consumption"
+        );
+        assert!(
+            got.lock().unwrap().is_empty(),
+            "nothing leaves before a person sends it"
+        );
+
+        // A person sends it; it leaves signed, as flex-offer@1, caused by the request.
+        let (status, text) = request(
+            d.addr,
+            "POST",
+            &format!("/api/v1/flex/offers/{id}/send"),
+            b"",
+        )
+        .await;
+        assert_eq!(status, 200, "{text}");
+        let (status, _) = request(
+            d.addr,
+            "POST",
+            &format!("/api/v1/flex/offers/{id}/send"),
+            b"",
+        )
+        .await;
+        assert_eq!(status, 409, "sent once");
+        let end = Instant::now() + Duration::from_secs(5);
+        while got.lock().unwrap().is_empty() {
+            assert!(Instant::now() < end, "the offer never arrived");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let (headers, sent) = got.lock().unwrap()[0].clone();
+        standardwebhooks::Webhook::new(SECRET)
+            .unwrap()
+            .verify(sent.as_bytes(), &headers)
+            .unwrap();
+        let sent: Value = serde_json::from_str(&sent).unwrap();
+        assert_eq!(sent["dataschema"], "urn:open-utility-stack:flex-offer:1");
+        assert_eq!(sent["dataclassification"], "confidential");
+        assert_eq!(
+            (sent["causationid"].as_str(), sent["subject"].as_str()),
+            (Some("req-1"), Some(CP))
+        );
+        assert_eq!(
+            sent["traceparent"], req["traceparent"],
+            "the trace that started the chain"
+        );
+        assert_eq!(sent["id"], json!(id));
+
+        // The operator orders the option.
+        let doc = &offer["document"];
+        let mut order = fixture("flex-order@1");
+        order["market"] = doc["market"].clone();
+        order["market"]["sender"] = json!("dso.example");
+        order["market"]["recipient"] = json!("agr.example");
+        order["market"]["message_id"] = json!("c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f");
+        order["market"]
+            .as_object_mut()
+            .unwrap()
+            .remove("conversation_id");
+        order["flex_offer"] = json!(id);
+        order["baseline"] = json!({"method": "dprognosis@1"});
+        order["isps"] = doc["options"][0]["isps"].clone();
+        let (status, text) = post_events(
+            d.addr,
+            &event(
+                "ord-1",
+                "urn:open-utility-stack:flex-order:1",
+                "confidential",
+                order.clone(),
+            )
+            .to_string(),
+            true,
+        )
+        .await;
+        assert_eq!(status, 200, "{text}");
+        assert_eq!(
+            json_body(&text)["events"][0]["outcome"],
+            "accepted",
+            "{text}"
+        );
+
+        // A settlement's id must be <message_id>/<client_reference>; without measurements it is held.
+        let mut settlement = fixture("flex-settlement@1");
+        settlement["market"] = order["market"].clone();
+        settlement["market"]["message_id"] = json!("e9f8a7b6-c5d4-4e3f-a2b1-c0d9e8f7a6b5");
+        let wrong = event(
+            "set-1",
+            "urn:open-utility-stack:flex-settlement:1",
+            "confidential",
+            settlement.clone(),
+        );
+        assert_eq!(post_events(d.addr, &wrong.to_string(), true).await.0, 400);
+        let right = event(
+            "e9f8a7b6-c5d4-4e3f-a2b1-c0d9e8f7a6b5/DSO-2026-1201-0042",
+            "urn:open-utility-stack:flex-settlement:1",
+            "confidential",
+            settlement,
+        );
+        let (status, text) = post_events(d.addr, &right.to_string(), true).await;
+        assert_eq!(status, 200, "{text}");
+        let settled = get_json(d.addr, "/api/v1/flex/settlements").await;
+        assert_eq!(
+            settled[0]["verdict"]["verdict"], "unverifiable",
+            "{settled}"
+        );
+
+        // An erasure names a home battery by its Marktlokation: it leaves the offers at once.
+        let split = offer["split"].as_array().unwrap();
+        let asset = split[0]["asset"].as_str().unwrap();
+        let portfolio = demo();
+        let malo = portfolio
+            .assets()
+            .find(|a| a.id.as_str() == asset)
+            .unwrap()
+            .malo
+            .clone()
+            .unwrap();
+        let erasure = json!({"profile": "erasure@1", "subject": {"kind": "party", "id": "p-7", "scheme": "esales"},
+            "also_known_as": [{"kind": "metering-point", "id": malo}], "basis": "request", "erased_at": "2026-11-29T09:30:00Z"});
+        let mut er = event(
+            "er-1",
+            "urn:open-utility-stack:erasure:1",
+            "confidential",
+            erasure,
+        );
+        er["dataregulation"] = json!("GDPR");
+        er["datacategory"] = json!("standard");
+        let (status, text) = post_events(d.addr, &er.to_string(), true).await;
+        assert_eq!(status, 200, "{text}");
+        assert!(text.contains(&format!("remove {asset}")), "{text}");
+        let erasures = get_json(d.addr, "/api/v1/erasures").await;
+        assert_eq!(erasures[0]["status"], "action-required");
+        let mut req2 = flex_request();
+        req2["market"]["message_id"] = json!("3f2b8c1e-4d5a-4b6c-9e7f-0a1b2c3d4e60");
+        post_events(
+            d.addr,
+            &event(
+                "req-2",
+                "urn:open-utility-stack:flex-request:1",
+                "internal",
+                req2,
+            )
+            .to_string(),
+            true,
+        )
+        .await;
+        let offers = get_json(d.addr, "/api/v1/flex/offers").await;
+        let second = offers
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["request"] == "3f2b8c1e-4d5a-4b6c-9e7f-0a1b2c3d4e60")
+            .unwrap();
+        assert!(
+            second["split"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|s| s["asset"] != asset),
+            "the erased unit is not offered"
+        );
     }
 }

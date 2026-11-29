@@ -1,0 +1,39 @@
+{
+  "profile": "flex-request@1",
+  "market": {
+    "congestion_point": "ea1.2026-11.dso.example:cp-17",
+    "period": {
+      "date": "2026-12-01",
+      "zone": "Europe/Berlin"
+    },
+    "isp_duration": "PT15M",
+    "sender": "dso.example",
+    "recipient": "agr.example",
+    "message_id": "3f2b8c1e-4d5a-4b6c-9e7f-0a1b2c3d4e5f"
+  },
+  "revision": 1,
+  "expiration": "2026-11-30T12:00:00Z",
+  "isps": [
+    {
+      "start": 1,
+      "duration": 68,
+      "disposition": "available",
+      "min_power": 0,
+      "max_power": 12000000
+    },
+    {
+      "start": 69,
+      "duration": 5,
+      "disposition": "requested",
+      "min_power": 0,
+      "max_power": 8000000
+    },
+    {
+      "start": 74,
+      "duration": 23,
+      "disposition": "available",
+      "min_power": 0,
+      "max_power": 12000000
+    }
+  ]
+}

@@ -18,6 +18,21 @@ All notable changes are documented here. The format follows
   `dataclassification` (`internal`; `confidential`, GDPR, `standard` for a unit in a home) and the
   deployment's `source` from the new `events.source` setting, required once events are sent.
   Inbound events are selected by `dataschema` alone and refused without a known classification.
+- The local flexibility market, aggregator side (FX3), on the standalone `uftp` 0.3 and
+  `flexibility` 0.2 crates, mapped to the Open Utility Stack profiles exactly as the DSO role maps
+  them. Signed CloudEvents arrive at `POST /api/v1/events`: a `flex-request@1` becomes an offer
+  draft built from the batteries behind its congestion point (`pool::aggregate`, headroom,
+  `pool::check_split`, the largest share that fits); a person sends it as `flex-offer@1`
+  (`POST /api/v1/flex/offers/{id}/send`); `flex-order@1` is checked against the sent offer; every
+  `flex-settlement@1` is deduplicated on `source` + `id`, recomputed with `flexibility::settle` from
+  flexpool's D-Prognosis and measurements and its `settlement_digest` compared: agreed, disputed
+  (naming the first differing ISP) or held as unverifiable. Views under `/api/v1/flex/…`; settings
+  `events.webhooks`, `events.webhook_secret`, `events.inbound_secrets`, `flex.*`.
+- Erasure (N6): `erasure@1` from the roles that send flexpool a household's references, matched by
+  `unit` (asset id, SR-ID, TR-ID) and `metering-point` (MaLo). A matched unit leaves every offer at
+  once; while it is still in the portfolio a person removes it, and afterwards flexpool answers
+  with a true `erasure@1#/$defs/Confirmation` (`retained` for settlement records, `anonymised`,
+  `none-held`). `GET /api/v1/erasures`; settings `erasure.consumer`, `erasure.pending_file`.
 - W3C Trace Context: every request takes its caller's `traceparent` or starts a trace, named on its
   log span; each page starts a trace, carried as the event's `traceparent` and sent hop by hop.
 

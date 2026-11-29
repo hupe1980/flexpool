@@ -27,3 +27,20 @@ allow_remote = false    # scenario mode on a non-loopback address needs this set
 # The CloudEvents source: a URI naming this deployment, so source + id is unique across the
 # stack. Required once events are sent (paging, the flexibility market, erasure confirmations).
 source = ""             # e.g. "https://estate.example/tenants/swm/flexpool"
+# Where the market's events go (flexibility offers, erasure confirmations), signed with Standard
+# Webhooks; https://, or http:// to loopback.
+webhooks       = ""     # comma-separated URLs
+webhook_secret = ""     # whsec_…; `flexpool alarms secret` makes one
+# Secrets that may sign events sent to POST /api/v1/events (flex-request@1, flex-order@1,
+# flex-settlement@1, erasure@1). Empty: every inbound event is refused.
+inbound_secrets = ""    # comma-separated whsec_…
+
+[flex]
+# The local flexibility market (UFTP 3.1 profiles). Offers are drafts until a person sends them.
+domain                = ""      # our UFTP domain, e.g. "agr.example" (empty: no offers)
+price_eur_per_mwh     = "150"   # offer price per MWh of offered flexibility
+min_activation_factor = "1"     # the smallest share the grid operator may order, 0 to 1
+
+[erasure]
+consumer     = "flexpool"   # this system's name in erasure@1 confirmations
+pending_file = ""           # erasures waiting for a person, kept across restarts (empty: in memory)

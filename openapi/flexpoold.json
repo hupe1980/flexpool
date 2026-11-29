@@ -878,6 +878,270 @@
         }
       }
     },
+    "/api/v1/erasures": {
+      "get": {
+        "tags": [
+          "erasure"
+        ],
+        "summary": "Erasures received since the start and where each stands.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "Every erasure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ErasureView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Receives signed CloudEvents: flexibility requests, orders and settlements, and erasures.",
+        "operationId": "receive",
+        "requestBody": {
+          "description": "One structured-mode CloudEvent, or an array of them (application/cloudevents-batch+json), signed with Standard Webhooks",
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What happened to each event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcomes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not JSON, or every event was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Standard Webhooks signature",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/flex/deliveries": {
+      "get": {
+        "tags": [
+          "flex"
+        ],
+        "summary": "The market outbox's webhook deliveries, newest first.",
+        "operationId": "deliveries",
+        "responses": {
+          "200": {
+            "description": "Deliveries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Delivery"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/flex/offers": {
+      "get": {
+        "tags": [
+          "flex"
+        ],
+        "summary": "Offers, drafted and sent, with their split across the batteries.",
+        "operationId": "offers",
+        "responses": {
+          "200": {
+            "description": "Every offer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "list_flex_offers"
+        }
+      }
+    },
+    "/api/v1/flex/offers/{id}/send": {
+      "post": {
+        "tags": [
+          "flex"
+        ],
+        "summary": "Sends a drafted offer to the grid operator. A person's decision: it commits a price\n(AUT-3), so it has no MCP tool.",
+        "operationId": "send",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The offer's message id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such offer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already sent, expired, or nowhere to send",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/flex/orders": {
+      "get": {
+        "tags": [
+          "flex"
+        ],
+        "summary": "Orders the grid operator placed.",
+        "operationId": "orders",
+        "responses": {
+          "200": {
+            "description": "Every order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "list_flex_orders"
+        }
+      }
+    },
+    "/api/v1/flex/requests": {
+      "get": {
+        "tags": [
+          "flex"
+        ],
+        "summary": "Received flexibility requests and what flexpool offered for each.",
+        "operationId": "requests",
+        "responses": {
+          "200": {
+            "description": "Every request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RequestView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "list_flex_requests"
+        }
+      }
+    },
+    "/api/v1/flex/settlements": {
+      "get": {
+        "tags": [
+          "flex"
+        ],
+        "summary": "Settlements and flexpool's verdict on each: agreed, disputed or held.",
+        "operationId": "settlements",
+        "responses": {
+          "200": {
+            "description": "Every settlement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SettlementView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "list_flex_settlements"
+        }
+      }
+    },
     "/api/v1/forecasts/day-ahead": {
       "get": {
         "tags": [
@@ -1707,6 +1971,31 @@
   },
   "components": {
     "schemas": {
+      "Action": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Remove the asset's row from `assets.csv` (and any slice of it from `portfolio.toml`),\nthen restart flexpoold.",
+            "required": [
+              "asset",
+              "action"
+            ],
+            "properties": {
+              "asset": {
+                "type": "string",
+                "description": "The asset id."
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "remove-from-portfolio"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a person must do before flexpool can confirm."
+      },
       "AdvanceRequest": {
         "type": "object",
         "description": "`POST /api/v1/sandbox/clock/advance`.",
@@ -2383,6 +2672,48 @@
           }
         }
       },
+      "Confirmation": {
+        "type": "object",
+        "description": "The `erasure@1#/$defs/Confirmation` document.",
+        "required": [
+          "profile",
+          "subject",
+          "erasure",
+          "consumer",
+          "done_at",
+          "outcome"
+        ],
+        "properties": {
+          "profile": {
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "erasure": {
+            "type": "string"
+          },
+          "consumer": {
+            "type": "string"
+          },
+          "done_at": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "retained": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Retained"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ConnectionView": {
         "type": "object",
         "description": "One connection.",
@@ -2655,12 +2986,12 @@
           },
           "alarm": {
             "type": "string",
-            "description": "The alarm."
+            "description": "The alarm, or for another event its subject."
           },
           "priority": {
             "type": "integer",
             "format": "int32",
-            "description": "Its priority.",
+            "description": "Its priority; 0 for an event that is not an alarm.",
             "minimum": 0
           },
           "url": {
@@ -2809,6 +3140,53 @@
       "Empty": {
         "type": "object",
         "description": "An empty JSON body (`{}`), for actions without parameters."
+      },
+      "ErasureView": {
+        "type": "object",
+        "description": "Where one erasure stands.",
+        "required": [
+          "erasure",
+          "source",
+          "subject",
+          "status",
+          "actions"
+        ],
+        "properties": {
+          "erasure": {
+            "type": "string",
+            "description": "The erasure event's id."
+          },
+          "source": {
+            "type": "string",
+            "description": "Its source."
+          },
+          "subject": {
+            "$ref": "#/components/schemas/Reference",
+            "description": "The person's reference the confirmation names."
+          },
+          "status": {
+            "type": "string",
+            "description": "`action-required` or `confirmed`."
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Action"
+            },
+            "description": "What a person must do first."
+          },
+          "confirmation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Confirmation",
+                "description": "The confirmation, once true."
+              }
+            ]
+          }
+        }
       },
       "ErrorView": {
         "type": "object",
@@ -3147,6 +3525,27 @@
           }
         }
       },
+      "IspPower": {
+        "type": "object",
+        "description": "Power in one ISP.",
+        "required": [
+          "isp",
+          "watts"
+        ],
+        "properties": {
+          "isp": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The ISP, from 1.",
+            "minimum": 0
+          },
+          "watts": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Whole watts; positive is consumption."
+          }
+        }
+      },
       "JournalView": {
         "type": "object",
         "description": "Journal records.",
@@ -3171,6 +3570,21 @@
             "minimum": 0
           }
         }
+      },
+      "Kind": {
+        "type": "string",
+        "description": "What a reference names.",
+        "enum": [
+          "party",
+          "account",
+          "contract",
+          "lead",
+          "occupancy",
+          "job",
+          "metering-point",
+          "unit",
+          "other"
+        ]
       },
       "KpisView": {
         "type": "object",
@@ -3403,6 +3817,63 @@
           }
         }
       },
+      "OfferStatus": {
+        "type": "string",
+        "description": "Where an offer stands.",
+        "enum": [
+          "draft",
+          "sent"
+        ]
+      },
+      "OfferView": {
+        "type": "object",
+        "description": "An offer and how it was built.",
+        "required": [
+          "message_id",
+          "request",
+          "status",
+          "share",
+          "split",
+          "document"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "The offer's UFTP message id, also its event id."
+          },
+          "request": {
+            "type": "string",
+            "description": "The request it answers."
+          },
+          "status": {
+            "$ref": "#/components/schemas/OfferStatus",
+            "description": "`draft` or `sent`."
+          },
+          "sent_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who sent it."
+          },
+          "share": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The share of the wanted deviation offered, in 64ths (64: all of it)."
+          },
+          "split": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareView"
+            },
+            "description": "How the offer splits across the batteries, proven by `flexibility::pool::check_split`."
+          },
+          "document": {
+            "type": "object",
+            "description": "The `flex-offer@1` document."
+          }
+        }
+      },
       "OrderView": {
         "type": "object",
         "description": "A protective limit order.",
@@ -3463,6 +3934,47 @@
             ],
             "format": "double",
             "description": "After publication: the price."
+          }
+        }
+      },
+      "Outcome": {
+        "type": "object",
+        "description": "What happened to one inbound event.",
+        "required": [
+          "outcome",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The event's `id`, if it had one."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "`accepted`, `duplicate` or `refused`."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What flexpool did, or why it refused."
+          }
+        }
+      },
+      "Outcomes": {
+        "type": "object",
+        "description": "`POST /api/v1/events`: what happened to each event.",
+        "required": [
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Outcome"
+            },
+            "description": "One per event, in order."
           }
         }
       },
@@ -4357,6 +4869,32 @@
           }
         }
       },
+      "Reference": {
+        "type": "object",
+        "description": "A reference consumers know the person by; never a name.",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind",
+            "description": "What it names."
+          },
+          "id": {
+            "type": "string",
+            "description": "The emitter's id."
+          },
+          "scheme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose id it is."
+          }
+        },
+        "additionalProperties": false
+      },
       "ReleaseRequest": {
         "type": "object",
         "description": "A release.",
@@ -4539,6 +5077,90 @@
           }
         }
       },
+      "RequestView": {
+        "type": "object",
+        "description": "A received flexibility request.",
+        "required": [
+          "message_id",
+          "congestion_point",
+          "date",
+          "zone",
+          "sender",
+          "expiration",
+          "event_id",
+          "source",
+          "correlation_id",
+          "received_at",
+          "document"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "The request's UFTP message id."
+          },
+          "congestion_point": {
+            "type": "string",
+            "description": "The congestion point."
+          },
+          "date": {
+            "type": "string",
+            "description": "The day, `YYYY-MM-DD`, and its zone."
+          },
+          "zone": {
+            "type": "string",
+            "description": "The zone."
+          },
+          "sender": {
+            "type": "string",
+            "description": "The grid operator's UFTP domain."
+          },
+          "expiration": {
+            "type": "string",
+            "description": "Until when it holds."
+          },
+          "event_id": {
+            "type": "string",
+            "description": "The CloudEvent it came in."
+          },
+          "source": {
+            "type": "string",
+            "description": "The CloudEvent's source."
+          },
+          "correlation_id": {
+            "type": "string",
+            "description": "The chain it belongs to (CE-7)."
+          },
+          "traceparent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The trace that started the chain (CE-8), if the event carried one."
+          },
+          "received_at": {
+            "type": "string",
+            "description": "When flexpool received it."
+          },
+          "offer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The offer drafted for it."
+          },
+          "no_offer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why no offer was drafted."
+          },
+          "document": {
+            "type": "object",
+            "description": "The `flex-request@1` document."
+          }
+        }
+      },
       "ReserveGroupView": {
         "type": "object",
         "description": "A reserve group in a pool.",
@@ -4590,6 +5212,30 @@
             "description": "paper ÷ perfect."
           }
         }
+      },
+      "Retained": {
+        "type": "object",
+        "description": "What is kept, under which norm, until when.",
+        "required": [
+          "category",
+          "basis",
+          "until"
+        ],
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "What is kept."
+          },
+          "basis": {
+            "type": "string",
+            "description": "The norm that requires keeping it."
+          },
+          "until": {
+            "type": "string",
+            "description": "The last day it is kept, `YYYY-MM-DD`."
+          }
+        },
+        "additionalProperties": false
       },
       "RevenueView": {
         "type": "object",
@@ -4693,6 +5339,60 @@
             "format": "int32",
             "description": "Cost per MWh discharged, €/MWh.",
             "minimum": 0
+          }
+        }
+      },
+      "SettlementView": {
+        "type": "object",
+        "description": "A received settlement and flexpool's verdict.",
+        "required": [
+          "event_id",
+          "source",
+          "client_reference",
+          "received_at",
+          "verdict"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "description": "`<market.message_id>/<client_reference>`."
+          },
+          "source": {
+            "type": "string",
+            "description": "Its source."
+          },
+          "client_reference": {
+            "type": "string",
+            "description": "The order it settles."
+          },
+          "received_at": {
+            "type": "string",
+            "description": "When flexpool received it."
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict",
+            "description": "Agreed, disputed (naming the first difference) or held."
+          }
+        }
+      },
+      "ShareView": {
+        "type": "object",
+        "description": "One battery's share of an offer.",
+        "required": [
+          "asset",
+          "isps"
+        ],
+        "properties": {
+          "asset": {
+            "type": "string",
+            "description": "The asset."
+          },
+          "isps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IspPower"
+            },
+            "description": "Watts per ISP it would move (UFTP's sign), only ISPs where it moves."
           }
         }
       },
@@ -4995,6 +5695,92 @@
           }
         }
       },
+      "Verdict": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Our recomputation gives the same document: the digests agree.",
+            "required": [
+              "digest",
+              "verdict"
+            ],
+            "properties": {
+              "digest": {
+                "type": "string",
+                "description": "The agreed `settlement_digest`."
+              },
+              "verdict": {
+                "type": "string",
+                "enum": [
+                  "agreed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The settlement differs from ours.",
+            "required": [
+              "field",
+              "detail",
+              "verdict"
+            ],
+            "properties": {
+              "isp": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "The first ISP that differs, where one does.",
+                "minimum": 0
+              },
+              "field": {
+                "type": "string",
+                "description": "The field that differs first."
+              },
+              "detail": {
+                "type": "string",
+                "description": "What differs, as a sentence."
+              },
+              "ours": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Our digest, for the record."
+              },
+              "verdict": {
+                "type": "string",
+                "enum": [
+                  "disputed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "flexpool cannot recompute it; held, not accepted.",
+            "required": [
+              "reason",
+              "verdict"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "description": "Why."
+              },
+              "verdict": {
+                "type": "string",
+                "enum": [
+                  "unverifiable"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What flexpool concluded about a received settlement."
+      },
       "WhyOrderView": {
         "type": "object",
         "description": "The order behind a unit, if any.",
@@ -5210,6 +5996,18 @@
     {
       "name": "book",
       "description": "Release of the day-ahead orders after pre-trade checks, the kill switch, positions and the Fahrplan. Paper only."
+    },
+    {
+      "name": "events",
+      "description": "Inbound CloudEvents, signed (G8), selected by dataschema (G2)"
+    },
+    {
+      "name": "flex",
+      "description": "The local flexibility market, aggregator side (UFTP 3.1 profiles)"
+    },
+    {
+      "name": "erasure",
+      "description": "erasure@1: acting on another role's erasure, and the confirmation (G7)"
     }
   ]
 }
