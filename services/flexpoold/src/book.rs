@@ -1,0 +1,1594 @@
+//! The book (spec 009): release of the day-ahead orders after pre-trade checks, the kill switch,
+//! positions and the Fahrplan. Paper only — nothing leaves flexpool.
+//!
+//! Every release, withdrawal, halt and resume is a record on the chained journal before it takes
+//! effect (book/SR-003). Checks, the halt state and the release are decided in one critical section
+//! (book/SR-002); a halt withdraws released orders whose gate has not passed in that same section.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+
+use axum::extract::{Query, State};
+use axum::http::header;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Extension, Json, Router};
+use flexpool_alarms::{Action, Kind};
+use flexpool_plan::{Market, Side, execute};
+use flexpool_service::auth::Identity;
+use flexpool_service::problem::{ClientError, ErrorCode};
+use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use time::format_description::well_known::Rfc3339;
+use time::{Date, OffsetDateTime};
+use utoipa::{IntoParams, ToSchema};
+
+use crate::alarms::{Alarms, refused, who};
+use crate::plan::{PlanParams, Planned, PlannedPool, Plans, Problem};
+use crate::telemetry::Telemetry;
+use flexpool_alarms::Condition;
+use flexpool_telemetry::sim::Dispatch;
+
+/// The book.
+#[derive(Debug)]
+pub struct Book {
+    plans: Arc<Plans>,
+    alarms: Arc<Alarms>,
+    telemetry: Arc<Telemetry>,
+    /// Releases per delivery day — the critical section of release and halt.
+    releases: Mutex<BTreeMap<Date, Release>>,
+    /// The released, not withdrawn days — read by the alarm tick (010), which runs under the
+    /// engine lock: never take `releases` there (release holds it while journaling).
+    traded: RwLock<BTreeMap<Date, Arc<Release>>>,
+    /// Days whose schedule the sandbox batteries already follow.
+    dispatched: Mutex<std::collections::BTreeSet<Date>>,
+    /// When each pool's running unit was first projected off its schedule (012): the alarm's date.
+    off_since: Mutex<BTreeMap<String, i64>>,
+}
+
+#[derive(Debug, Clone)]
+struct Release {
+    model: String,
+    risk: flexpool_plan::Risk,
+    issued_at: OffsetDateTime,
+    at: i64,
+    by: String,
+    digest: String,
+    summary: Summary,
+    starts: Vec<OffsetDateTime>,
+    hours: f64,
+    pools: Vec<PlannedPool>,
+    withdrawn: Option<(i64, String)>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Summary {
+    orders: usize,
+    /// Energy of all orders, MWh.
+    mwh: f64,
+    buy_eur: f64,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn rfc3339(t: OffsetDateTime) -> String {
+    t.format(&Rfc3339).unwrap_or_default()
+}
+
+fn unix(t: i64) -> String {
+    OffsetDateTime::from_unix_timestamp(t)
+        .map(rfc3339)
+        .unwrap_or_default()
+}
+
+/// Rounded to cents (or hundredths), never `-0.0`.
+fn r2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0 + 0.0
+}
+
+/// A refused request, boxed: a `Response` is large.
+type Rejection = Box<Response>;
+
+fn conflict(detail: impl Into<String>) -> Rejection {
+    Box::new(ClientError::new(ErrorCode::Conflict, detail.into()).into_response())
+}
+
+fn rejected(e: &flexpool_alarms::Refusal) -> Rejection {
+    Box::new(refused(e))
+}
+
+/// Orders, MW and the worst-case purchase (Σ buy MW × max(limit, 0) × hours) of a plan.
+fn summary(pools: &[PlannedPool], hours: f64) -> Summary {
+    let mut s = Summary::default();
+    for p in pools {
+        for o in &p.plan.orders {
+            s.orders += 1;
+            s.mwh += o.mw.to_f64().unwrap_or(0.0) * hours;
+            if o.side == Side::Buy {
+                s.buy_eur +=
+                    o.mw.to_f64().unwrap_or(0.0) * o.limit.to_f64().unwrap_or(0.0).max(0.0) * hours;
+            }
+        }
+    }
+    s
+}
+
+/// SHA-256 over the bundled rule pack and source register, in their fixed order (011).
+fn rules_fingerprint() -> &'static str {
+    static FINGERPRINT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    FINGERPRINT.get_or_init(|| {
+        let mut h = Sha256::new();
+        for (path, text) in flexpool_rules::RuleBook::bundled_texts() {
+            h.update(path.as_bytes());
+            h.update(b"\n");
+            h.update(text.as_bytes());
+            h.update(b"\n");
+        }
+        hex(&h.finalize())
+    })
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::with_capacity(64), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
+/// The `key=value` fields of a decision record.
+fn fields(text: &str) -> BTreeMap<&str, &str> {
+    text.split_whitespace()
+        .filter_map(|kv| kv.split_once('='))
+        .collect()
+}
+
+/// SHA-256 over the canonical order set: `pool|start|side|mw|limit` lines (book/SR-003).
+fn digest(pools: &[PlannedPool]) -> String {
+    let mut h = Sha256::new();
+    for p in pools {
+        for o in &p.plan.orders {
+            let side = if o.side == Side::Buy { "buy" } else { "sell" };
+            h.update(
+                format!(
+                    "{}|{}|{side}|{}|{}\n",
+                    p.id,
+                    rfc3339(o.start),
+                    o.mw,
+                    o.limit
+                )
+                .as_bytes(),
+            );
+        }
+    }
+    h.finalize()
+        .iter()
+        .fold(String::with_capacity(64), |mut s, b| {
+            let _ = write!(s, "{b:02x}");
+            s
+        })
+}
+
+impl Book {
+    /// The book over the planner and the journal.
+    #[must_use]
+    pub fn new(plans: Arc<Plans>, alarms: Arc<Alarms>, telemetry: Arc<Telemetry>) -> Arc<Self> {
+        let book = Arc::new(Self {
+            plans,
+            alarms: Arc::clone(&alarms),
+            telemetry,
+            releases: Mutex::new(BTreeMap::new()),
+            traded: RwLock::new(BTreeMap::new()),
+            dispatched: Mutex::new(std::collections::BTreeSet::new()),
+            off_since: Mutex::new(BTreeMap::new()),
+        });
+        // The delivery deviation is an alarm like any other (010); a weak link, so the alarm
+        // service does not keep the book alive.
+        let weak = Arc::downgrade(&book);
+        alarms.add_conditions(Arc::new(move |now| {
+            weak.upgrade()
+                .map(|b| b.conditions(now))
+                .unwrap_or_default()
+        }));
+        book
+    }
+
+    fn traded(&self) -> BTreeMap<Date, Arc<Release>> {
+        self.traded
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The filled schedule of `r` per pool: kW per unit, sell positive.
+    fn filled_kw(r: &Release, prices: &[f64]) -> Vec<Vec<f64>> {
+        r.pools
+            .iter()
+            .map(|p| {
+                let (fills, _) = execute(&p.plan.orders, &r.starts, prices, &p.storage, r.hours);
+                r.starts
+                    .iter()
+                    .map(|start| {
+                        fills
+                            .iter()
+                            .zip(&p.plan.orders)
+                            .find(|(f, _)| f.start == *start)
+                            .map_or(0.0, |(f, o)| {
+                                let kw = f.mw * 1000.0;
+                                if o.side == Side::Sell { kw } else { -kw }
+                            })
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// Lets the sandbox batteries follow every published, released day's schedule — pro rata by
+    /// rated power, starting half full (010, FR-001). Idempotent; refused with real devices.
+    fn sync_dispatch(&self) {
+        let f = self.plans.forecasts();
+        let now = f.now();
+        for (day, r) in self.traded() {
+            if lock(&self.dispatched).contains(&day) {
+                continue;
+            }
+            let Some(prices) = f.published(day, now) else {
+                continue;
+            };
+            let round_trip = f64::from(self.plans.settings().round_trip_percent) / 100.0;
+            #[expect(clippy::cast_possible_truncation, reason = "a unit is minutes long")]
+            let unit_secs = (r.hours * 3600.0).round() as i64;
+            let mut schedules = Vec::new();
+            for (p, kw) in r.pools.iter().zip(Self::filled_kw(&r, &prices)) {
+                let batteries = self.plans.batteries(&p.id);
+                let total: f64 = batteries.iter().map(flexpool_telemetry::rated_kw).sum();
+                for a in &batteries {
+                    let share = if total > 0.0 {
+                        flexpool_telemetry::rated_kw(a) / total
+                    } else {
+                        0.0
+                    };
+                    let units = r
+                        .starts
+                        .iter()
+                        .zip(&kw)
+                        .map(|(s, k)| (s.unix_timestamp(), k * share))
+                        .collect();
+                    let energy = flexpool_telemetry::energy_kwh(a).unwrap_or(0.0);
+                    schedules.push((
+                        a.id.clone(),
+                        Dispatch::new(units, unit_secs, 50.0, energy, round_trip),
+                    ));
+                }
+            }
+            if self.telemetry.dispatch(schedules) {
+                lock(&self.dispatched).insert(day);
+            }
+        }
+    }
+
+    /// Delivery of a traded day against its schedule, per pool and completed unit (010).
+    fn delivery_of(&self, day: Date, r: &Release, prices: &[f64]) -> DeliveryView {
+        let now = self.plans.forecasts().now();
+        let now_unix = now.unix_timestamp();
+        #[expect(clippy::cast_possible_truncation, reason = "a unit is minutes long")]
+        let unit_secs = (r.hours * 3600.0).round() as i64;
+        let pools = r
+            .pools
+            .iter()
+            .zip(Self::filled_kw(r, prices))
+            .map(|(p, kw)| {
+                let batteries = self.plans.batteries(&p.id);
+                let total: f64 = batteries.iter().map(flexpool_telemetry::rated_kw).sum();
+                let mut units = Vec::new();
+                let (mut short, mut long, mut value, mut lowest) = (0.0, 0.0, 0.0, 1.0_f64);
+                let (mut scheduled_mwh, mut measured_mwh) = (0.0, 0.0);
+                for (t, start) in r.starts.iter().enumerate() {
+                    let from = start.unix_timestamp();
+                    let to = from + unit_secs;
+                    if to > now_unix {
+                        break;
+                    }
+                    let (mut measured, mut rated) = (0.0, 0.0);
+                    for a in &batteries {
+                        let q = self.telemetry.quarters(a, from, to, now_unix);
+                        let good: Vec<f64> = q
+                            .iter()
+                            .filter(|x| x.good_share >= 0.9)
+                            .filter_map(|x| x.mean_power_kw)
+                            .collect();
+                        if !q.is_empty() && good.len() == q.len() {
+                            #[expect(clippy::cast_precision_loss, reason = "four quarters at most")]
+                            let mean = good.iter().sum::<f64>() / good.len() as f64;
+                            measured += mean;
+                            rated += flexpool_telemetry::rated_kw(a);
+                        }
+                    }
+                    let share = if total > 0.0 { rated / total } else { 0.0 };
+                    let scheduled = kw[t];
+                    // Measured assets against their share of the schedule (SR-003): a silent asset
+                    // is neither zero nor delivered.
+                    let deviation =
+                        (share > 0.0).then(|| (measured - scheduled * share) / 1000.0 * r.hours);
+                    if let Some(d) = deviation {
+                        if d < 0.0 {
+                            short -= d
+                        } else {
+                            long += d
+                        }
+                        value += d * prices[t];
+                    }
+                    if scheduled.abs() > 0.0 {
+                        lowest = lowest.min(share);
+                    }
+                    scheduled_mwh += scheduled.abs() / 1000.0 * r.hours;
+                    measured_mwh += measured.abs() / 1000.0 * r.hours;
+                    units.push(DeliveryUnitView {
+                        start: rfc3339(*start),
+                        scheduled_mw: r2(scheduled / 1000.0),
+                        measured_mw: (share > 0.0).then(|| r2(measured / 1000.0)),
+                        share: r2(share),
+                        deviation_mwh: deviation.map(|d| (d * 1000.0).round() / 1000.0 + 0.0),
+                        price: prices[t],
+                    });
+                }
+                let outlook = self.outlook(day, r, &kw, &batteries, prices, now_unix);
+                PoolDeliveryView {
+                    outlook,
+                    pool: p.id.clone(),
+                    name: p.name.clone(),
+                    power_mw: r2(total / 1000.0),
+                    completed: units.len(),
+                    of: r.starts.len(),
+                    scheduled_mwh: r2(scheduled_mwh),
+                    measured_mwh: r2(measured_mwh),
+                    short_mwh: r2(short),
+                    long_mwh: r2(long),
+                    value_eur: r2(value),
+                    lowest_share: r2(lowest),
+                    units,
+                }
+            })
+            .collect();
+        DeliveryView {
+            day: day.to_string(),
+            now: rfc3339(now),
+            begins: r.starts.first().map(|s| rfc3339(*s)).unwrap_or_default(),
+            ends: r
+                .starts
+                .last()
+                .map(|s| rfc3339(*s + time::Duration::seconds(unit_secs)))
+                .unwrap_or_default(),
+            pools,
+        }
+    }
+
+    /// The pool's outlook (012): impaired batteries now, the running unit projected, the next four
+    /// by persistence, and bounded correction proposals. `None` outside the delivery day.
+    fn outlook(
+        &self,
+        day: Date,
+        r: &Release,
+        kw: &[f64],
+        batteries: &[flexpool_portfolio::Asset],
+        prices: &[f64],
+        now: i64,
+    ) -> Option<OutlookView> {
+        #[expect(clippy::cast_possible_truncation, reason = "a unit is minutes long")]
+        let unit_secs = (r.hours * 3600.0).round() as i64;
+        let first = r.starts.first()?.unix_timestamp();
+        let n = r.starts.len();
+        if now < first || now >= first + unit_secs * i64::try_from(n).ok()? {
+            return None;
+        }
+        let u = usize::try_from((now - first) / unit_secs).ok()?;
+        let unit_start = first + unit_secs * i64::try_from(u).ok()?;
+        let volume = Market::from_rules(self.plans.forecasts().rules(), day)
+            .ok()
+            .map(|m| m.volume);
+        let total: f64 = batteries.iter().map(flexpool_telemetry::rated_kw).sum();
+        if total <= 0.0 {
+            return None;
+        }
+        // Each battery now: its share of the schedule against its latest value.
+        struct Seen {
+            share: f64,
+            /// Latest good power, kW; none: silent (unknown).
+            power: Option<f64>,
+            impaired: bool,
+            id: String,
+            quality: &'static str,
+        }
+        let seen: Vec<(Seen, &flexpool_portfolio::Asset)> = batteries
+            .iter()
+            .map(|a| {
+                let rated = flexpool_telemetry::rated_kw(a);
+                let share = rated / total;
+                let state = self.telemetry.asset_now(a, now);
+                let power = (state.quality == flexpool_telemetry::Quality::Good)
+                    .then(|| state.power.map(|p| p.value))
+                    .flatten();
+                let setpoint = kw[u] * share;
+                let impaired = power.is_none_or(|p| (p - setpoint).abs() > 0.1 * rated);
+                let quality = match state.quality {
+                    flexpool_telemetry::Quality::Good => "good",
+                    flexpool_telemetry::Quality::Stale => "stale",
+                    flexpool_telemetry::Quality::Invalid => "invalid",
+                    flexpool_telemetry::Quality::Offline => "offline",
+                };
+                (
+                    Seen {
+                        share,
+                        power,
+                        impaired,
+                        id: a.id.as_str().to_owned(),
+                        quality,
+                    },
+                    a,
+                )
+            })
+            .collect();
+        // The running unit: energy so far from good values, the latest power for the rest; silent
+        // batteries are unknown, never short (imbalance/SR-002).
+        #[expect(clippy::cast_precision_loss, reason = "seconds of a unit")]
+        let remaining_h = (unit_start + unit_secs - now) as f64 / 3600.0;
+        let (mut deviation_kwh, mut unknown_kw) = (0.0, 0.0);
+        for (s, a) in &seen {
+            let setpoint = kw[u] * s.share;
+            match s.power {
+                Some(p) => {
+                    let so_far: f64 = self
+                        .telemetry
+                        .quarters(a, unit_start, unit_start + unit_secs, now)
+                        .iter()
+                        .filter_map(|q| q.mean_power_kw.map(|m| m * q.good_share * 0.25))
+                        .sum();
+                    deviation_kwh += so_far + p * remaining_h - setpoint * r.hours;
+                }
+                None => unknown_kw += setpoint.abs(),
+            }
+        }
+        let impaired: Vec<ImpairedView> = seen
+            .iter()
+            .filter(|(s, _)| s.impaired)
+            .map(|(s, _)| ImpairedView {
+                asset: s.id.clone(),
+                setpoint_mw: r2(kw[u] * s.share / 1000.0),
+                measured_mw: s.power.map(|p| r2(p / 1000.0)),
+                quality: s.quality,
+            })
+            .collect();
+        // The next four units by persistence: impaired reporting batteries keep their power.
+        let units = (u + 1..n.min(u + 5))
+            .map(|t| {
+                let (mut dev_kw, mut unknown) = (0.0, 0.0);
+                for (s, _) in seen.iter().filter(|(s, _)| s.impaired) {
+                    let setpoint = kw[t] * s.share;
+                    match s.power {
+                        Some(p) => dev_kw += p - setpoint,
+                        None => unknown += setpoint.abs(),
+                    }
+                }
+                // Short → buy back; long → sell (imbalance/SR-003), on the volume step toward zero.
+                let mw = volume
+                    .and_then(|g| flexpool_core::quantize(dev_kw.abs() / 1000.0, g).ok())
+                    .map(|q| q.value)
+                    .filter(|v| !v.is_zero());
+                OutlookUnitView {
+                    start: rfc3339(r.starts[t]),
+                    expected_deviation_mw: r2(dev_kw / 1000.0),
+                    unknown_mw: r2(unknown / 1000.0),
+                    proposal: mw.map(|mw| ProposalView {
+                        side: if dev_kw < 0.0 { "buy" } else { "sell" },
+                        mw: mw.to_string(),
+                        price: prices[t],
+                    }),
+                }
+            })
+            .collect();
+        Some(OutlookView {
+            unit_start: rfc3339(r.starts[u]),
+            projected_deviation_mwh: (deviation_kwh).round() / 1000.0 + 0.0,
+            unknown_mw: r2(unknown_kw / 1000.0),
+            impaired,
+            units,
+        })
+    }
+
+    /// The deviation alarm's conditions (010, FR-004): per pool, the current run of completed units
+    /// off the schedule by more than the threshold of its battery power or measured below 90 %.
+    fn conditions(&self, now: i64) -> Vec<Condition> {
+        self.sync_dispatch();
+        let f = self.plans.forecasts();
+        let Ok(at) = OffsetDateTime::from_unix_timestamp(now) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for (day, r) in self.traded() {
+            let Some(prices) = f.published(day, at) else {
+                continue;
+            };
+            let threshold = f
+                .rules()
+                .alarm("alarm.delivery-deviation", day)
+                .ok()
+                .and_then(|(a, _)| a.threshold)
+                .and_then(|t| t.to_f64())
+                .unwrap_or(0.1);
+            let view = self.delivery_of(day, &r, &prices);
+            for p in view.pools {
+                let off = |u: &DeliveryUnitView| {
+                    let scheduled = u.scheduled_mw.abs() > 0.0;
+                    let deviates = u
+                        .deviation_mwh
+                        .is_some_and(|d| d.abs() / r.hours > threshold * p.power_mw);
+                    (scheduled && u.share < 0.9) || deviates
+                };
+                let run: Vec<&DeliveryUnitView> =
+                    p.units.iter().rev().take_while(|u| off(u)).collect();
+                // Known when the unit completed: dated at its end, never before.
+                #[expect(clippy::cast_possible_truncation, reason = "a unit is minutes long")]
+                let completed = run.last().map(|first| {
+                    OffsetDateTime::parse(&first.start, &Rfc3339).map_or(now, |s| {
+                        s.unix_timestamp() + (r.hours * 3600.0).round() as i64
+                    })
+                });
+                // The running unit's projection (012): the same alarm, as soon as it is seen.
+                let projected = p.outlook.as_ref().is_some_and(|o| {
+                    o.projected_deviation_mwh.abs() / r.hours > threshold * p.power_mw
+                        || o.unknown_mw > 0.1 * p.power_mw
+                });
+                let early = {
+                    let mut seen = lock(&self.off_since);
+                    if projected {
+                        Some(
+                            *seen
+                                .entry(p.pool.clone())
+                                .or_insert(now - now.rem_euclid(60)),
+                        )
+                    } else {
+                        seen.remove(&p.pool);
+                        None
+                    }
+                };
+                let since = match (completed, early) {
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                    (a, b) => a.or(b),
+                };
+                if let Some(since) = since {
+                    out.push(Condition {
+                        rule: "alarm.delivery-deviation".into(),
+                        subject: p.pool.clone(),
+                        since,
+                        affected: u32::try_from(run.len().max(1)).unwrap_or(u32::MAX),
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// The delivery view of `day`.
+    fn delivery(&self, day: Date) -> Result<DeliveryView, Rejection> {
+        self.sync_dispatch();
+        let Some(r) = self.traded().get(&day).cloned() else {
+            return Err(Box::new(
+                ClientError::new(ErrorCode::NotFound, format!("nothing was traded for {day}"))
+                    .into_response(),
+            ));
+        };
+        let f = self.plans.forecasts();
+        let Some(prices) = f.published(day, f.now()) else {
+            return Err(Box::new(
+                ClientError::new(
+                    ErrorCode::NotYetKnown,
+                    format!("prices for {day} are not published yet"),
+                )
+                .into_response(),
+            ));
+        };
+        Ok(self.delivery_of(day, &r, &prices))
+    }
+
+    /// The pre-trade checks of `planned` now (book/SR-002).
+    fn checks(&self, planned: &Planned) -> Vec<CheckView> {
+        let settings = self.plans.settings();
+        let now = self.plans.forecasts().now();
+        let s = summary(&planned.pools, planned.hours);
+        let mut largest = Decimal::ZERO;
+        let mut over_rated = None;
+        let mut outside = 0usize;
+        let mut off_unit = 0usize;
+        for p in &planned.pools {
+            for o in &p.plan.orders {
+                largest = largest.max(o.mw);
+                if o.mw.to_f64().unwrap_or(f64::MAX) > p.rated_mw + 1e-9 {
+                    over_rated = Some(p.name.clone());
+                }
+                let limit = o.limit.to_f64().unwrap_or(f64::NAN);
+                if !(planned.market.lo..=planned.market.hi).contains(&limit) {
+                    outside += 1;
+                }
+                if o.mw <= Decimal::ZERO || !planned.starts.contains(&o.start) {
+                    off_unit += 1;
+                }
+            }
+        }
+        let max_mw = settings.max_order_mw;
+        let max_buy = settings.max_day_buy_eur;
+        #[expect(clippy::cast_precision_loss, reason = "a limit of at most 1e8")]
+        let max_buy_f = max_buy as f64;
+        let halt = self.alarms.halt();
+        let lo_hi = (planned.market.lo, planned.market.hi);
+        vec![
+            CheckView {
+                id: "order-size",
+                passed: over_rated.is_none() && (max_mw == 0 || largest <= Decimal::from(max_mw)),
+                value: largest.to_f64().unwrap_or(f64::NAN),
+                limit: (max_mw > 0).then_some(f64::from(max_mw)),
+                detail: over_rated.map(|p| format!("an order exceeds the rated power of {p}")),
+            },
+            CheckView {
+                id: "day-buy",
+                passed: max_buy == 0 || s.buy_eur <= max_buy_f,
+                value: r2(s.buy_eur),
+                limit: (max_buy > 0).then_some(max_buy_f),
+                detail: None,
+            },
+            CheckView {
+                id: "price-limits",
+                #[expect(clippy::cast_precision_loss, reason = "a count of orders")]
+                value: outside as f64,
+                passed: outside == 0,
+                limit: Some(0.0),
+                detail: Some(format!("{} … {} EUR/MWh", lo_hi.0, lo_hi.1)),
+            },
+            CheckView {
+                id: "units",
+                passed: off_unit == 0,
+                #[expect(clippy::cast_precision_loss, reason = "a count of orders")]
+                value: off_unit as f64,
+                limit: Some(0.0),
+                detail: None,
+            },
+            CheckView {
+                id: "gate",
+                passed: now < planned.gate,
+                #[expect(clippy::cast_precision_loss, reason = "seconds of a day")]
+                value: (planned.gate - now).whole_seconds() as f64,
+                limit: Some(0.0),
+                detail: Some(rfc3339(planned.gate)),
+            },
+            CheckView {
+                id: "halt",
+                passed: halt.is_none(),
+                value: if halt.is_some() { 1.0 } else { 0.0 },
+                limit: Some(0.0),
+                detail: halt.map(|h| format!("halted by {}: {}", h.by, h.reason)),
+            },
+        ]
+    }
+
+    /// Records the release of `planned` if every check passes — one critical section (book/SR-002).
+    fn release(&self, planned: Planned, by: &str) -> Result<(), Rejection> {
+        let mut releases = lock(&self.releases);
+        let failing: Vec<String> = self
+            .checks(&planned)
+            .into_iter()
+            .filter(|c| !c.passed)
+            .map(|c| match (c.id, c.detail) {
+                ("gate", Some(d)) => format!("gate: closed at {d}"),
+                (_, Some(d)) => format!("{}: {d}", c.id),
+                (_, None) => format!("{}: {} (limit {})", c.id, c.value, c.limit.unwrap_or(0.0)),
+            })
+            .collect();
+        if !failing.is_empty() {
+            return Err(conflict(format!("not released — {}", failing.join("; "))));
+        }
+        let s = summary(&planned.pools, planned.hours);
+        if s.orders == 0 {
+            return Err(conflict(
+                "not released — the plan has no orders (the storage stays idle)",
+            ));
+        }
+        let digest = digest(&planned.pools);
+        // The decision record (011): every input a replay needs, as key=value.
+        let st = planned.settings;
+        let text = format!(
+            "day={} model={} risk={} issued={} round_trip={} cycle_cost={} max_order_mw={} rules=sha256:{} orders={} mwh={:.1} buy_eur={:.0} digest=sha256:{digest}",
+            planned.day,
+            planned.model,
+            planned.risk.name(),
+            rfc3339(planned.issued_at),
+            st.round_trip_percent,
+            st.cycle_cost,
+            st.max_order_mw,
+            rules_fingerprint(),
+            s.orders,
+            s.mwh,
+            s.buy_eur
+        );
+        // Journal before effect (book/SR-003, constitution VI).
+        let record = self
+            .alarms
+            .act(
+                by,
+                Action::Trading {
+                    kind: Kind::Released,
+                    text,
+                },
+            )
+            .map_err(|e| rejected(&e))?
+            .ok_or_else(|| conflict("not released"))?;
+        let day = planned.day;
+        releases.insert(
+            day,
+            Release {
+                model: planned.model,
+                risk: planned.risk,
+                issued_at: planned.issued_at,
+                at: record.body.at,
+                by: by.to_owned(),
+                digest,
+                summary: s,
+                starts: planned.starts,
+                hours: planned.hours,
+                pools: planned.pools,
+                withdrawn: None,
+            },
+        );
+        if let Some(r) = releases.get(&day) {
+            self.traded
+                .write()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(day, Arc::new(r.clone()));
+        }
+        Ok(())
+    }
+
+    /// Halts trading and withdraws released orders whose gate has not passed — one critical section.
+    fn halt(&self, by: &str, reason: String) -> Result<(), Rejection> {
+        let mut releases = lock(&self.releases);
+        let halted = self
+            .alarms
+            .act(
+                by,
+                Action::Trading {
+                    kind: Kind::Halted,
+                    text: reason,
+                },
+            )
+            .map_err(|e| rejected(&e))?;
+        let Some(halted) = halted else { return Ok(()) };
+        let now = self.plans.forecasts().now();
+        for (day, r) in releases.iter_mut() {
+            let open = self.plans.forecasts().gate(*day).is_some_and(|g| now < g);
+            if open && r.withdrawn.is_none() {
+                let text = format!(
+                    "{day}: {} orders withdrawn by the halt (sha256:{})",
+                    r.summary.orders, r.digest
+                );
+                self.alarms
+                    .act(
+                        by,
+                        Action::Trading {
+                            kind: Kind::Withdrawn,
+                            text,
+                        },
+                    )
+                    .map_err(|e| rejected(&e))?;
+                r.withdrawn = Some((halted.body.at, by.to_owned()));
+                self.traded
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(day);
+            }
+        }
+        Ok(())
+    }
+
+    fn resume(&self, by: &str, reason: String) -> Result<(), Rejection> {
+        let _releases = lock(&self.releases);
+        if self.alarms.halt().is_none() {
+            return Err(conflict("trading is not halted"));
+        }
+        self.alarms
+            .act(
+                by,
+                Action::Trading {
+                    kind: Kind::Resumed,
+                    text: reason,
+                },
+            )
+            .map_err(|e| rejected(&e))?;
+        Ok(())
+    }
+
+    fn halt_view(&self) -> HaltView {
+        match self.alarms.halt() {
+            Some(h) => HaltView {
+                halted: true,
+                since: Some(unix(h.since)),
+                by: Some(h.by),
+                reason: Some(h.reason),
+            },
+            None => HaltView {
+                halted: false,
+                since: None,
+                by: None,
+                reason: None,
+            },
+        }
+    }
+
+    /// Positions from executing the released orders on paper (FR-007).
+    fn positions(&self, r: &Release, prices: &[f64]) -> Vec<PositionView> {
+        r.pools
+            .iter()
+            .map(|p| {
+                let (fills, pnl) = execute(&p.plan.orders, &r.starts, prices, &p.storage, r.hours);
+                let (mut bought, mut sold, mut filled) = (0.0, 0.0, 0);
+                for (f, o) in fills.iter().zip(&p.plan.orders) {
+                    if f.filled {
+                        filled += 1;
+                    }
+                    match o.side {
+                        Side::Buy => bought += f.mw * r.hours,
+                        Side::Sell => sold += f.mw * r.hours,
+                    }
+                }
+                PositionView {
+                    pool: p.id.clone(),
+                    name: p.name.clone(),
+                    bought_mwh: r2(bought),
+                    sold_mwh: r2(sold),
+                    pnl: r2(pnl),
+                    filled,
+                    orders: p.plan.orders.len(),
+                }
+            })
+            .collect()
+    }
+
+    fn view(&self, day: Date, planned: Result<&Planned, String>) -> BookView {
+        let f = self.plans.forecasts();
+        let now = f.now();
+        let gate = f.gate(day);
+        let published = f.published(day, now);
+        let settings = self.plans.settings();
+        let release = lock(&self.releases).get(&day).cloned();
+        let positions = match (&release, &published) {
+            (Some(r), Some(prices)) if r.withdrawn.is_none() => self.positions(r, prices),
+            _ => Vec::new(),
+        };
+        let (plan, checks, plan_problem) = match planned {
+            Ok(p) => {
+                let s = summary(&p.pools, p.hours);
+                (
+                    Some(PlanSummaryView {
+                        model: p.model.clone(),
+                        risk: p.risk.name().to_owned(),
+                        issued_at: rfc3339(p.issued_at),
+                        orders: s.orders,
+                        mwh: r2(s.mwh),
+                        buy_eur: r2(s.buy_eur),
+                    }),
+                    self.checks(p),
+                    None,
+                )
+            }
+            Err(e) => (None, Vec::new(), Some(e)),
+        };
+        BookView {
+            day: day.to_string(),
+            now: rfc3339(now),
+            gate: gate.map(rfc3339),
+            gate_passed: gate.is_some_and(|g| now >= g),
+            published: published.is_some(),
+            halt: self.halt_view(),
+            limits: LimitsView {
+                max_order_mw: settings.max_order_mw,
+                max_day_buy_eur: settings.max_day_buy_eur,
+            },
+            can_release: plan.as_ref().is_some_and(|p| p.orders > 0)
+                && checks.iter().all(|c| c.passed),
+            plan,
+            plan_problem,
+            checks,
+            release: release.map(|r| ReleaseView {
+                model: r.model,
+                risk: r.risk.name().to_owned(),
+                issued_at: rfc3339(r.issued_at),
+                at: unix(r.at),
+                by: r.by,
+                digest: r.digest,
+                orders: r.summary.orders,
+                mwh: r2(r.summary.mwh),
+                buy_eur: r2(r.summary.buy_eur),
+                withdrawn_at: r.withdrawn.as_ref().map(|w| unix(w.0)),
+                withdrawn_by: r.withdrawn.map(|w| w.1),
+            }),
+            positions,
+        }
+    }
+
+    /// The Fahrplan CSV: pool, start, end, MW (sell positive), formula-neutral (book/SR-005).
+    fn schedule(&self, day: Date) -> Result<String, Rejection> {
+        let f = self.plans.forecasts();
+        let Some(prices) = f.published(day, f.now()) else {
+            return Err(Box::new(
+                ClientError::new(
+                    ErrorCode::NotYetKnown,
+                    format!("prices for {day} are not published yet"),
+                )
+                .into_response(),
+            ));
+        };
+        let Some(r) = lock(&self.releases)
+            .get(&day)
+            .cloned()
+            .filter(|r| r.withdrawn.is_none())
+        else {
+            return Err(Box::new(
+                ClientError::new(
+                    ErrorCode::NotFound,
+                    format!("nothing was released for {day}: nothing traded"),
+                )
+                .into_response(),
+            ));
+        };
+        let step = time::Duration::minutes((r.hours * 60.0).round() as i64);
+        let mut out = String::from("pool,start_utc,end_utc,mw\n");
+        for p in &r.pools {
+            let (fills, _) = execute(&p.plan.orders, &r.starts, &prices, &p.storage, r.hours);
+            for start in &r.starts {
+                let mw = fills
+                    .iter()
+                    .zip(&p.plan.orders)
+                    .find(|(fl, _)| fl.start == *start)
+                    .map_or(
+                        0.0,
+                        |(fl, o)| if o.side == Side::Sell { fl.mw } else { -fl.mw },
+                    );
+                let _ = writeln!(
+                    out,
+                    "{},{},{},{:.3}",
+                    cell(&p.id),
+                    rfc3339(*start),
+                    rfc3339(*start + step),
+                    mw + 0.0
+                );
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// A text cell, quoted, with a leading formula character neutralised (OWASP CSV injection).
+pub fn cell(text: &str) -> String {
+    let neutral = if text.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{text}")
+    } else {
+        text.to_owned()
+    };
+    format!("\"{}\"", neutral.replace('"', "\"\""))
+}
+
+// ── views ──────────────────────────────────────────────────────────────────────────────────────
+
+/// The kill switch.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct HaltView {
+    /// Trading is halted.
+    pub halted: bool,
+    /// Since (RFC 3339).
+    pub since: Option<String>,
+    /// Who halted.
+    pub by: Option<String>,
+    /// Why.
+    pub reason: Option<String>,
+}
+
+/// A pre-trade check.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CheckView {
+    /// `order-size`, `day-buy`, `price-limits`, `units`, `gate` or `halt`.
+    pub id: &'static str,
+    /// Passed.
+    pub passed: bool,
+    /// The plan's value: MW (`order-size`), € (`day-buy`), orders (`price-limits`, `units`),
+    /// seconds to the gate (`gate`), 1 if halted (`halt`).
+    pub value: f64,
+    /// The limit in the same unit; none for no limit (`order-size`: the rated power then).
+    pub limit: Option<f64>,
+    /// Context: the price range, the gate, the halt, or the pool over its rating.
+    pub detail: Option<String>,
+}
+
+/// The plan offered for release.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlanSummaryView {
+    /// Forecast model.
+    pub model: String,
+    /// Risk setting.
+    pub risk: String,
+    /// Forecast issue time.
+    pub issued_at: String,
+    /// Orders.
+    pub orders: usize,
+    /// Energy of all orders, MWh.
+    pub mwh: f64,
+    /// Worst-case purchase, €.
+    pub buy_eur: f64,
+}
+
+/// The release of a day.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ReleaseView {
+    /// Forecast model.
+    pub model: String,
+    /// Risk setting.
+    pub risk: String,
+    /// Forecast issue time.
+    pub issued_at: String,
+    /// Released at.
+    pub at: String,
+    /// Released by.
+    pub by: String,
+    /// SHA-256 of the order set.
+    pub digest: String,
+    /// Orders.
+    pub orders: usize,
+    /// Energy of all orders, MWh.
+    pub mwh: f64,
+    /// Worst-case purchase, €.
+    pub buy_eur: f64,
+    /// Withdrawn by a halt at.
+    pub withdrawn_at: Option<String>,
+    /// Withdrawn by.
+    pub withdrawn_by: Option<String>,
+}
+
+/// One pool's position after the auction (paper).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PositionView {
+    /// Pool id.
+    pub pool: String,
+    /// Pool name.
+    pub name: String,
+    /// MWh bought.
+    pub bought_mwh: f64,
+    /// MWh sold.
+    pub sold_mwh: f64,
+    /// Paper P&L, € (energy left above the start at the day's mean price).
+    pub pnl: f64,
+    /// Orders filled.
+    pub filled: usize,
+    /// Orders released.
+    pub orders: usize,
+}
+
+/// One completed market time unit of a pool's delivery (010).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct DeliveryUnitView {
+    /// Start (RFC 3339).
+    pub start: String,
+    /// The Fahrplan, MW (sell positive).
+    pub scheduled_mw: f64,
+    /// The batteries' measured mean power, MW (feed-in positive); none if nothing was measured.
+    pub measured_mw: Option<f64>,
+    /// Share of the pool's battery power with good measurements, 0–1.
+    pub share: f64,
+    /// Measured minus the measured assets' share of the schedule, MWh (negative: short).
+    pub deviation_mwh: Option<f64>,
+    /// The unit's day-ahead price, €/MWh.
+    pub price: f64,
+}
+
+/// A pool's delivery against its schedule.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PoolDeliveryView {
+    /// Pool id.
+    pub pool: String,
+    /// Pool name.
+    pub name: String,
+    /// The batteries' rated power, MW.
+    pub power_mw: f64,
+    /// Units completed.
+    pub completed: usize,
+    /// Units of the day.
+    pub of: usize,
+    /// Scheduled energy so far (charge and discharge), MWh.
+    pub scheduled_mwh: f64,
+    /// Measured energy so far (charge and discharge), MWh.
+    pub measured_mwh: f64,
+    /// Delivered less than scheduled, MWh.
+    pub short_mwh: f64,
+    /// Delivered more than scheduled, MWh.
+    pub long_mwh: f64,
+    /// The deviation valued at the day-ahead price, € — an approximation of the imbalance price
+    /// (reBAP), which the TSOs publish after delivery.
+    pub value_eur: f64,
+    /// The lowest measured share of a scheduled unit, 0–1.
+    pub lowest_share: f64,
+    /// The completed units.
+    pub units: Vec<DeliveryUnitView>,
+    /// During the delivery day: the running unit and the next hour (012).
+    pub outlook: Option<OutlookView>,
+}
+
+/// A battery not following its setpoint now (012).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ImpairedView {
+    /// Asset id.
+    pub asset: String,
+    /// Its share of the schedule now, MW (sell positive).
+    pub setpoint_mw: f64,
+    /// Its latest good power, MW; none: silent (unknown).
+    pub measured_mw: Option<f64>,
+    /// `good`, `stale`, `invalid` or `offline`.
+    pub quality: &'static str,
+}
+
+/// A correction to trade in intraday — advice, never sent (012).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ProposalView {
+    /// `buy` for a shortfall, `sell` for a surplus.
+    pub side: &'static str,
+    /// MW on the volume step, rounded toward zero.
+    pub mw: String,
+    /// The unit's day-ahead price, €/MWh — orientation only.
+    pub price: f64,
+}
+
+/// One upcoming unit of the outlook.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct OutlookUnitView {
+    /// Start (RFC 3339).
+    pub start: String,
+    /// Expected deviation from known impairments, MW (negative: short).
+    pub expected_deviation_mw: f64,
+    /// Scheduled MW of silent batteries: unknown, not short.
+    pub unknown_mw: f64,
+    /// The correction, if above the volume step.
+    pub proposal: Option<ProposalView>,
+}
+
+/// The running unit and the next hour (012).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct OutlookView {
+    /// The running unit's start.
+    pub unit_start: String,
+    /// Its projected deviation from good values, MWh (negative: short).
+    pub projected_deviation_mwh: f64,
+    /// Its scheduled MW of silent batteries.
+    pub unknown_mw: f64,
+    /// Batteries off their setpoint or silent now.
+    pub impaired: Vec<ImpairedView>,
+    /// The next four units.
+    pub units: Vec<OutlookUnitView>,
+}
+
+/// A traded day's delivery.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DeliveryView {
+    /// Delivery day.
+    pub day: String,
+    /// Now.
+    pub now: String,
+    /// The first unit's start.
+    pub begins: String,
+    /// The last unit's end.
+    pub ends: String,
+    /// Per pool.
+    pub pools: Vec<PoolDeliveryView>,
+}
+
+/// The pre-trade limits in force.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LimitsView {
+    /// Largest order, MW (0: rated power).
+    pub max_order_mw: u32,
+    /// Largest worst-case purchase per day, € (0: none).
+    pub max_day_buy_eur: u64,
+}
+
+/// The book of a day.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BookView {
+    /// Delivery day.
+    pub day: String,
+    /// Now (the test clock in the sandbox).
+    pub now: String,
+    /// The day-ahead gate.
+    pub gate: Option<String>,
+    /// The gate has passed.
+    pub gate_passed: bool,
+    /// Prices are published.
+    pub published: bool,
+    /// The kill switch.
+    pub halt: HaltView,
+    /// The limits.
+    pub limits: LimitsView,
+    /// The plan offered for release (model and risk as asked).
+    pub plan: Option<PlanSummaryView>,
+    /// Why there is no plan.
+    pub plan_problem: Option<String>,
+    /// The pre-trade checks of that plan now.
+    pub checks: Vec<CheckView>,
+    /// Every check passes and the plan has orders.
+    pub can_release: bool,
+    /// The release of the day.
+    pub release: Option<ReleaseView>,
+    /// After publication: positions from the released orders.
+    pub positions: Vec<PositionView>,
+}
+
+// ── routes ─────────────────────────────────────────────────────────────────────────────────────
+
+/// A release.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ReleaseRequest {
+    /// Delivery day (default: the replayed day).
+    pub day: Option<String>,
+    /// Forecast model (default `blend`).
+    pub model: Option<String>,
+    /// `neutral`, `balanced` (default) or `cautious`.
+    pub risk: Option<String>,
+}
+
+/// A halt or resume.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ReasonRequest {
+    /// 1–500 characters, no control characters but newline.
+    pub reason: String,
+}
+
+/// The book's day query.
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct DayParams {
+    /// Delivery day `YYYY-MM-DD` (default: the replayed day).
+    pub day: Option<String>,
+}
+
+async fn planned(
+    b: &Arc<Book>,
+    q: &PlanParams,
+) -> Result<(Date, Result<Planned, String>), Rejection> {
+    let (day, model, risk) =
+        crate::plan::parse(b.plans.forecasts(), q).map_err(|e| Box::new(e.into_response()))?;
+    let planned = b
+        .plans
+        .planned_now(day, model, risk)
+        .await
+        .map_err(|e| match e {
+            Problem::NotFound(d) => d,
+            Problem::Plan(e) => e.to_string(),
+        });
+    Ok((day, planned))
+}
+
+/// The book of a day: halt, checks of the chosen plan, release and positions.
+#[utoipa::path(get, path = "/api/v1/book/day-ahead", tag = "book", params(PlanParams),
+    responses((status = 200, description = "The book", body = BookView),
+              (status = 400, description = "Bad day or risk", body = crate::ProblemSchema)))]
+async fn get_book(State(b): State<Arc<Book>>, Query(q): Query<PlanParams>) -> Response {
+    match planned(&b, &q).await {
+        Ok((day, p)) => Json(b.view(day, p.as_ref().map_err(Clone::clone))).into_response(),
+        Err(r) => *r,
+    }
+}
+
+/// Releases the chosen plan's orders after every pre-trade check (book/SR-002).
+#[utoipa::path(post, path = "/api/v1/book/day-ahead/release", tag = "book", request_body = ReleaseRequest,
+    responses((status = 200, description = "Released and journaled", body = BookView),
+              (status = 404, description = "No plan", body = crate::ProblemSchema),
+              (status = 409, description = "Halted, gate passed or a check failed", body = crate::ProblemSchema),
+              (status = 415, description = "Body is not JSON", body = crate::ProblemSchema)))]
+async fn release(
+    State(b): State<Arc<Book>>,
+    identity: Option<Extension<Identity>>,
+    Json(r): Json<ReleaseRequest>,
+) -> Response {
+    let q = PlanParams {
+        day: r.day,
+        model: r.model,
+        risk: r.risk,
+    };
+    let (day, planned) = match planned(&b, &q).await {
+        Ok(v) => v,
+        Err(r) => return *r,
+    };
+    let planned = match planned {
+        Ok(p) => p,
+        Err(e) => return ClientError::new(ErrorCode::NotFound, e).into_response(),
+    };
+    let by = who(identity);
+    let b2 = Arc::clone(&b);
+    let done = tokio::task::spawn_blocking(move || b2.release(planned, &by)).await;
+    match done {
+        Ok(Ok(())) => {
+            get_book(
+                State(b),
+                Query(PlanParams {
+                    day: Some(day.to_string()),
+                    model: q.model,
+                    risk: q.risk,
+                }),
+            )
+            .await
+        }
+        Ok(Err(r)) => *r,
+        Err(_) => ClientError::new(ErrorCode::Internal, "the release failed").into_response(),
+    }
+}
+
+/// The kill switch, light — for the banner on every view.
+#[utoipa::path(get, path = "/api/v1/book/halt", tag = "book",
+    responses((status = 200, description = "Halted or not", body = HaltView)))]
+async fn get_halt(State(b): State<Arc<Book>>) -> Response {
+    Json(b.halt_view()).into_response()
+}
+
+/// Halts trading with a reason; withdraws released orders whose gate has not passed.
+#[utoipa::path(post, path = "/api/v1/book/halt", tag = "book", request_body = ReasonRequest,
+    responses((status = 200, description = "Halted and journaled", body = HaltView),
+              (status = 400, description = "Bad reason", body = crate::ProblemSchema),
+              (status = 415, description = "Body is not JSON", body = crate::ProblemSchema)))]
+async fn halt(
+    State(b): State<Arc<Book>>,
+    identity: Option<Extension<Identity>>,
+    Json(r): Json<ReasonRequest>,
+) -> Response {
+    let by = who(identity);
+    let b2 = Arc::clone(&b);
+    match tokio::task::spawn_blocking(move || b2.halt(&by, r.reason)).await {
+        Ok(Ok(())) => Json(b.halt_view()).into_response(),
+        Ok(Err(r)) => *r,
+        Err(_) => ClientError::new(ErrorCode::Internal, "the halt failed").into_response(),
+    }
+}
+
+/// Resumes trading with a reason; withdrawn orders stay withdrawn.
+#[utoipa::path(post, path = "/api/v1/book/resume", tag = "book", request_body = ReasonRequest,
+    responses((status = 200, description = "Resumed and journaled", body = HaltView),
+              (status = 400, description = "Bad reason", body = crate::ProblemSchema),
+              (status = 409, description = "Not halted", body = crate::ProblemSchema)))]
+async fn resume(
+    State(b): State<Arc<Book>>,
+    identity: Option<Extension<Identity>>,
+    Json(r): Json<ReasonRequest>,
+) -> Response {
+    let by = who(identity);
+    let b2 = Arc::clone(&b);
+    match tokio::task::spawn_blocking(move || b2.resume(&by, r.reason)).await {
+        Ok(Ok(())) => Json(b.halt_view()).into_response(),
+        Ok(Err(r)) => *r,
+        Err(_) => ClientError::new(ErrorCode::Internal, "the resume failed").into_response(),
+    }
+}
+
+/// The traded schedule (Fahrplan) as CSV: pool, start, end, MW — sell positive.
+#[utoipa::path(get, path = "/api/v1/book/day-ahead/schedule.csv", tag = "book", params(DayParams),
+    responses((status = 200, description = "Fahrplan", content_type = "text/csv", body = String),
+              (status = 404, description = "Nothing released", body = crate::ProblemSchema),
+              (status = 425, description = "Prices not published yet", body = crate::ProblemSchema)))]
+async fn schedule(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Response {
+    let q = PlanParams {
+        day: q.day,
+        model: None,
+        risk: None,
+    };
+    let day = match crate::plan::parse(b.plans.forecasts(), &q) {
+        Ok((day, _, _)) => day,
+        Err(e) => return e.into_response(),
+    };
+    match b.schedule(day) {
+        Ok(csv) => (
+            [
+                (header::CONTENT_TYPE, "text/csv; charset=utf-8".to_owned()),
+                (
+                    header::CONTENT_DISPOSITION,
+                    format!("attachment; filename=\"fahrplan-{day}.csv\""),
+                ),
+            ],
+            csv,
+        )
+            .into_response(),
+        Err(r) => *r,
+    }
+}
+
+/// Delivery against the Fahrplan per pool and completed unit (010).
+#[utoipa::path(get, path = "/api/v1/book/day-ahead/delivery", tag = "book", params(DayParams),
+    responses((status = 200, description = "Delivery so far", body = DeliveryView),
+              (status = 404, description = "Nothing traded", body = crate::ProblemSchema),
+              (status = 425, description = "Prices not published yet", body = crate::ProblemSchema)))]
+async fn delivery(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Response {
+    let q = PlanParams {
+        day: q.day,
+        model: None,
+        risk: None,
+    };
+    let day = match crate::plan::parse(b.plans.forecasts(), &q) {
+        Ok((day, _, _)) => day,
+        Err(e) => return e.into_response(),
+    };
+    let b2 = Arc::clone(&b);
+    match tokio::task::spawn_blocking(move || b2.delivery(day)).await {
+        Ok(Ok(v)) => Json(v).into_response(),
+        Ok(Err(r)) => *r,
+        Err(_) => ClientError::new(ErrorCode::Internal, "the delivery view failed").into_response(),
+    }
+}
+
+/// The settings a decision record names.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RecordedSettingsView {
+    /// Round-trip efficiency, percent.
+    pub round_trip_percent: u8,
+    /// Cycle cost, €/MWh.
+    pub cycle_cost: u16,
+    /// Largest order, MW (0: rated power).
+    pub max_order_mw: u32,
+}
+
+/// A replayed decision record (011).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ReplayView {
+    /// The record's sequence number in the journal.
+    pub seq: u64,
+    /// Recorded at (RFC 3339).
+    pub at: String,
+    /// Released by.
+    pub by: String,
+    /// Delivery day.
+    pub day: String,
+    /// Forecast model.
+    pub model: String,
+    /// Risk setting.
+    pub risk: String,
+    /// The forecast's issue time the decision used.
+    pub issued_at: String,
+    /// The settings in force then.
+    pub settings: RecordedSettingsView,
+    /// The rule pack's fingerprint then.
+    pub rules_recorded: String,
+    /// The rule pack's fingerprint now.
+    pub rules_now: String,
+    /// The order set's fingerprint then.
+    pub digest_recorded: String,
+    /// Recomputed from the record's inputs, if they still can be.
+    pub digest_recomputed: Option<String>,
+    /// The orders are the same.
+    pub identical: bool,
+    /// What differs: `rules`, `forecast` (with the reason) or `orders`.
+    pub differences: Vec<String>,
+}
+
+/// Which record to replay.
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct ReplayParams {
+    /// Delivery day `YYYY-MM-DD` (default: the replayed day).
+    pub day: Option<String>,
+    /// A record's sequence number (default: the day's latest release).
+    pub seq: Option<u64>,
+}
+
+/// Recomputes a release from its journal record alone and compares the orders (011).
+#[utoipa::path(get, path = "/api/v1/book/day-ahead/replay", tag = "book", params(ReplayParams),
+    responses((status = 200, description = "The verdict with both fingerprints", body = ReplayView),
+              (status = 404, description = "No release for the day", body = crate::ProblemSchema)))]
+async fn replay(State(b): State<Arc<Book>>, Query(q): Query<ReplayParams>) -> Response {
+    let pq = PlanParams {
+        day: q.day,
+        model: None,
+        risk: None,
+    };
+    let day = match crate::plan::parse(b.plans.forecasts(), &pq) {
+        Ok((day, _, _)) => day,
+        Err(e) => return e.into_response(),
+    };
+    let wanted = format!("day={day}");
+    let record = b.alarms.records_of(Kind::Released).into_iter().rfind(|r| {
+        q.seq.is_none_or(|s| r.seq == s)
+            && r.body
+                .text
+                .as_deref()
+                .is_some_and(|t| t.split_whitespace().any(|f| f == wanted))
+    });
+    let Some(record) = record else {
+        return ClientError::new(
+            ErrorCode::NotFound,
+            format!("no release for {day} in the journal"),
+        )
+        .into_response();
+    };
+    let text = record.body.text.clone().unwrap_or_default();
+    let f = fields(&text);
+    let get = |k: &str| f.get(k).copied().unwrap_or_default();
+    let model = get("model").to_owned();
+    let risk = flexpool_plan::Risk::parse(get("risk"));
+    let issued = OffsetDateTime::parse(get("issued"), &Rfc3339).ok();
+    let settings = crate::plan::Settings {
+        round_trip_percent: get("round_trip").parse().unwrap_or(0),
+        cycle_cost: get("cycle_cost").parse().unwrap_or(0),
+        max_order_mw: get("max_order_mw").parse().unwrap_or(0),
+        // Not an input of the orders: a release check only.
+        max_day_buy_eur: 0,
+    };
+    let strip = |v: &str| v.trim_start_matches("sha256:").to_owned();
+    let (rules_recorded, digest_recorded) = (strip(get("rules")), strip(get("digest")));
+    let rules_now = rules_fingerprint().to_owned();
+    let mut differences = Vec::new();
+    if rules_recorded != rules_now {
+        differences.push("rules: the rule pack changed since the release".to_owned());
+    }
+    let mut digest_recomputed = None;
+    match (risk, issued, settings.round_trip_percent) {
+        (Some(risk), Some(at), 50..=100) => {
+            // The record's inputs only — never today's settings or forecast (begruendung/SR-003).
+            match b
+                .plans
+                .planned_at_now(day, model.clone(), risk, at, settings)
+                .await
+            {
+                Ok(planned) => {
+                    let d = digest(&planned.pools);
+                    if d != digest_recorded {
+                        differences.push("orders: the recomputed orders differ".to_owned());
+                    }
+                    digest_recomputed = Some(d);
+                }
+                Err(Problem::NotFound(e)) => differences.push(format!("forecast: {e}")),
+                Err(Problem::Plan(e)) => differences.push(format!("forecast: {e}")),
+            }
+        }
+        _ => differences.push("orders: the record does not name every input".to_owned()),
+    }
+    Json(ReplayView {
+        seq: record.seq,
+        at: unix(record.body.at),
+        by: record.body.who.clone().unwrap_or_default(),
+        day: day.to_string(),
+        model,
+        risk: get("risk").to_owned(),
+        issued_at: get("issued").to_owned(),
+        settings: RecordedSettingsView {
+            round_trip_percent: settings.round_trip_percent,
+            cycle_cost: settings.cycle_cost,
+            max_order_mw: settings.max_order_mw,
+        },
+        rules_recorded,
+        rules_now,
+        identical: differences.is_empty()
+            && digest_recomputed.as_deref() == Some(digest_recorded.as_str()),
+        digest_recorded,
+        digest_recomputed,
+        differences,
+    })
+    .into_response()
+}
+
+/// The routes.
+pub fn routes(book: Arc<Book>) -> Router {
+    Router::new()
+        .route("/api/v1/book/day-ahead", get(get_book))
+        .route("/api/v1/book/day-ahead/release", post(release))
+        .route("/api/v1/book/day-ahead/schedule.csv", get(schedule))
+        .route("/api/v1/book/day-ahead/delivery", get(delivery))
+        .route("/api/v1/book/day-ahead/replay", get(replay))
+        .route("/api/v1/book/halt", get(get_halt).post(halt))
+        .route("/api/v1/book/resume", post(resume))
+        .with_state(book)
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(paths(get_book, release, get_halt, halt, resume, schedule, delivery, replay),
+    components(schemas(OutlookView, OutlookUnitView, ProposalView, ImpairedView, ReplayView, RecordedSettingsView, DeliveryView, PoolDeliveryView, DeliveryUnitView, BookView, HaltView, CheckView, PlanSummaryView, ReleaseView, PositionView, LimitsView, ReleaseRequest, ReasonRequest)),
+    tags((name = "book", description = "Release of the day-ahead orders after pre-trade checks, the kill switch, positions and the Fahrplan. Paper only.")))]
+pub(crate) struct BookDoc;
