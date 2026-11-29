@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ page.title }} · {{ config.title }}{% endblock %}
+{% block description %}{{ page.description | default(value=config.description) }}{% endblock %}
+{% block lang_switch %}{% for t in page.translations %}{% if t.lang != lang %}<a class="lang" href="{{ t.permalink }}" hreflang="{{ t.lang }}">{{ trans(key="other_lang", lang=lang) }}</a>{% endif %}{% endfor %}{% endblock %}
+{% block content %}
+<article class="prose">
+  {% if page.extra.status %}<p class="eyebrow">{{ trans(key="problem_eyebrow", lang=lang) }} · HTTP {{ page.extra.status }} · <code>{{ page.slug }}</code></p>{% endif %}
+  <h1>{{ page.title }}</h1>
+  {{ page.content | safe }}
+</article>
+{% endblock %}

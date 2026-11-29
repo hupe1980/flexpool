@@ -1,0 +1,49 @@
++++
+title = "Erste Schritte"
+description = "flexpoold in drei Minuten mit Docker starten, danach aus dem Quellcode."
++++
+
+## Mit Docker (drei Minuten)
+
+```sh
+git clone https://github.com/hupe1980/flexpool && cd flexpool
+docker compose up -d --wait
+curl -s localhost:8080/healthz
+# {"status":"ok","version":"0.1.0","service":"flexpoold"}
+```
+
+Der Dienst lauscht nur auf `127.0.0.1:8080`. Jede Antwort trägt eine `x-request-id`; jeder Fehler
+ist ein [Problem-Dokument](@/problems/_index.de.md), dessen `type` auf die erklärende Seite verweist.
+
+```sh
+curl -si localhost:8080/gibt-es-nicht
+# HTTP/1.1 404 Not Found
+# content-type: application/problem+json
+docker compose down
+```
+
+Der Demo-Stack spielt einen Markttag auf einer Testuhr nach — siehe [Sandbox und Szenarien](@/sandbox.de.md).
+
+## Aus dem Quellcode
+
+Mit Rust 1.100 und [`just`](https://just.systems):
+
+```sh
+just run                 # flexpoold auf 127.0.0.1:8080
+just ci                  # das vollständige Gate
+```
+
+## Konfiguration
+
+Einstellungen kommen aus Voreinstellungen, einer optionalen TOML-Datei und `FLEXPOOL_*`-Umgebungsvariablen,
+in dieser Reihenfolge. `check-config` zeigt jede Einstellung mit Wert und Herkunft und meldet alle
+Probleme auf einmal:
+
+```sh
+flexpool check-config --config flexpoold.example.toml
+FLEXPOOL_LOG_LEVEL=debug flexpool check-config
+```
+
+Die Schlüssel und Voreinstellungen stehen auf der [englischen Seite](@/getting-started.md#configuration).
+
+Exit-Codes: `0` Erfolg · `1` nicht gesund · `2` Konfigurationsprobleme · `3` Adresse belegt.

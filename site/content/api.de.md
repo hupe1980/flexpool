@@ -1,0 +1,93 @@
++++
+title = "API"
+description = "Die HTTP-API von flexpoold: Health, die OpenAPI-3.1-Beschreibung und Problem-Dokumente."
++++
+
+Die maschinenlesbare Beschreibung liefert jeder Dienst unter `/api/v1/openapi.json` (OpenAPI 3.1);
+im Repository liegt sie als `openapi/flexpoold.json`.
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| `GET` | `/healthz` | `{"status":"ok","version":"…","service":"flexpoold"}` |
+| `GET` | `/api/v1/openapi.json` | Das OpenAPI-3.1-Dokument |
+
+## Sandbox (nur im Szenariomodus)
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| `GET` | `/api/v1/sandbox/clock` | Die Testuhr |
+| `POST` | `/api/v1/sandbox/clock/advance` | `{"to":"next-gate"}` oder ein RFC-3339-Zeitpunkt |
+| `GET` | `/api/v1/market/day-ahead/prices?day=` | Day-Ahead-Preise zum Stand der Testuhr — oder [`425 not-yet-known`](@/problems/not-yet-known.de.md) |
+
+Siehe [Sandbox und Szenarien](@/sandbox.de.md).
+
+## Portfolio
+
+Vorhanden, wenn `portfolio.dir` gesetzt ist — siehe [Portfolio](@/portfolio.de.md). Gegenstellen
+außerhalb von `auth.trusted_networks` brauchen ein Bearer-Token, sonst
+[`401 unauthorized`](@/problems/unauthorized.de.md).
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| `GET` | `/api/v1/portfolio` | Pools mit Anlagenzahl, Arten, MW und MWh, Reservegruppen; Summen |
+| `GET` | `/api/v1/assets?pool=&kind=&q=&after=&limit=` | Eine Seite Anlagen (`limit` ≤ 500, `q` ≤ 64 Zeichen, trifft ID, MaLo, SR-ID oder TR-ID) und der Cursor `next` |
+| `GET` | `/api/v1/assets/{id}` | Eine Anlage mit technischer Einheit, Reservegruppe, Pool, Eigentümer und Anteilen |
+
+Ohne Portfolio antworten sie mit [`404 not-found`](@/problems/not-found.de.md) und sagen, warum.
+
+## Telemetrie
+
+Vorhanden mit Portfolio — siehe [Telemetrie](@/telemetry.de.md#api). Im Szenariomodus gilt jede
+Antwort zur Testuhr.
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| `GET` | `/api/v1/telemetry` | Einspeisung, Bezug, Saldo, gespeicherte Energie und Anlagen nach Qualität, je Pool und gesamt |
+| `GET` | `/api/v1/assets/{id}/telemetry?day=` | Letzte Werte, die Viertelstunden des Tages bis jetzt, die letzten 15 Minuten |
+| `GET` | `/api/v1/connections` | Verbindungen mit Zustand, letztem Wert, Zählern und letzten Meldungen |
+
+Anlagenzeilen tragen ihre aktuelle `quality`, und `/api/v1/assets?quality=` filtert danach.
+
+## Meldungen
+
+Vorhanden mit Portfolio — siehe [Meldungen](@/alarms.de.md#api): Meldungen, Quittieren,
+Zurückstellen, Übergabe, Notizen, das Journal und Paging-Zustellungen. Handlungen nehmen nur JSON an.
+
+## Prognose
+
+Siehe [Prognose](@/forecast.de.md).
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| `GET` | `/api/v1/forecasts/day-ahead?day=&model=` | Die Quantilprognose eines Tages (Standard `blend`), mit `issued_at`, `gate` und `late` |
+| `POST` | `/api/v1/forecasts/day-ahead` | Die Prognose des eigenen Modells einreichen; die Erstellungszeit ist die des Servers |
+| `GET` | `/api/v1/forecasts/day-ahead/ladder?days=` | Alle Modelle, bewertet an den letzten 1–28 Tagen mit bekannten Preisen |
+
+## Plan
+
+Siehe [Plan](@/plan.de.md). Nur auf Papier.
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| `GET` | `/api/v1/plan/day-ahead?day=&model=&risk=` | Je Batteriepool: Fahrplan, Ladezustand, Wasserwerte, Gebote mit Schutzlimit, Erlös über die Szenarien; `committed` ab dem Gate; `result` je Pool nach der Veröffentlichung |
+| `GET` | `/api/v1/plan/day-ahead/backtest?model=&risk=` | Die letzten 14 Tage mit Preisen, jeder zu seinem Gate geplant: Papier, perfekte Voraussicht, Anteil je Pool |
+
+## Buch
+
+Siehe [Buch](@/book.de.md): Vorhandelsprüfungen, Freigabe, Kill-Switch, Positionen und der Fahrplan als
+CSV unter `/api/v1/book/…`. Handlungen nehmen nur JSON an.
+
+## Fehler
+
+Jeder Fehler ist `application/problem+json` (RFC 9457) mit stabilem `code` und der Request-ID. Die
+`request_id` steht auch im Header `x-request-id` und in den Logs des Dienstes. Interne Details werden
+nie zurückgegeben. [Alle Codes →](@/problems/_index.de.md)
+
+## Grenzen
+
+| Grenze | Voreinstellung | Antwort bei Überschreitung |
+|---|---|---|
+| Request-Body | 1 MiB | 413 [`payload-too-large`](@/problems/payload-too-large.de.md) |
+| Request-Dauer | 30 s | 408 [`timeout`](@/problems/timeout.de.md) |
+| Gleichzeitige Requests | 256 | 503 [`overloaded`](@/problems/overloaded.de.md) |
+| Request-Header | 16 KiB, gelesen in 10 s | Verbindung wird geschlossen |

@@ -1,0 +1,62 @@
+base_url = "https://hupe1980.github.io/flexpool"
+title = "flexpool"
+description = "The open market-side virtual power plant: forecast, plan, bid, dispatch and settle flexibility — and explain every decision."
+default_language = "en"
+compile_sass = false
+minify_html = false
+build_search_index = false
+generate_feeds = false
+
+[markdown]
+smart_punctuation = false
+insert_anchor_links = "right"
+
+[markdown.highlighting]
+style = "class"
+light_theme = "github-light"
+dark_theme = "github-dark"
+
+[extra]
+repo = "https://github.com/hupe1980/flexpool"
+
+[translations]
+nav_start = "Getting started"
+nav_api = "API"
+nav_sandbox = "Sandbox"
+nav_telemetry = "Telemetry"
+nav_alarms = "Alarms"
+nav_forecast = "Forecast"
+nav_plan = "Plan"
+nav_book = "Book"
+nav_delivery = "Delivery"
+nav_begruendung = "Begründung"
+nav_imbalance = "Imbalance"
+nav_problems = "Problems"
+status = "Pre-alpha · simulated data only"
+other_lang = "Deutsch"
+problem_eyebrow = "Problem"
+problem_fix = "What to do"
+footer = "MIT OR Apache-2.0 · part of the open utilities stack"
+
+[languages.de]
+title = "flexpool"
+description = "Das offene virtuelle Kraftwerk für die Marktseite: Flexibilität prognostizieren, planen, bieten, abrufen und abrechnen — und jede Entscheidung begründen."
+
+[languages.de.translations]
+nav_start = "Erste Schritte"
+nav_api = "API"
+nav_sandbox = "Sandbox"
+nav_telemetry = "Telemetrie"
+nav_alarms = "Meldungen"
+nav_forecast = "Prognose"
+nav_plan = "Plan"
+nav_book = "Buch"
+nav_delivery = "Lieferung"
+nav_begruendung = "Begründung"
+nav_imbalance = "Ungleichgewicht"
+nav_problems = "Fehler"
+status = "Pre-Alpha · nur simulierte Daten"
+other_lang = "English"
+problem_eyebrow = "Fehler"
+problem_fix = "Was tun"
+footer = "MIT OR Apache-2.0 · Teil des offenen Utilities-Stacks"

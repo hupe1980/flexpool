@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block lang_switch %}{% for t in section.translations %}{% if t.lang != lang %}<a class="lang" href="{{ t.permalink }}" hreflang="{{ t.lang }}">{{ trans(key="other_lang", lang=lang) }}</a>{% endif %}{% endfor %}{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>{{ section.title }}</h1>
+  <p class="lede">{{ section.description }}</p>
+</section>
+<article class="prose">{{ section.content | safe }}</article>
+{% endblock %}

@@ -1,0 +1,99 @@
++++
+title = "Portfolio"
+description = "Der Pool als Code: Eigentümer, Pools, Reservegruppen, technische Einheiten und Anlagen in einer TOML-Datei und einer CSV."
++++
+
+Das Portfolio sind zwei Dateien in einem Verzeichnis, versioniert neben den Regeln:
+`portfolio.toml` für die Struktur und `assets.csv` für die Anlagen — tausende Zeilen sind kein
+Problem. Der Daemon liest sie beim Start; ein fehlerhaftes Portfolio hält ihn an und nennt jedes
+Problem.
+
+```text
+Eigentümer ─┐
+Pool ───────┼─ Reservegruppe ─ technische Einheit ─ Anlage ─ Anteil
+            └───────────────── technische Einheit
+```
+
+```toml
+# portfolio.toml
+[[owner]]
+id = "stadtwerke-nord"
+name = "Stadtwerke Nord"
+
+[[pool]]
+id = "nord"
+name = "Pool Nord"
+
+[[reserve_group]]
+id = "nord-rg1"
+pool = "nord"
+name = "RG Nord 1"
+
+[[technical_unit]]
+id = "bess-hamburg"
+pool = "nord"
+reserve_group = "nord-rg1"   # optional
+name = "BESS Hamburg"
+tr_id = "D…"                  # optional, Prüfziffer wird geprüft
+
+[[slice]]                     # optional: eine Anlage auf Eigentümer aufteilen
+id = "bess-hamburg-1-trader"
+asset = "bess-hamburg-1"
+owner = "stadtwerke-nord"
+power_share = "0.5"
+energy_share = "0.5"
+```
+
+```csv
+id,kind,technical_unit,owner,rated_kw,energy_kwh,malo,sr_id,tr_id
+bess-hamburg-1,battery,bess-hamburg,stadtwerke-nord,20000,40000,50000000013,C0000000011,
+```
+
+`kind` ist eins von `battery`, `pv`, `wind`, `heat-pump`, `ev-charger`, `chp`, `load`. Zahlen sind
+schlichte Dezimalzahlen (`20000`, `0.5`): keine Exponenten, keine Tausendertrenner. MaLo, SR-ID und
+TR-ID werden samt Prüfziffer geprüft. Eine Anlage ohne Anteile gehört ganz ihrem Eigentümer.
+
+## Prüfen, zusammenfassen, erzeugen
+
+```sh
+flexpool portfolio check portfolio/demo      # Exit 0, oder 2 mit Datei:Zeile:Spalte je Problem
+flexpool portfolio summary portfolio/demo    # Pools, Arten, MW, MWh
+flexpool portfolio demo /tmp/pf --assets 5000 --seed 7
+```
+
+## Ausliefern
+
+`portfolio.dir` (oder `FLEXPOOL_PORTFOLIO_DIR`) setzen. Die API erhält
+[`/api/v1/portfolio` und `/api/v1/assets`](@/api.de.md#portfolio), der [Desk](@/desk.de.md) die Ansicht
+*Anlagen*: nach Pool und Art filtern, nach ID, MaLo, SR-ID oder TR-ID suchen (`/`), eine Anlage
+öffnen und ihre technische Einheit, Reservegruppe, Eigentümer und Anteile sehen. Jede Ansicht ist
+ein Link.
+
+## Wer es lesen darf
+
+Anlagendaten sind nicht öffentlich. Gegenstellen in `auth.trusted_networks` (Standard: Loopback)
+gelten als vertrauenswürdig; alle anderen brauchen ein Bearer-Token oder den Identitäts-Header
+eines vertrauenswürdigen Proxys — sonst [`401 unauthorized`](@/problems/unauthorized.de.md).
+
+```sh
+flexpool token new
+# token (give to the client, shown once):
+#   3f9c…
+# configuration (only the hash is stored; separate several with commas):
+#   [auth]
+#   token_hashes = "a41e…"
+curl -H "Authorization: Bearer 3f9c…" https://flexpool.example/api/v1/portfolio
+```
+
+Ohne Token-Hashes weigert sich der Daemon, über Loopback hinaus zu lauschen, es sei denn, die
+vertrauenswürdigen Netze sind ausdrücklich gesetzt. Er antwortet nur den Hostnamen in
+`http.allowed_hosts` (Standard `localhost`, `127.0.0.1`, `::1`) und lehnt ändernde Anfragen ab, die
+ein Browser als seitenübergreifend kennzeichnet: Eine Webseite kann ihren Namen nicht auf 127.0.0.1
+umbiegen und als vertrauenswürdiger lokaler Client handeln (DNS-Rebinding). Hinter einem Proxy
+dessen öffentlichen Namen ergänzen.
+
+## Echte Geräte
+
+Eine optionale `edge.toml` im selben Verzeichnis sagt, wie Anlagen erreicht werden — SunSpec über
+Modbus TCP oder IEC 60870-5-104, nur lesend. `flexpool portfolio check` prüft sie mit. Siehe
+[Telemetrie](@/telemetry.de.md#echte-gerate).

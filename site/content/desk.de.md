@@ -1,0 +1,83 @@
++++
+title = "Desk"
+description = "Die Arbeitsfläche der Leitwarte: Lage und Zeitstrahl, ruhig im Normalfall, auf Deutsch und Englisch."
++++
+
+`flexpoold` liefert die Desk unter `/` aus, wenn `desk.dir` auf eine gebaute Desk zeigt — das
+Container-Image tut das von Haus aus: nach `docker compose up` unter [localhost:8080](http://localhost:8080).
+
+## Lage
+
+Was jetzt zählt, in fünf Sekunden lesbar: ob flexpoold erreichbar ist, in welchem Modus, das nächste
+Gate mit Restzeit und ob die Day-Ahead-Preise schon bekannt sind. Jeder Wert zeigt sein Alter; ältere
+Werte oder Werte bei getrennter Verbindung erscheinen als veraltet, nie als aktuell.
+
+## Zeitstrahl
+
+Der nachgespielte Tag auf einer Zeitachse in Berliner Zeit: Day-Ahead-Preise als Stufenlinie,
+gestrichelte Marken an jedem Gate, die Jetzt-Linie an der Testuhr. Vor der Veröffentlichung sagt der
+Zeitstrahl, wann die Preise bekannt werden. Unter den Preisen liegt der Fächer der
+[Prognose](@/forecast.de.md) — 80-%- und 50-%-Band, der Median gestrichelt —, schon vor der
+Veröffentlichung; danach sagt ein Satz, wie gut sie war. Darunter: die Prognosegüte aller Modelle der
+letzten 14 Tage (dort wählbar; `?model=` in der URL) und Preise und Quantile als Tabelle.
+
+## Plan
+
+Je Batteriepool: erwarteter Erlös mit Spanne und schlechtesten 10 %, ein Satz, warum (Lade- und
+Entladefenster gegen den Wasserwert), drei übereinanderliegende Charts — Preis, Leistung, Ladezustand —
+und die Gebote als Tabelle. Risiko und Prognosemodell stehen in der URL; nach der Veröffentlichung
+zeigt jeder Pool, was er gegen perfekte Voraussicht erzielt hat. Siehe [Plan](@/plan.de.md).
+
+## Buch
+
+Die Vorhandelsprüfungen des gewählten Plans, die Freigabe mit Prüfsumme, der Kill-Switch (ein rotes Band
+auf jeder Ansicht, solange angehalten) und nach der Auktion die Positionen je Pool und der Fahrplan als
+CSV; während der Lieferung der Fahrplan gegen das, was die Batterien geliefert haben
+([Lieferung](@/delivery.de.md)). Siehe [Buch](@/book.de.md).
+
+## Anlagen
+
+Das [Portfolio](@/portfolio.de.md) als Liste: Summen je Pool, Filter für Pool und Art, ein Suchfeld für
+ID, MaLo, SR-ID und TR-ID. Eine Anlage öffnet ihr Detail — technische Einheit, Reservegruppe,
+Eigentümer, Anteile — und die URL nennt sie. Ohne Portfolio sagt die Ansicht, wie man eins
+einrichtet.
+
+Oben im Detail steht, was die Anlage gerade tut: Leistung mit Richtung, Ladezustand, Alter und
+Qualität des Werts und der bisherige Tag als ein Balken je Viertelstunde. Die Liste filtert auch nach
+Qualität; die Lage-Kachel nennt Einspeisung, Bezug, gespeicherte Energie und wie viele Anlagen in
+den Summen stecken.
+
+## Meldungen
+
+Was Aufmerksamkeit braucht, eine Ursache nach der anderen — höchste Priorität zuerst, Priorität als
+Form und Wort (▲ hoch, ◆ mittel, ● niedrig), nie nur Farbe. Quittieren ist ein Tipp; aufgeklappt
+stehen Was tun, Ursache, Folge und Reaktionszeit. Zurückstellen verlangt Grund und Dauer (höchstens
+eine Schicht), die Meldung kehrt von selbst zurück. In einer Flut klappen niedrige Meldungen zu. Eine
+Leiste zeigt das Meldesystem gegen seine Ziele. Das Abzeichen in der Navigation zählt unquittierte
+hohe und mittlere Meldungen; *Ton an* spielt bei neuen einen kurzen Ton. Läuft auf dem Telefon: ein
+Page verlinkt direkt auf seine Meldung. Siehe [Meldungen](@/alarms.de.md).
+
+## Übergabe
+
+Die Schichtübergabe aus dem Journal: aktive und zurückgestellte Meldungen, was in der Schicht
+ausgelöst und erledigt wurde, Notizen und die Übernahme der nächsten Schicht. Druckbar.
+
+## Integrationen
+
+Jede Verbindung zu Geräten: Protokoll und Adresse, verbunden oder getrennt und seit wann, Alter des
+letzten Werts, Zähler und die letzten Meldungen — „Anlage oder Leitung?“ beantwortet sich ohne
+Logdatei. Eine getrennte Verbindung steht oben. In der Sandbox ist der Simulator die eine Verbindung,
+die Störungen des Szenarios sind seine Meldungen. *Ausgehend* listet jede Zustellung an Webhooks mit
+Status und Versuchen und sendet erneut. Siehe [Telemetrie](@/telemetry.de.md).
+
+## Tastatur
+
+<kbd>g</kbd> <kbd>l</kbd> Lage · <kbd>g</kbd> <kbd>z</kbd> Zeitstrahl · <kbd>g</kbd> <kbd>p</kbd> Plan · <kbd>g</kbd> <kbd>b</kbd> Buch · <kbd>g</kbd> <kbd>a</kbd> Anlagen · <kbd>g</kbd> <kbd>m</kbd> Meldungen · <kbd>g</kbd> <kbd>u</kbd> Übergabe · <kbd>g</kbd> <kbd>i</kbd> Integrationen ·
+<kbd>/</kbd> Anlagen suchen · <kbd>n</kbd> nächstes Gate · <kbd>t</kbd> Darstellung ·
+<kbd>?</kbd> Übersicht. Kürzel greifen nie in Formularfeldern und lassen sich in der Übersicht
+abschalten. Ansicht, Tag, Sprache, Filter und die gewählte Anlage stehen in der URL.
+
+## Entwickeln
+
+`just dev-ui` startet die Desk auf aufgezeichneten Daten ohne Backend; `just desk` und `just desk-e2e`
+prüfen sie, die End-to-End-Tests mit Playwright und axe in hell und dunkel.

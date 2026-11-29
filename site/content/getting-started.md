@@ -1,0 +1,77 @@
++++
+title = "Getting started"
+description = "Run flexpoold in three minutes with Docker, then from source."
++++
+
+## With Docker (three minutes)
+
+```sh
+git clone https://github.com/hupe1980/flexpool && cd flexpool
+docker compose up -d --wait
+curl -s localhost:8080/healthz
+# {"status":"ok","version":"0.1.0","service":"flexpoold"}
+```
+
+The daemon listens on `127.0.0.1:8080` only. Every response carries an `x-request-id`; every error
+is a [problem document](@/problems/_index.md) whose `type` links to the page that explains it.
+
+```sh
+curl -si localhost:8080/does-not-exist
+# HTTP/1.1 404 Not Found
+# content-type: application/problem+json
+# {"type":".../problems/not-found/","title":"Not found","status":404,"code":"not-found",...}
+docker compose down
+```
+
+The demo stack replays a market day on a test clock — see [Sandbox and scenarios](@/sandbox.md).
+
+## From source
+
+With Rust 1.100 and [`just`](https://just.systems):
+
+```sh
+just run                 # flexpoold on 127.0.0.1:8080
+just ci                  # the full gate
+```
+
+## Configuration
+
+Settings come from defaults, an optional TOML file and `FLEXPOOL_*` environment variables, in
+that order. `check-config` lists every setting with its value and where it came from, and reports
+every problem at once:
+
+```sh
+flexpool check-config --config flexpoold.example.toml
+FLEXPOOL_LOG_LEVEL=debug flexpool check-config
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `http.listen` | `127.0.0.1:8080` | Listen address |
+| `http.body_limit_bytes` | `1048576` | Maximum request body |
+| `http.request_timeout_secs` | `30` | Maximum request duration |
+| `http.header_read_timeout_secs` | `10` | Maximum time to read request headers |
+| `http.max_in_flight` | `256` | Requests in flight before answering 503 |
+| `shutdown.grace_secs` | `10` | Graceful shutdown window |
+| `log.format` | `pretty` | `pretty` or `json` |
+| `log.level` | `info` | Log filter |
+| `docs.base_url` | `https://hupe1980.github.io/flexpool` | Base of problem page links |
+| `portfolio.dir` | — | Directory with `portfolio.toml` and `assets.csv` ([Portfolio](@/portfolio.md)) |
+| `desk.dir` | — | The built desk to serve at `/` ([Desk](@/desk.md)) |
+| `sandbox.scenario` | — | Scenario file to replay on a test clock ([Sandbox](@/sandbox.md)) |
+| `sandbox.allow_remote` | `false` | Allow clock control when listening beyond loopback |
+| `auth.trusted_networks` | `127.0.0.0/8,::1/128` | Peers that need no token (unless the request was forwarded) |
+| `auth.token_hashes` | — | SHA-256 of accepted bearer tokens, comma-separated (secret) |
+| `auth.proxy_user_header` | — | Identity header set by a trusted reverse proxy |
+| `http.allowed_hosts` | `localhost,127.0.0.1,::1` | Host names answered to — add the public name behind a proxy (guards against DNS rebinding) |
+| `alarms.journal` | — | Alarm journal file, kept across restarts ([Alarms](@/alarms.md#the-journal)) |
+| `alarms.webhooks` | — | Webhook URLs for paging, comma-separated ([Alarms](@/alarms.md#paging)) |
+| `alarms.webhook_secret` | — | Standard Webhooks secret `whsec_…` (secret) |
+| `alarms.webhook_priority` | `2` | Page priorities up to this number |
+| `alarms.desk_url` | — | Desk URL for links in pages |
+| `plan.round_trip_percent` | `88` | Battery round-trip efficiency, 50–100 % ([Plan](@/plan.md#settings)) |
+| `plan.cycle_cost` | `0` | Cost per MWh discharged, 0–1,000 €/MWh |
+| `book.max_order_mw` | `0` | Pre-trade limit: largest order, MW (0: rated power) ([Book](@/book.md#limits)) |
+| `book.max_day_buy_eur` | `0` | Pre-trade limit: largest worst-case purchase per day, € (0: none) |
+
+Exit codes: `0` success · `1` unhealthy · `2` configuration problems · `3` the listen address is taken.

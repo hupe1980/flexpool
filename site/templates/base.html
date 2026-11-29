@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ config.title }}{% endblock %}</title>
+  <meta name="description" content="{% block description %}{{ config.description }}{% endblock %}">
+  <link rel="stylesheet" href="{{ get_url(path='style.css') }}">
+  <link rel="stylesheet" href="{{ get_url(path='giallo-light.css') }}" media="(prefers-color-scheme: light)">
+  <link rel="stylesheet" href="{{ get_url(path='giallo-dark.css') }}" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="{{ get_url(path='favicon.svg') }}" type="image/svg+xml">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="{{ get_url(path='@/_index.md', lang=lang) }}"><span class="bolt" aria-hidden="true">⚡</span> flexpool</a>
+    <nav aria-label="Main">
+      <a href="{{ get_url(path='@/getting-started.md', lang=lang) }}">{{ trans(key="nav_start", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/desk.md', lang=lang) }}">Desk</a>
+      <a href="{{ get_url(path='@/portfolio.md', lang=lang) }}">Portfolio</a>
+      <a href="{{ get_url(path='@/telemetry.md', lang=lang) }}">{{ trans(key="nav_telemetry", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/alarms.md', lang=lang) }}">{{ trans(key="nav_alarms", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/forecast.md', lang=lang) }}">{{ trans(key="nav_forecast", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/plan.md', lang=lang) }}">{{ trans(key="nav_plan", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/book.md', lang=lang) }}">{{ trans(key="nav_book", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/delivery.md', lang=lang) }}">{{ trans(key="nav_delivery", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/imbalance.md', lang=lang) }}">{{ trans(key="nav_imbalance", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/begruendung.md', lang=lang) }}">{{ trans(key="nav_begruendung", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/sandbox.md', lang=lang) }}">{{ trans(key="nav_sandbox", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/api.md', lang=lang) }}">{{ trans(key="nav_api", lang=lang) }}</a>
+      <a href="{{ get_url(path='@/problems/_index.md', lang=lang) }}">{{ trans(key="nav_problems", lang=lang) }}</a>
+      {% block lang_switch %}{% endblock %}
+      <a href="{{ config.extra.repo }}">GitHub</a>
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="foot">
+    <span class="pill">{{ trans(key="status", lang=lang) }}</span>
+    <span>{{ trans(key="footer", lang=lang) }}</span>
+  </footer>
+</body>
+</html>
