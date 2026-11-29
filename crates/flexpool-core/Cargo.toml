@@ -1,0 +1,26 @@
+[package]
+name        = "flexpool-core"
+description = "flexpool domain core: exact energy and money units, the Europe/Berlin quarter-hour calendar, portfolio identities and the single quantisation boundary. No I/O, no clock."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+publish.workspace      = true
+
+[dependencies]
+metering     = { workspace = true }
+rust_decimal = { workspace = true }
+time         = { workspace = true }
+thiserror    = { workspace = true }
+serde        = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[lints]
+workspace = true

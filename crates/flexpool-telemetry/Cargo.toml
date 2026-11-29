@@ -1,0 +1,23 @@
+[package]
+name        = "flexpool-telemetry"
+description = "flexpool live telemetry: quality, plausibility, a bounded store with quarter-hour aggregation, pool summaries and the sandbox simulator. No I/O; time is an input."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+publish.workspace      = true
+
+[dependencies]
+flexpool-core      = { workspace = true }
+flexpool-portfolio = { workspace = true }
+rust_decimal       = { workspace = true }
+serde              = { workspace = true }
+time               = { workspace = true }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[lints]
+workspace = true

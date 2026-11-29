@@ -1,0 +1,24 @@
+[package]
+name        = "flexpool-alarms"
+description = "flexpool alarms: an event-sourced alarm engine (ISA-18.2 states, delays, shelving), a hash-chained journal of every alarm and operator action, the shift handover and alarm KPIs. No I/O; time is an input."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+publish.workspace      = true
+
+[dependencies]
+flexpool-rules = { workspace = true }
+serde          = { workspace = true }
+serde_json     = { workspace = true }
+sha2           = { workspace = true }
+thiserror      = { workspace = true }
+time           = { workspace = true }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[lints]
+workspace = true

@@ -1,0 +1,29 @@
+[package]
+name        = "flexpool-sim"
+description = "flexpool replay: bitemporal series with decision-time views, synthetic and imported market days, scenarios and a forward-only test clock. No I/O, no real clock."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+publish.workspace      = true
+
+[dependencies]
+flexpool-core = { workspace = true }
+flexpool-telemetry = { workspace = true }
+metering      = { workspace = true }
+rust_decimal  = { workspace = true }
+serde         = { workspace = true }
+thiserror     = { workspace = true }
+time          = { workspace = true }
+toml          = { workspace = true }
+flexpool-rules = { workspace = true }
+
+[dev-dependencies]
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[lints]
+workspace = true

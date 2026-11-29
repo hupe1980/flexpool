@@ -1,0 +1,149 @@
+//! Every guard catches its planted violation and passes a clean tree (spec 001 SC-003).
+
+#![allow(clippy::unwrap_used, reason = "tests fail loudly")]
+
+use std::path::Path;
+
+fn tree(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (path, text) in files {
+        let p = dir.path().join(path);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn purity_catches_clock_io_and_spawn_but_not_comments() {
+    let t = tree(&[(
+        "crates/flexpool-core/src/lib.rs",
+        "// SystemTime::now in a comment is fine\n/// docs may say std::fs\nfn a() { let _ = std::time::SystemTime::now(); }\nfn b() { std::fs::read(\"x\"); }\nfn c() { tokio::spawn(async {}); }\n",
+    )]);
+    let f = xtask::purity::check(t.path());
+    assert_eq!(
+        f.iter().map(|f| f.line).collect::<Vec<_>>(),
+        vec![3, 4, 5],
+        "{f:?}"
+    );
+}
+
+#[test]
+fn publication_catches_internal_links_in_docs_but_not_code() {
+    let t = tree(&[
+        ("README.md", "See [notes](concepts/ARCHITECTURE.md).\n"),
+        ("site/content/_index.md", "fine\nsee specs/001-workspace\n"),
+        (
+            "crates/a/src/lib.rs",
+            "//! see concepts/X.md\nconst P: &str = \"specs/\";\n",
+        ),
+    ]);
+    let f = xtask::publication::check(t.path());
+    assert_eq!(f.len(), 3, "{f:?}");
+}
+
+#[test]
+fn conversions_allow_only_the_quantize_boundary() {
+    let t = tree(&[
+        (
+            "crates/flexpool-core/src/quantize.rs",
+            "let d = Decimal::from_scientific(&s);\n",
+        ),
+        (
+            "crates/other/src/lib.rs",
+            "let a = Decimal::from_f64_retain(x);\nlet b = Decimal::try_from(1.5_f64);\nlet c = Decimal::try_from(7_i64);\n",
+        ),
+    ]);
+    let f = xtask::conversions::check(t.path());
+    assert_eq!(
+        f.iter().map(|f| f.line).collect::<Vec<_>>(),
+        vec![1, 2],
+        "{f:?}"
+    );
+}
+
+/// workspace/SR-005: unpinned actions and images are caught.
+#[test]
+fn pins_require_shas_and_digests() {
+    let t = tree(&[
+        (
+            ".github/workflows/ci.yml",
+            "steps:\n  - uses: actions/checkout@v4\n  - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\n",
+        ),
+        (
+            "Dockerfile",
+            "FROM rust:1.100 AS build\nFROM build\nFROM gcr.io/distroless/cc@sha256:abc\n",
+        ),
+    ]);
+    let f = xtask::pins::check(t.path());
+    assert_eq!(f.len(), 2, "{f:?}");
+    assert!(
+        f.iter()
+            .any(|f| f.path == Path::new(".github/workflows/ci.yml") && f.line == 2)
+    );
+    assert!(
+        f.iter()
+            .any(|f| f.path == Path::new("Dockerfile") && f.line == 1)
+    );
+}
+
+#[test]
+fn notes_check_counts_references_and_roadmap() {
+    let t = tree(&[
+        (
+            "concepts/DECISIONS.md",
+            "Two decisions so far.\n\n**D1 — a.** x\n\n**D2 — b.** see D3\n",
+        ),
+        (
+            "concepts/RISKS.md",
+            "One risks are open.\n\n| **R1** | x |\n",
+        ),
+        (
+            "concepts/ROADMAP.md",
+            "### `#a`\ntext\n**Specified as:** `001-a`\n\n### `#b`\nnone\n",
+        ),
+        ("concepts/OTHER.md", "IT-MinAnf D08 is fine; R2 is not.\n"),
+    ]);
+    let f = xtask::notes::check(t.path());
+    let msgs: Vec<_> = f.iter().map(|f| f.message.clone()).collect();
+    assert!(
+        msgs.iter().any(|m| m.contains("D3 is referenced")),
+        "{msgs:?}"
+    );
+    assert!(
+        msgs.iter().any(|m| m.contains("R2 is referenced")),
+        "{msgs:?}"
+    );
+    assert!(
+        msgs.iter().any(|m| m.contains("`#b` names 0 specs")),
+        "{msgs:?}"
+    );
+    assert_eq!(f.len(), 3, "{msgs:?}");
+}
+
+#[test]
+fn notes_are_skipped_without_concepts() {
+    assert!(xtask::notes::check(tempfile::tempdir().unwrap().path()).is_empty());
+}
+
+#[test]
+fn docs_require_a_page_per_problem_code_in_both_languages() {
+    let t = tree(&[("site/content/problems/not-found.md", "x")]);
+    let f = xtask::docs::check(t.path());
+    assert_eq!(
+        f.len(),
+        flexpool_service::problem::ErrorCode::ALL.len() * 2 - 1,
+        "every code × 2 languages − 1 present"
+    );
+}
+
+/// market-replay/SR-004: the bundled rule packs cite only registered, complete sources.
+#[test]
+fn citations_pass_for_the_bundled_packs_and_list_unverified_sources() {
+    assert!(xtask::citations::check(Path::new(".")).is_empty());
+    assert!(
+        xtask::citations::unverified()
+            .iter()
+            .any(|w| w.contains("acer-02-2026-hmmcp"))
+    );
+}

@@ -1,0 +1,188 @@
+//! The validated portfolio.
+
+use std::collections::BTreeMap;
+
+use flexpool_core::{AssetId, Kw, Kwh, OwnerId, PoolId, ReserveGroupId, SliceId, TechnicalUnitId};
+use rust_decimal::Decimal;
+use serde::Serialize;
+
+/// What an asset is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AssetKind {
+    /// Battery storage.
+    Battery,
+    /// Photovoltaic generation.
+    Pv,
+    /// Wind generation.
+    Wind,
+    /// Flexible consumption.
+    Load,
+    /// Combined heat and power.
+    Chp,
+    /// EV charging point or site.
+    EvCharger,
+    /// Heat pump.
+    HeatPump,
+}
+
+impl AssetKind {
+    /// Every kind, in a stable order.
+    pub const ALL: [Self; 7] = [
+        Self::Battery,
+        Self::Pv,
+        Self::Wind,
+        Self::Load,
+        Self::Chp,
+        Self::EvCharger,
+        Self::HeatPump,
+    ];
+
+    /// The kind as written in files and the API.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Battery => "battery",
+            Self::Pv => "pv",
+            Self::Wind => "wind",
+            Self::Load => "load",
+            Self::Chp => "chp",
+            Self::EvCharger => "ev-charger",
+            Self::HeatPump => "heat-pump",
+        }
+    }
+
+    /// Parses a kind.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.as_str() == s)
+    }
+}
+
+/// An asset owner.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Owner {
+    /// Id.
+    pub id: OwnerId,
+    /// Display name.
+    pub name: String,
+}
+
+/// A pool: the unit flexpool markets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Pool {
+    /// Id.
+    pub id: PoolId,
+    /// Display name.
+    pub name: String,
+}
+
+/// A reserve group in a pool.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReserveGroup {
+    /// Id.
+    pub id: ReserveGroupId,
+    /// The pool.
+    pub pool: PoolId,
+    /// Display name.
+    pub name: String,
+}
+
+/// A technical unit in a pool, optionally prequalified into a reserve group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TechnicalUnit {
+    /// Id.
+    pub id: TechnicalUnitId,
+    /// The pool.
+    pub pool: PoolId,
+    /// The reserve group, if prequalified into one (same pool).
+    pub reserve_group: Option<ReserveGroupId>,
+    /// Display name.
+    pub name: String,
+    /// TR-ID of the technical resource, if assigned.
+    pub tr_id: Option<String>,
+}
+
+/// An asset.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Asset {
+    /// Id.
+    pub id: AssetId,
+    /// Kind.
+    pub kind: AssetKind,
+    /// The technical unit.
+    pub technical_unit: TechnicalUnitId,
+    /// The owner.
+    pub owner: OwnerId,
+    /// Rated power.
+    pub rated_kw: Kw,
+    /// Usable energy (batteries only).
+    pub energy_kwh: Option<Kwh>,
+    /// Market location id.
+    pub malo: Option<String>,
+    /// Steuerbare Ressource id.
+    pub sr_id: Option<String>,
+    /// Technische Ressource id.
+    pub tr_id: Option<String>,
+}
+
+/// A share of an asset's power and energy with its own owner.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Slice {
+    /// Id.
+    pub id: SliceId,
+    /// The asset.
+    pub asset: AssetId,
+    /// The owner of this share.
+    pub owner: OwnerId,
+    /// Share of the rated power, in (0, 1].
+    #[serde(with = "rust_decimal::serde::str")]
+    pub power_share: Decimal,
+    /// Share of the energy, in [0, 1].
+    #[serde(with = "rust_decimal::serde::str")]
+    pub energy_share: Decimal,
+    /// Whether the slice was implied (one slice, 100 %, the asset's owner).
+    pub implicit: bool,
+}
+
+/// A validated, indexed portfolio.
+#[derive(Debug, Clone, Default)]
+pub struct Portfolio {
+    pub(crate) owners: BTreeMap<OwnerId, Owner>,
+    pub(crate) pools: BTreeMap<PoolId, Pool>,
+    pub(crate) reserve_groups: BTreeMap<ReserveGroupId, ReserveGroup>,
+    pub(crate) technical_units: BTreeMap<TechnicalUnitId, TechnicalUnit>,
+    pub(crate) assets: BTreeMap<AssetId, Asset>,
+    pub(crate) slices: BTreeMap<AssetId, Vec<Slice>>,
+}
+
+impl Portfolio {
+    /// Owners by id.
+    pub fn owners(&self) -> impl Iterator<Item = &Owner> {
+        self.owners.values()
+    }
+
+    /// Pools by id.
+    pub fn pools(&self) -> impl Iterator<Item = &Pool> {
+        self.pools.values()
+    }
+
+    /// Assets by id.
+    pub fn assets(&self) -> impl Iterator<Item = &Asset> {
+        self.assets.values()
+    }
+
+    /// One asset.
+    #[must_use]
+    pub fn asset(&self, id: &AssetId) -> Option<&Asset> {
+        self.assets.get(id)
+    }
+
+    /// The pool an asset belongs to (through its technical unit).
+    #[must_use]
+    pub fn pool_of(&self, asset: &Asset) -> Option<&PoolId> {
+        self.technical_units
+            .get(&asset.technical_unit)
+            .map(|tu| &tu.pool)
+    }
+}

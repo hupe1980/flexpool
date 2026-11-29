@@ -1,0 +1,26 @@
+[package]
+name        = "flexpool-forecast"
+description = "flexpool probabilistic day-ahead price forecasts: the quantile contract, conformalized seasonal baselines, pinball-loss scoring and a rolling-origin benchmark ladder. No I/O; reads history only through the bitemporal view."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+publish.workspace      = true
+
+[dependencies]
+flexpool-core = { workspace = true }
+flexpool-rules = { workspace = true }
+flexpool-sim  = { workspace = true }
+metering      = { workspace = true }
+rust_decimal  = { workspace = true }
+serde         = { workspace = true }
+time          = { workspace = true }
+thiserror     = { workspace = true }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[lints]
+workspace = true

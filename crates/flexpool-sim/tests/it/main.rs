@@ -1,0 +1,345 @@
+//! Replay tests (002 US-1..3, SC-002, SC-003, SC-005).
+
+#![allow(clippy::unwrap_used, reason = "tests fail loudly")]
+
+use std::str::FromStr;
+use std::time::Instant;
+
+use flexpool_core::{BusinessDay, EurPerMwh};
+use flexpool_rules::RuleBook;
+use flexpool_sim::import::day_ahead_csv;
+use flexpool_sim::{EventKind, Replay, Scenario, Series};
+use rust_decimal::Decimal;
+use time::macros::{date, datetime};
+
+fn eur(s: &str) -> EurPerMwh {
+    EurPerMwh::new(Decimal::from_str(s).unwrap())
+}
+
+fn demo(day: &str) -> Scenario {
+    Scenario::parse(&format!(
+        "name = \"t\"\nday = \"{day}\"\n[market]\nsource = \"synthetic\"\nseed = 7\n"
+    ))
+    .unwrap()
+}
+
+// ── US-3: no look-ahead ───────────────────────────────────────────────────
+
+#[test]
+fn a_view_before_knowledge_refuses_with_look_ahead() {
+    let mut s = Series::new();
+    let q = datetime!(2025-10-01 22:00 UTC);
+    s.insert(q, 15, eur("50"), datetime!(2025-10-01 10:57 UTC))
+        .unwrap();
+    let err = s.at(datetime!(2025-10-01 10:00 UTC)).get(q).unwrap_err();
+    assert_eq!(err.known_at, datetime!(2025-10-01 10:57 UTC));
+    assert_eq!(
+        s.at(datetime!(2025-10-01 11:00 UTC))
+            .get(q)
+            .unwrap()
+            .unwrap()
+            .value,
+        eur("50")
+    );
+}
+
+#[test]
+fn revisions_switch_at_their_knowledge_instant_and_history_only_grows() {
+    let mut s = Series::new();
+    let q = datetime!(2025-10-01 22:00 UTC);
+    s.insert(q, 15, eur("50"), datetime!(2025-10-01 10:00 UTC))
+        .unwrap();
+    s.insert(q, 15, eur("55"), datetime!(2025-10-01 12:00 UTC))
+        .unwrap();
+    assert!(
+        s.insert(q, 15, eur("60"), datetime!(2025-10-01 11:00 UTC))
+            .is_err()
+    );
+    assert_eq!(
+        s.at(datetime!(2025-10-01 11:00 UTC))
+            .get(q)
+            .unwrap()
+            .unwrap()
+            .revision,
+        0
+    );
+    assert_eq!(
+        s.at(datetime!(2025-10-01 12:00 UTC))
+            .get(q)
+            .unwrap()
+            .unwrap()
+            .value,
+        eur("55")
+    );
+}
+
+#[test]
+fn sc_003_range_lists_only_known_versions() {
+    let mut s = Series::new();
+    s.insert(
+        datetime!(2025-10-01 22:00 UTC),
+        15,
+        eur("1"),
+        datetime!(2025-10-01 10:00 UTC),
+    )
+    .unwrap();
+    s.insert(
+        datetime!(2025-10-01 22:15 UTC),
+        15,
+        eur("2"),
+        datetime!(2025-10-01 13:00 UTC),
+    )
+    .unwrap();
+    let view = s.at(datetime!(2025-10-01 12:00 UTC));
+    let r = view.range(
+        datetime!(2025-10-01 22:00 UTC),
+        datetime!(2025-10-02 22:00 UTC),
+    );
+    assert_eq!(r.len(), 1);
+    assert!(r.iter().all(|o| o.known_at <= view.instant()));
+}
+
+// ── US-1 / US-2: replay ───────────────────────────────────────────────────
+
+#[test]
+fn prices_appear_only_after_publication() {
+    let mut r = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None).unwrap();
+    assert!(r.day_ahead().is_none());
+    // 10:00 → day-ahead gate (12:00 CEST) → publication (12:57 CEST).
+    let first = r.clock_mut().advance_next();
+    assert_eq!(first[0].kind, EventKind::GateClosed("da.gate".into()));
+    assert_eq!(r.clock().now(), datetime!(2025-10-01 10:00 UTC));
+    assert!(r.day_ahead().is_none());
+    r.clock_mut().advance_next();
+    let da = r.day_ahead().unwrap();
+    assert_eq!((da.mtu_minutes, da.prices.len()), (15, 96));
+}
+
+#[test]
+fn before_the_go_live_the_day_is_hourly() {
+    let mut r = Replay::new(demo("2025-09-30"), RuleBook::bundled().unwrap(), None).unwrap();
+    r.clock_mut()
+        .advance_to(datetime!(2025-09-29 12:00 UTC))
+        .unwrap();
+    let da = r.day_ahead().unwrap();
+    assert_eq!((da.mtu_minutes, da.prices.len()), (60, 24));
+}
+
+#[test]
+fn the_clock_refuses_to_go_backwards_and_stops_at_the_end() {
+    let mut r = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None).unwrap();
+    assert!(
+        r.clock_mut()
+            .advance_to(datetime!(2025-01-01 00:00 UTC))
+            .is_err()
+    );
+    r.clock_mut()
+        .advance_to(datetime!(2030-01-01 00:00 UTC))
+        .unwrap();
+    assert!(r.clock().finished());
+    assert_eq!(r.clock().now(), datetime!(2025-10-02 22:00 UTC));
+}
+
+#[test]
+fn sc_005_and_sc_002_runs_are_identical_and_fast() {
+    let started = Instant::now();
+    let a = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None)
+        .unwrap()
+        .run_to_end();
+    let b = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None)
+        .unwrap()
+        .run_to_end();
+    assert_eq!(a, b);
+    assert!(started.elapsed().as_secs_f64() < 1.0);
+    assert!(
+        a.contains("96 intervals") && a.contains("gate closed  ida3.gate"),
+        "{a}"
+    );
+}
+
+#[test]
+fn synthetic_days_are_plausible_and_some_seeds_go_negative() {
+    let rules = RuleBook::bundled().unwrap();
+    let (step, _) = rules
+        .granularity("da.price-granularity", date!(2026 - 06 - 07))
+        .unwrap();
+    let day = BusinessDay::new(date!(2026 - 06 - 07)).unwrap();
+    let limits = (eur("-500"), eur("4000"));
+    let negative_days = (0..50)
+        .filter(|seed| {
+            flexpool_sim::synthetic::day_ahead(&day, 15, *seed, step, limits)
+                .iter()
+                .any(|(_, p)| p.value().is_sign_negative())
+        })
+        .count();
+    assert!(
+        (3..=30).contains(&negative_days),
+        "{negative_days} of 50 seeds negative"
+    );
+}
+
+#[test]
+fn a_dst_day_has_92_intervals() {
+    let mut r = Replay::new(demo("2026-03-29"), RuleBook::bundled().unwrap(), None).unwrap();
+    r.clock_mut()
+        .advance_to(datetime!(2026-03-28 12:00 UTC))
+        .unwrap();
+    assert_eq!(r.day_ahead().unwrap().prices.len(), 92);
+}
+
+// ── US-2: scenario problems ───────────────────────────────────────────────
+
+#[test]
+fn scenario_problems_are_all_reported() {
+    let problems = Scenario::parse("name = \"x\"\nday = \"2025-13-40\"\n[market]\nsource = \"file\"\n[clock]\nstart = \"tomorrow\"\n").unwrap_err();
+    let locations: Vec<_> = problems.iter().map(|p| p.location.as_str()).collect();
+    assert!(
+        locations.contains(&"day")
+            && locations.contains(&"market.file")
+            && locations.contains(&"clock.start"),
+        "{problems:?}"
+    );
+    let unknown = Scenario::parse("name = \"x\"\nbogus = 1\n").unwrap_err();
+    assert!(
+        unknown
+            .iter()
+            .any(|p| p.location == "bogus" && p.message == "unknown key"),
+        "{unknown:?}"
+    );
+}
+
+// ── market-replay/SR-002: strict import ─────────────────────────────────────────────────
+
+fn csv_day(skip: Option<usize>, override_price: Option<(usize, &str)>) -> String {
+    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
+    let mut out = String::from("start_utc,price_eur_mwh\n");
+    for (i, q) in day.quarters().enumerate() {
+        if Some(i) == skip {
+            continue;
+        }
+        let price = override_price
+            .filter(|(j, _)| *j == i)
+            .map_or("80.50", |(_, p)| p);
+        out.push_str(&format!(
+            "{},{price}\n",
+            q.start()
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap()
+        ));
+    }
+    out
+}
+
+/// market-replay/SR-002: a missing quarter is refused, naming it.
+#[test]
+fn sr_002_a_missing_quarter_is_refused_naming_it() {
+    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
+    let problems = day_ahead_csv(
+        &csv_day(Some(40), None),
+        &day,
+        15,
+        (eur("-500"), eur("4000")),
+    )
+    .unwrap_err();
+    assert_eq!(problems.len(), 1);
+    assert!(
+        problems[0]
+            .message
+            .contains("missing interval 2025-10-02 8:00:00.0 +00:00:00"),
+        "{problems:?}"
+    );
+}
+
+/// market-replay/SR-002: out-of-limit and unparseable values are refused with lines.
+#[test]
+fn sr_002_out_of_limit_and_garbage_values_are_refused_with_lines() {
+    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
+    let problems = day_ahead_csv(
+        &csv_day(None, Some((3, "5000"))),
+        &day,
+        15,
+        (eur("-500"), eur("4000")),
+    )
+    .unwrap_err();
+    assert_eq!(problems[0].line, 5);
+    assert!(
+        problems[0].message.contains("outside the limits"),
+        "{problems:?}"
+    );
+    let mut dup = csv_day(None, Some((3, "abc")));
+    dup.push_str("2025-10-01T22:00:00Z,1\n");
+    let problems = day_ahead_csv(&dup, &day, 15, (eur("-500"), eur("4000"))).unwrap_err();
+    // The unparseable row also leaves its quarter missing: three problems, each reported.
+    assert_eq!(problems.len(), 3, "{problems:?}");
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.line == 5 && p.message.contains("not a decimal"))
+    );
+    assert!(problems.iter().any(|p| p.message.contains("duplicate")));
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.message.contains("missing interval"))
+    );
+}
+
+#[test]
+fn a_valid_file_replays() {
+    let scenario = Scenario::parse(
+        "name = \"f\"\nday = \"2025-10-02\"\n[market]\nsource = \"file\"\nfile = \"d.csv\"\n",
+    )
+    .unwrap();
+    let mut r = Replay::new(
+        scenario,
+        RuleBook::bundled().unwrap(),
+        Some(&csv_day(None, None)),
+    )
+    .unwrap();
+    r.clock_mut()
+        .advance_to(datetime!(2025-10-01 11:00 UTC))
+        .unwrap();
+    assert!(
+        r.day_ahead()
+            .unwrap()
+            .prices
+            .iter()
+            .all(|o| o.value == eur("80.50"))
+    );
+}
+
+#[test]
+fn faults_are_parsed_and_every_mistake_in_them_is_reported() {
+    let head = "name = \"f\"\nday = \"2025-10-02\"\n[market]\nsource = \"synthetic\"\nseed = 1\n";
+    let ok = format!(
+        "{head}[[fault]]\nasset = \"bess-1\"\nkind = \"offline\"\nfrom = \"2025-10-02T12:00:00+02:00\"\nto = \"2025-10-02T13:00:00+02:00\"\n"
+    );
+    let s = Scenario::parse(&ok).unwrap();
+    assert_eq!(s.faults.len(), 1);
+    assert_eq!(
+        s.faults[0].kind,
+        flexpool_telemetry::sim::FaultKind::Offline
+    );
+    assert_eq!(s.faults[0].to - s.faults[0].from, 3600);
+
+    let bad = format!(
+        "{head}[[fault]]\nasset = \"bess-1\"\nkind = \"melted\"\nfrom = \"2025-10-02T13:00:00+02:00\"\nto = \"2025-10-02T12:00:00+02:00\"\ncolour = 1\n[[fault]]\nkind = \"stuck\"\nfrom = \"noon\"\nto = \"2025-10-02T13:00:00+02:00\"\n"
+    );
+    let problems: Vec<String> = Scenario::parse(&bad)
+        .unwrap_err()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    for want in [
+        "fault[1].colour: unknown key",
+        "fault[1].kind: \"melted\"",
+        "fault[1].to: must be after from",
+        "fault[2].asset: required",
+        "fault[2].from: \"noon\"",
+    ] {
+        assert!(
+            problems.iter().any(|p| p.starts_with(want)),
+            "missing {want:?} in {problems:#?}"
+        );
+    }
+}
