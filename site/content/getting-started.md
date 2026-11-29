@@ -41,8 +41,8 @@ that order. `check-config` lists every setting with its value and where it came 
 every problem at once:
 
 ```sh
-flexpool check-config --config flexpoold.example.toml
-FLEXPOOL_LOG_LEVEL=debug flexpool check-config
+flexpoold check-config --config flexpoold.example.toml
+FLEXPOOL_LOG_LEVEL=debug flexpoold check-config
 ```
 
 | Key | Default | Meaning |

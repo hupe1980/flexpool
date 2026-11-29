@@ -1,0 +1,21 @@
+[package]
+name        = "flexpool-files"
+description = "flexpool's local files, read bounded and contained: the portfolio directory, a scenario and its data file, an alarm journal."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+publish.workspace      = true
+
+[dependencies]
+flexpool-alarms    = { workspace = true }
+flexpool-portfolio = { workspace = true }
+flexpool-rules     = { workspace = true }
+flexpool-sim       = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

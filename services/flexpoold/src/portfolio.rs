@@ -3,7 +3,6 @@
 //! The portfolio is read from `portfolio.dir` at start (files ≤ 64 MiB) and never changes while
 //! the daemon runs; a change is a reviewed file change and a restart (D28).
 
-use std::path::Path;
 use std::sync::Arc;
 
 use axum::extract::{Path as UrlPath, Query, State};
@@ -11,8 +10,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use flexpool_core::AssetId;
-use flexpool_portfolio::edge::{EDGE_FILE, Edge, parse_edge};
-use flexpool_portfolio::{ASSETS_FILE, PORTFOLIO_FILE, Portfolio, QueryError};
+use flexpool_portfolio::{Portfolio, QueryError};
 use flexpool_telemetry::Quality;
 
 use crate::telemetry::Telemetry;
@@ -21,35 +19,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 /// Largest portfolio file read.
-pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
-
-fn read(dir: &Path, name: &str, required: bool) -> Result<String, String> {
-    let path = dir.join(name);
-    match std::fs::metadata(&path) {
-        Err(_) if !required => Ok(String::new()),
-        Err(e) => Err(format!("{}: {e}", path.display())),
-        Ok(m) if m.len() > MAX_FILE_BYTES => Err(format!(
-            "{} is larger than {MAX_FILE_BYTES} bytes",
-            path.display()
-        )),
-        Ok(_) => crate::read_capped_utf8(&path, MAX_FILE_BYTES),
-    }
-}
+pub const MAX_FILE_BYTES: u64 = flexpool_files::MAX_PORTFOLIO_BYTES;
 
 /// Reads and validates the portfolio in `dir` and its optional edge file, returning every problem.
-///
-/// # Errors
-/// Every problem as a sentence with file and line.
-pub fn load(dir: &Path) -> Result<(Portfolio, Edge), Vec<String>> {
-    let toml = read(dir, PORTFOLIO_FILE, true).map_err(|e| vec![e])?;
-    let csv = read(dir, ASSETS_FILE, false).map_err(|e| vec![e])?;
-    let edge = read(dir, EDGE_FILE, false).map_err(|e| vec![e])?;
-    let portfolio = flexpool_portfolio::parse(&toml, &csv)
-        .map_err(|ps| ps.iter().map(ToString::to_string).collect::<Vec<_>>())?;
-    let edge = parse_edge(&edge, &portfolio)
-        .map_err(|ps| ps.iter().map(ToString::to_string).collect::<Vec<_>>())?;
-    Ok((portfolio, edge))
-}
+pub use flexpool_files::load_portfolio as load;
 
 /// One asset row of the list.
 #[derive(Debug, Serialize, ToSchema)]

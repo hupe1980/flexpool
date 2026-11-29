@@ -23,7 +23,7 @@ flexpool-alarms    = { path = "crates/flexpool-alarms", version = "0.1.0" }
 flexpool-forecast  = { path = "crates/flexpool-forecast", version = "0.1.0" }
 flexpool-plan      = { path = "crates/flexpool-plan", version = "0.1.0" }
 flexpool-adapters  = { path = "crates/flexpool-adapters", version = "0.1.0" }
-flexpoold        = { path = "services/flexpoold", version = "0.1.0" }
+flexpool-files     = { path = "crates/flexpool-files", version = "0.1.0" }
 
 # ── domain ─────────────────────────────────────────────────────────────────
 # The stack's DST-correct Europe/Berlin calendar (92/96/100 quarter-hours); reused, not re-implemented.

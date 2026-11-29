@@ -4,23 +4,21 @@
 //! read here — the replay crates are pure — with containment: a scenario's data file must be a
 //! relative path inside the scenario's directory and at most 16 MiB (market-replay/SR-003).
 
-use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use flexpool_rules::RuleBook;
 use flexpool_service::problem::{ClientError, ErrorCode};
-use flexpool_sim::{Event, Replay, Scenario};
+use flexpool_sim::{Event, Replay};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use utoipa::{IntoParams, ToSchema};
 
 /// Largest scenario or data file read.
-pub const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
+pub const MAX_FILE_BYTES: u64 = flexpool_files::MAX_SCENARIO_BYTES;
 
 /// Header set on every response in scenario mode.
 pub const SANDBOX_HEADER: &str = "x-flexpool-sandbox";
@@ -66,78 +64,10 @@ impl Sandbox {
     }
 }
 
-fn read_capped(path: &Path) -> Result<String, String> {
-    let meta =
-        std::fs::metadata(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    if meta.len() > MAX_FILE_BYTES {
-        return Err(format!(
-            "{} is {} bytes, more than the {MAX_FILE_BYTES}-byte limit",
-            path.display(),
-            meta.len()
-        ));
-    }
-    // The size check gives the clear message; the bounded read holds even if the file grows.
-    crate::read_capped_utf8(path, MAX_FILE_BYTES)
-}
-
 /// Resolves a scenario's data file inside the scenario's directory (market-replay/SR-003).
-///
-/// # Errors
-/// A sentence naming the problem.
-pub fn contained(scenario_file: &Path, data: &Path) -> Result<PathBuf, String> {
-    if data.is_absolute()
-        || data
-            .components()
-            .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
-    {
-        return Err(format!(
-            "market.file {:?} must be a relative path inside the scenario's directory",
-            data.display().to_string()
-        ));
-    }
-    let base = scenario_file.parent().unwrap_or_else(|| Path::new("."));
-    let joined = base.join(data);
-    // Symlinks could still point outside: compare canonical paths when the file exists.
-    if let (Ok(base), Ok(target)) = (base.canonicalize(), joined.canonicalize())
-        && !target.starts_with(&base)
-    {
-        return Err(format!(
-            "market.file {:?} resolves outside the scenario's directory",
-            data.display().to_string()
-        ));
-    }
-    Ok(joined)
-}
-
+pub use flexpool_files::contained;
 /// Loads and validates a scenario file, collecting every problem (parse, data file, data).
-///
-/// # Errors
-/// Every problem as a sentence.
-pub fn load(path: &Path) -> Result<Replay, Vec<String>> {
-    let text = read_capped(path).map_err(|e| vec![e])?;
-    let parsed = Scenario::parse(&text);
-    let mut problems: Vec<String> = parsed
-        .as_ref()
-        .err()
-        .map_or_else(Vec::new, |ps| ps.iter().map(ToString::to_string).collect());
-    // The data file is checked even when other fields are invalid: every problem in one run.
-    let data = flexpool_sim::scenario::data_file(&text).and_then(|data| {
-        match contained(path, &data).and_then(|resolved| read_capped(&resolved)) {
-            Ok(text) => Some(text),
-            Err(e) => {
-                problems.push(format!("market.file: {e}"));
-                None
-            }
-        }
-    });
-    let scenario = match parsed {
-        Ok(s) if problems.is_empty() => s,
-        _ => return Err(problems),
-    };
-    let rules =
-        RuleBook::bundled().map_err(|ps| ps.iter().map(ToString::to_string).collect::<Vec<_>>())?;
-    Replay::new(scenario, rules, data.as_deref()).map_err(|e| vec![e.to_string()])
-}
+pub use flexpool_files::load_scenario as load;
 
 fn rfc3339(t: OffsetDateTime) -> String {
     t.format(&Rfc3339).unwrap_or_default()

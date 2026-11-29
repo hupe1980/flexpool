@@ -40,8 +40,8 @@ in dieser Reihenfolge. `check-config` zeigt jede Einstellung mit Wert und Herkun
 Probleme auf einmal:
 
 ```sh
-flexpool check-config --config flexpoold.example.toml
-FLEXPOOL_LOG_LEVEL=debug flexpool check-config
+flexpoold check-config --config flexpoold.example.toml
+FLEXPOOL_LOG_LEVEL=debug flexpoold check-config
 ```
 
 Die Schlüssel und Voreinstellungen stehen auf der [englischen Seite](@/getting-started.md#configuration).

@@ -74,7 +74,7 @@ fn rfc3339(t: i64) -> String {
 }
 
 /// Largest journal read at start.
-pub const MAX_JOURNAL_BYTES: u64 = 256 * 1024 * 1024;
+pub const MAX_JOURNAL_BYTES: u64 = flexpool_files::MAX_JOURNAL_BYTES;
 
 /// Reads a journal; a torn last line (a crash in the middle of a write: no newline) is moved to
 /// `<file>.torn` with a warning, so one interrupted write never stops the daemon.
@@ -106,17 +106,8 @@ fn read_journal(path: &Path) -> Result<Option<String>, String> {
     Ok(Some(text[..cut].to_owned()))
 }
 
-/// Checks a journal file without starting anything (`flexpool alarms verify`).
-///
-/// # Errors
-/// A sentence naming the file and the first broken line.
-pub fn verify_file(path: &Path) -> Result<usize, String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    verify(&text)
-        .map(|r| r.len())
-        .map_err(|e| format!("{} {e}", path.display()))
-}
+/// Checks a journal file without starting anything.
+pub use flexpool_files::verify_journal as verify_file;
 
 impl Alarms {
     /// The alarm service over `telemetry`; with a journal file, its records are verified and

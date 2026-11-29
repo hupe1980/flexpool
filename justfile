@@ -35,7 +35,7 @@ doctor:
 
 # 📥 Install the `flexpool` command
 install:
-    cargo install --locked --path crates/flexpool-cli
+    cargo install --locked --path crates/flexpool
 
 # 🚀 Run the demo stack (Docker only) and wait until healthy
 demo:

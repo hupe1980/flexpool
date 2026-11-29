@@ -63,16 +63,17 @@ The daemon listens on `127.0.0.1` only. [Getting started](https://hupe1980.githu
 | [flexpool-forecast](crates/flexpool-forecast) | Probabilistic day-ahead forecasts (seasonal naive + split-conformal quantiles), pinball scoring and the rolling-origin ladder — no I/O, no clock |
 | [flexpool-plan](crates/flexpool-plan) | Day-ahead planning: copula scenarios, a storage LP with CVaR (Clarabel), water values, protective limit orders, paper execution — no I/O, no clock |
 | [flexpool-adapters](crates/flexpool-adapters) | Read-only SunSpec Modbus TCP and IEC 60870-5-104 sessions with backoff and visible connection state |
+| [flexpool-files](crates/flexpool-files) | Bounded, contained reads of the portfolio, scenarios and the alarm journal, for both binaries |
 | [flexpool-rules](crates/flexpool-rules) | Dated market rules, each citing a registered source (`rules/`) |
 | [flexpool-sim](crates/flexpool-sim) | Bitemporal market data, scenarios, the test clock, replay — no I/O, no real clock |
 | [flexpool-service](crates/flexpool-service) | Daemon shell: layered configuration, problem documents, authentication, hardened HTTP server |
 | [flexpoold](services/flexpoold) | Planning-plane daemon |
-| [flexpool-cli](crates/flexpool-cli) | The `flexpool` command line |
+| [flexpool](crates/flexpool) | The `flexpool` command line |
 | [desk](desk) | The operator desk (React, TypeScript) served by flexpoold |
 | [xtask](xtask) | Repository guards run by `just ci` |
 
 From source with Rust 1.100: `just` lists every task, `just ci` is the gate, `just run` starts the
-daemon, `flexpool check-config` validates a configuration and prints where every value came from,
+daemon, `flexpoold check-config` validates a configuration and prints where every value came from,
 `flexpool scenario run scenarios/demo.toml` replays a day in the terminal, `flexpool portfolio check
 portfolio/demo` checks a portfolio (and its `edge.toml`, see [examples/edge](examples/edge)) and
 `flexpool token new` issues an API token, `flexpool alarms verify` checks a journal and

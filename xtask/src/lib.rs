@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 pub mod citations;
 pub mod conversions;
 pub mod docs;
+pub mod layering;
 pub mod notes;
 pub mod pins;
 pub mod publication;
@@ -92,4 +93,5 @@ pub const GUARDS: &[(&str, Guard)] = &[
     ("check-notes", notes::check),
     ("check-docs", docs::check),
     ("check-citations", citations::check),
+    ("check-layering", layering::check),
 ];

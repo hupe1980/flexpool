@@ -193,20 +193,6 @@ pub fn url_problem(url: &str) -> Option<String> {
     }
 }
 
-/// A new Standard Webhooks secret: 32 random bytes, base64, `whsec_` prefix.
-///
-/// # Errors
-/// No randomness available.
-pub fn new_secret() -> Result<String, String> {
-    use base64::Engine as _;
-    let mut bytes = [0_u8; 32];
-    getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
-    Ok(format!(
-        "whsec_{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
-}
-
 impl Pager {
     /// A pager for `cfg`.
     ///

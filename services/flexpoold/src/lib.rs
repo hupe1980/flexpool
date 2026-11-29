@@ -396,16 +396,4 @@ pub fn router(config: &ServiceConfig, parts: Parts<'_>) -> Router {
 
 /// Reads at most `cap` bytes as UTF-8; a longer file is refused even if it grew after a size
 /// check (the read itself is bounded).
-pub(crate) fn read_capped_utf8(path: &std::path::Path, cap: u64) -> Result<String, String> {
-    use std::io::Read as _;
-    let file =
-        std::fs::File::open(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let mut bytes = Vec::new();
-    file.take(cap + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    if bytes.len() as u64 > cap {
-        return Err(format!("{} is larger than {cap} bytes", path.display()));
-    }
-    String::from_utf8(bytes).map_err(|_| format!("{} is not UTF-8", path.display()))
-}
+pub(crate) use flexpool_files::read_capped_utf8;

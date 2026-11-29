@@ -1,5 +1,5 @@
 # flexpoold configuration — every key, with its default.
-# Validate with:  flexpool check-config --config flexpoold.example.toml
+# Validate with:  flexpoold check-config --config flexpoold.example.toml
 # Each key can be overridden by FLEXPOOL_<KEY> (dots → underscores), e.g. FLEXPOOL_HTTP_LISTEN.
 
 [http]

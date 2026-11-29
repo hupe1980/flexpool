@@ -147,3 +147,24 @@ fn citations_pass_for_the_bundled_packs_and_list_unverified_sources() {
             .any(|w| w.contains("acer-02-2026-hmmcp"))
     );
 }
+
+#[test]
+fn layering_keeps_the_daemon_out_of_the_cli() {
+    let clean =
+        "[package]\nname = \"flexpool\"\n\n[dependencies]\nflexpool-files = { workspace = true }\n";
+    let t = tree(&[("crates/flexpool/Cargo.toml", clean)]);
+    assert!(xtask::layering::check(t.path()).is_empty());
+    let linked = "[dependencies]\nflexpoold = { workspace = true }\n\n[dev-dependencies]\n# flexpool-service is fine in a comment\nflexpool-service = { workspace = true }\n";
+    let t = tree(&[("crates/flexpool/Cargo.toml", linked)]);
+    let lines: Vec<usize> = xtask::layering::check(t.path())
+        .iter()
+        .map(|f| f.line)
+        .collect();
+    assert_eq!(lines, [2, 6]);
+}
+
+#[test]
+fn the_real_cli_links_no_daemon() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    assert_eq!(xtask::layering::check(&root), []);
+}

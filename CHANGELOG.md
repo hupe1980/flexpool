@@ -6,6 +6,13 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The command line is the `flexpool` crate (was `flexpool-cli`) and no longer links the daemon:
+  `serve` and `check-config` are `flexpoold serve` and `flexpoold check-config`. Both binaries read
+  the portfolio, scenarios and the alarm journal through the new `flexpool-files` crate, and the
+  guard `check-layering` keeps `flexpoold` and `flexpool-service` out of the CLI.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

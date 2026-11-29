@@ -16,6 +16,7 @@ flexpool-service = { workspace = true }
 flexpool-sim     = { workspace = true }
 flexpool-telemetry = { workspace = true }
 flexpool-adapters  = { workspace = true }
+flexpool-files     = { workspace = true }
 flexpool-alarms    = { workspace = true }
 flexpool-forecast  = { workspace = true }
 flexpool-plan      = { workspace = true }

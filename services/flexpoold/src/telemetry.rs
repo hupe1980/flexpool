@@ -232,30 +232,8 @@ pub fn simulator_for(scenario: &flexpool_sim::Scenario) -> Simulator {
     Simulator::new(seed, scenario.faults.clone())
 }
 
-/// Faults naming assets the portfolio does not have. Without a portfolio there is no telemetry,
-/// so faults have nothing to disturb and are not a problem (the caller warns).
-#[must_use]
-pub fn fault_problems(
-    scenario: &flexpool_sim::Scenario,
-    portfolio: Option<&Portfolio>,
-) -> Vec<String> {
-    let Some(portfolio) = portfolio else {
-        return Vec::new();
-    };
-    scenario
-        .faults
-        .iter()
-        .enumerate()
-        .filter(|(_, f)| portfolio.asset(&f.asset).is_none())
-        .map(|(i, f)| {
-            format!(
-                "fault[{}].asset: unknown asset {} (not in the portfolio)",
-                i + 1,
-                f.asset
-            )
-        })
-        .collect()
-}
+/// A scenario's faults that name an asset the portfolio does not hold.
+pub use flexpool_files::fault_problems;
 
 fn time_text(t: i64) -> String {
     OffsetDateTime::from_unix_timestamp(t)
