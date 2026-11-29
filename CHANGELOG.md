@@ -42,6 +42,10 @@ All notable changes are documented here. The format follows
   `AGENTS.md` (build and test, the rules that bind an agent, what an agent never touches).
 - Inbound events are processed in a span named by the OpenTelemetry CloudEvents and messaging
   conventions (`cloudevents.event_id`, `cloudevents.event_source`, …).
+- A release workflow: a version tag publishes the `flexpool` and `flexpoold` binaries, the REST
+  contract and checksums as a GitHub release, the flexpoold image to GHCR (SBOM, provenance), and
+  any crate marked `publish = true` to crates.io through Trusted Publishing; flexpoold, which
+  speaks the stack's contracts, is never published.
 - W3C Trace Context: every request takes its caller's `traceparent` or starts a trace, named on its
   log span; each page starts a trace, carried as the event's `traceparent` and sent hop by hop.
 

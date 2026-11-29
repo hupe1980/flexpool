@@ -1,0 +1,273 @@
+name: Release
+
+# A version tag (`v0.2.0`) publishes: the crates marked `publish = true` to crates.io through
+# Trusted Publishing (no stored token), the `flexpool` and `flexpoold` binaries, the REST
+# contract and checksums as a GitHub release, and the flexpoold image to GHCR.
+# A manual run rehearses every step that does not publish.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  guard:
+    name: guard
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      crates: ${{ steps.crates.outputs.crates }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: "1.100"
+
+      - name: The tag and the workspace version agree
+        id: version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name == "flexpoold") | .version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            tag="${GITHUB_REF_NAME}"
+            if [ "$tag" != "v$version" ]; then
+              echo "::error::tag $tag does not match the workspace version $version (expected v$version)"
+              exit 1
+            fi
+          else
+            tag="v$version"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: CHANGELOG.md has an entry for this version
+        run: grep -q "^## \[${{ steps.version.outputs.version }}\]" CHANGELOG.md
+
+      # The crates.io set is exactly the members with `publish = true`; flexpoold, which speaks
+      # the Open Utility Stack's contracts, never is (D-018).
+      - name: Which crates are published
+        id: crates
+        run: |
+          crates=$(cargo metadata --no-deps --format-version 1 --locked \
+            | jq -r '[.packages[] | select(.publish == null) | .name] | join(" ")')
+          echo "crates=$crates" >> "$GITHUB_OUTPUT"
+          echo "publishing to crates.io: ${crates:-nothing}"
+          for c in $crates; do
+            case "$c" in flexpoold|xtask) echo "::error::$c must never be published"; exit 1;; esac
+          done
+
+      - name: Published crates know no stack contract (D-018)
+        if: steps.crates.outputs.crates != ''
+        run: |
+          for c in ${{ steps.crates.outputs.crates }}; do
+            dir=$(cargo metadata --no-deps --format-version 1 --locked | jq -r --arg c "$c" '.packages[] | select(.name == $c) | .manifest_path' | xargs dirname)
+            if grep -rnE 'urn:open-utility-stack|flex-(request|offer|order|settlement)@1|erasure@1' "$dir/src"; then
+              echo "::error::$c names an Open Utility Stack contract"; exit 1
+            fi
+          done
+
+      - name: The published crates package from what they ship
+        if: steps.crates.outputs.crates != ''
+        run: |
+          args=""
+          for c in ${{ steps.crates.outputs.crates }}; do args="$args -p $c"; done
+          cargo package $args --locked --list | tee files.txt
+          if grep -E '^(concepts|specs|\.specify|\.claude|site|desk|tests/fixtures)/' files.txt; then
+            echo "::error::a package would ship internal or unrelated files"; exit 1
+          fi
+          cargo publish $args --dry-run --locked
+
+  ci:
+    name: ci
+    needs: guard
+    uses: ./.github/workflows/ci.yml
+
+  binaries:
+    name: binaries ${{ matrix.target }}
+    needs: [guard, ci]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
+          - { target: aarch64-apple-darwin, os: macos-latest }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: "1.100"
+          targets: ${{ matrix.target }}
+      - run: cargo build --release --locked -p flexpool -p flexpoold --target ${{ matrix.target }}
+      - name: Package
+        run: |
+          name="flexpool-${{ needs.guard.outputs.tag }}-${{ matrix.target }}"
+          mkdir -p "dist/$name"
+          for bin in flexpool flexpoold; do cp "target/${{ matrix.target }}/release/$bin" "dist/$name/"; done
+          cp README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE flexpoold.example.toml "dist/$name/"
+          "./dist/$name/flexpool" version
+          "./dist/$name/flexpoold" check-config --config "dist/$name/flexpoold.example.toml" > /dev/null
+          cd dist && COPYFILE_DISABLE=1 tar -czf "$name.tar.gz" "$name"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: flexpool-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  crates-io:
+    name: crates.io
+    needs: [guard, ci, binaries]
+    if: github.event_name == 'push' && needs.guard.outputs.crates != ''
+    runs-on: ubuntu-latest
+    # Trusted Publishing: crates.io trusts this repository, this workflow and this environment.
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: "1.100"
+      # Only what is not on crates.io yet, so a rerun finishes the rest.
+      - name: Which crates still need publishing
+        id: todo
+        run: |
+          todo=""
+          for crate in ${{ needs.guard.outputs.crates }}; do
+            status=$(curl -s -o /dev/null -w '%{http_code}' -A "flexpool release workflow (github.com/hupe1980/flexpool)" \
+              "https://crates.io/api/v1/crates/$crate/${{ needs.guard.outputs.version }}")
+            if [ "$status" = 200 ]; then
+              echo "::notice::$crate ${{ needs.guard.outputs.version }} is already on crates.io"
+            else
+              todo="$todo -p $crate"
+            fi
+          done
+          echo "packages=$todo" >> "$GITHUB_OUTPUT"
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
+        if: steps.todo.outputs.packages != ''
+        id: auth
+      - if: steps.todo.outputs.packages != ''
+        run: cargo publish ${{ steps.todo.outputs.packages }} --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  github-release:
+    name: github release
+    needs: [guard, binaries, crates-io]
+    # crates-io is skipped when no crate is published; the release still goes out.
+    if: always() && github.event_name == 'push' && needs.binaries.result == 'success' && (needs.crates-io.result == 'success' || needs.crates-io.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: The REST contract ships with the release
+        run: cp openapi/flexpoold.json artifacts/flexpoold.openapi.json
+      - name: Checksums
+        working-directory: artifacts
+        run: sha256sum -- *.tar.gz flexpoold.openapi.json > SHA256SUMS
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The changelog entry is the release note.
+          awk -v v="${{ needs.guard.outputs.version }}" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          gh release create "${{ needs.guard.outputs.tag }}" \
+            --title "flexpool ${{ needs.guard.outputs.tag }}" \
+            --notes-file notes.md \
+            --verify-tag \
+            artifacts/*
+
+  # flexpoold as an OCI image, built natively per architecture with an SBOM and SLSA
+  # provenance, pushed by digest and merged into one multi-architecture tag.
+  image:
+    name: image ${{ matrix.arch }}
+    needs: [guard, ci]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-latest }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - if: github.event_name == 'push'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          build-args: DAEMON=flexpoold
+          platforms: linux/${{ matrix.arch }}
+          sbom: true
+          provenance: mode=max
+          outputs: ${{ github.event_name == 'push' && format('type=image,name=ghcr.io/{0}/flexpoold,push-by-digest=true,name-canonical=true,push=true', github.repository_owner) || 'type=cacheonly' }}
+      - if: github.event_name == 'push'
+        run: |
+          mkdir -p digests
+          touch "digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+
+  image-manifest:
+    name: image manifest
+    needs: [guard, image, github-release]
+    if: always() && github.event_name == 'push' && needs.image.result == 'success' && needs.github-release.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - working-directory: digests
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/flexpoold
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          sources=()
+          for digest in *; do sources+=("$IMAGE@sha256:$digest"); done
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" --tag "$IMAGE:latest" "${sources[@]}"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
