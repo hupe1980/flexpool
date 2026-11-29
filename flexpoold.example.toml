@@ -1,0 +1,24 @@
+# flexpoold configuration — every key, with its default.
+# Validate with:  flexpool check-config --config flexpoold.example.toml
+# Each key can be overridden by FLEXPOOL_<KEY> (dots → underscores), e.g. FLEXPOOL_HTTP_LISTEN.
+
+[http]
+listen                   = "127.0.0.1:8080"   # loopback by default; name another address explicitly
+body_limit_bytes         = 1048576
+request_timeout_secs     = 30
+header_read_timeout_secs = 10
+max_in_flight            = 256                # beyond this, requests get 503 overloaded
+
+[shutdown]
+grace_secs = 10
+
+[log]
+format = "pretty"                             # pretty | json
+level  = "info"                               # tracing filter, e.g. "info,flexpoold=debug"
+
+[docs]
+base_url = "https://hupe1980.github.io/flexpool"
+
+[sandbox]
+scenario     = ""       # a scenario file replays a market day on a test clock (empty: off)
+allow_remote = false    # scenario mode on a non-loopback address needs this set explicitly

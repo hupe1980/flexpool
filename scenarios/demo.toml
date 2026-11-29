@@ -1,0 +1,34 @@
+# The demo day: the first full week of the 15-minute day-ahead market, synthetic prices.
+# Validate:  flexpool scenario check scenarios/demo.toml
+# Replay:    flexpool scenario run scenarios/demo.toml
+name = "demo"
+day  = "2025-10-02"
+
+[market]
+source = "synthetic"   # deterministic for the seed; use source = "file" + file = "…csv" for real data
+seed   = 7
+
+[clock]
+start = "2025-10-01T10:00:00+02:00"   # two hours before the day-ahead gate
+
+# Disturbed assets, so Lage, Anlagen, Integrationen and the delivery have something to say.
+# Check against the portfolio:  flexpool scenario check scenarios/demo.toml --portfolio portfolio/demo
+[[fault]]
+asset = "home-nord-00008-ev"          # a wallbox loses its connection over lunch
+kind  = "offline"
+from  = "2025-10-01T11:30:00+02:00"
+to    = "2025-10-01T13:30:00+02:00"
+
+[[fault]]
+asset = "pv-sued-1"                   # the park's meter freezes after the day-ahead gate
+kind  = "stuck"
+from  = "2025-10-01T12:05:00+02:00"
+to    = "2025-10-01T15:00:00+02:00"
+
+# On the delivery day a battery trips during the evening discharge: online and reporting, but 0 kW.
+# Release the plan in Buch, advance into the evening: Lieferung shows the shortfall, Meldungen the alarm.
+[[fault]]
+asset = "bess-kiel-1"
+kind  = "tripped"
+from  = "2025-10-02T18:45:00+02:00"
+to    = "2025-10-02T19:30:00+02:00"

@@ -1,0 +1,25 @@
+# How flexpoold reaches real assets — read-only: it never writes a register or sends a command.
+# Addresses come only from this file. Check it with the portfolio: flexpool portfolio check examples/edge
+
+# A SunSpec battery inverter over Modbus TCP: power (model 103/701) and state of charge (model 802).
+[[sunspec]]
+id = "bess-hamburg-1-inverter"
+asset = "bess-hamburg-1"
+host = "10.20.0.11"
+port = 502          # default
+unit = 1            # Modbus unit id, default
+poll_secs = 5       # default; values go stale after 3 × poll_secs
+
+# The park controller over IEC 60870-5-104. 104 reports by exception, so flexpoold repeats the
+# general interrogation every poll_secs; values go stale after three missed interrogations.
+[[iec104]]
+id = "park-nord-rtu"
+host = "10.30.0.5"
+port = 2404         # default
+common_address = 1
+poll_secs = 60      # default
+points = [
+  { ioa = 3001, asset = "pv-nord-1", quantity = "power", scale = 1000.0 },    # MW → kW
+  { ioa = 3101, asset = "bess-hamburg-2", quantity = "power", scale = 1000.0 },
+  { ioa = 3102, asset = "bess-hamburg-2", quantity = "soc" },                  # % as sent
+]

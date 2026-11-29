@@ -1,0 +1,36 @@
+# flexpool — a demonstration, not a deployment.
+#   docker compose up -d --wait    →  http://localhost:8080/healthz
+name: flexpool
+
+services:
+  flexpoold:
+    build:
+      context: .
+      args:
+        DAEMON: flexpoold
+    image: flexpool/flexpoold:dev
+    # Loopback only: nothing outside this machine can reach the daemon (workspace/SR-004).
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      # Sandbox: replay the bundled demo day on a test clock.
+      FLEXPOOL_SANDBOX_SCENARIO: /usr/share/flexpool/scenarios/demo.toml
+      # Inside the container the daemon listens on 0.0.0.0; the port above is published on
+      # loopback only, so remote clock control is still impossible from outside this machine.
+      FLEXPOOL_SANDBOX_ALLOW_REMOTE: "true"
+      # The demo portfolio: 400 assets in two pools.
+      FLEXPOOL_PORTFOLIO_DIR: /usr/share/flexpool/portfolio/demo
+      # Requests reach the container from the Docker bridge, not from loopback. Trusting the
+      # private ranges is safe only because the port is published on 127.0.0.1; anywhere else,
+      # issue a token with `flexpool token new` and set FLEXPOOL_AUTH_TOKEN_HASHES instead.
+      FLEXPOOL_AUTH_TRUSTED_NETWORKS: "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/daemon", "health", "--url", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 2s
+    stop_grace_period: 15s

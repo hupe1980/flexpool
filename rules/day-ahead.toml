@@ -1,0 +1,58 @@
+# Day-ahead (SDAC) rules, keyed by delivery day. valid_until is exclusive.
+# Validity starts where the cited sources hold (2025-01-01): earlier days are refused, not guessed —
+# the SDAC price cap, for one, was lower before 2022.
+
+[[rule]]
+id         = "da.mtu"
+valid_from = "2025-01-01"
+valid_until = "2025-10-01"
+source     = "mcsc-15min-golive"
+clause     = "60-minute market time unit until the go-live for delivery day 2025-10-01"
+minutes    = 60
+
+[[rule]]
+id         = "da.mtu"
+valid_from = "2025-10-01"
+source     = "epex-15min-da"
+clause     = "15-minute market time unit from delivery day 2025-10-01"
+minutes    = 15
+
+[[rule]]
+id         = "da.gate"
+valid_from = "2025-01-01"
+source     = "epex-15min-da"
+clause     = "Order book closes 12:00 CET/CEST on the day before delivery"
+local_time = "12:00"
+day_offset = -1
+
+[[rule]]
+id         = "da.publication"
+valid_from = "2025-01-01"
+source     = "epex-da-trading"
+clause     = "Results published by 12:57 CET/CEST at the latest (engineering default until mirrored)"
+local_time = "12:57"
+day_offset = -1
+
+[[rule]]
+id         = "da.price-limits"
+valid_from = "2025-01-01"
+source     = "acer-02-2026-hmmcp"
+clause     = "Harmonised clearing price range, reference values"
+min        = "-500"
+max        = "4000"
+
+[[rule]]
+id         = "da.volume-granularity"
+valid_from = "2025-01-01"
+source     = "epex-da-trading"
+clause     = "Order volume step 0.1 MW; offers rounded toward zero"
+step       = "0.1"
+direction  = "toward-zero"
+
+[[rule]]
+id         = "da.price-granularity"
+valid_from = "2025-01-01"
+source     = "epex-da-trading"
+clause     = "Price step 0.01 EUR/MWh"
+step       = "0.01"
+direction  = "nearest-half-even"

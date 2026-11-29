@@ -1,0 +1,4 @@
+id,kind,technical_unit,owner,rated_kw,energy_kwh,malo,sr_id,tr_id
+bess-hamburg-1,battery,bess-hamburg,stadtwerke-nord,20000,40000,50000000013,C0000000011,
+bess-hamburg-2,battery,bess-hamburg,stadtwerke-nord,10000,20000,50000000021,C0000000029,
+pv-nord-1,pv,park-nord,stadtwerke-nord,12000,,50000000047,C0000000045,

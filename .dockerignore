@@ -1,0 +1,12 @@
+target
+.git
+concepts
+specs
+.specify
+.claude
+site/public
+**/*.log
+.env*
+desk/node_modules
+desk/dist
+desk/test-results

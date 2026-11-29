@@ -1,0 +1,62 @@
+# Source registry: every rule entry cites one of these ids.
+# status: "checked"    — the value was confirmed against this primary document
+#         "unverified" — the best available reference; confirm before a real market depends on it
+# sha256:  digest of the mirrored document (concepts/reference/), once mirrored; until then listed as a gap.
+# `cargo xtask check-citations` fails on an unknown id or a missing field and lists unverified sources
+# and sources without a digest.
+
+[[source]]
+id        = "epex-15min-da"
+title     = "15-minute products live on EPEX SPOT Day-Ahead markets"
+publisher = "EPEX SPOT"
+url       = "https://www.epexspot.com/en/news/15-minute-products-live-epex-spot-day-ahead-markets"
+date      = "2025-09-30"
+status    = "checked"
+
+[[source]]
+id        = "mcsc-15min-golive"
+title     = "Market Coupling Steering Committee confirms go-live of 15-minute MTU in SDAC on trading day 30 September 2025"
+publisher = "EPEX SPOT / MCSC"
+url       = "https://www.epexspot.com/en/news/market-coupling-steering-committee-confirms-go-live-15-minute-mtu-sdac-trading-day-30"
+date      = "2025-09-12"
+status    = "checked"
+
+[[source]]
+id        = "nemo-ida"
+title     = "Intraday Auctions (IDAs)"
+publisher = "NEMO Committee"
+url       = "https://www.nemo-committee.eu/ida"
+date      = "2024-06-13"
+status    = "checked"
+
+[[source]]
+id        = "acer-02-2026-hmmcp"
+title     = "ACER Decision 02/2026 on the harmonised maximum and minimum clearing price for SDAC"
+publisher = "ACER"
+url       = "https://www.acer.europa.eu/documents/individual-decisions"
+date      = "2026-01-01"
+status    = "unverified"
+
+[[source]]
+id        = "epex-da-trading"
+title     = "EPEX SPOT Day-Ahead market: order granularity and results publication"
+publisher = "EPEX SPOT"
+url       = "https://www.epexspot.com/en/tradingproducts"
+date      = "2025-10-01"
+status    = "unverified"
+
+[[source]]
+id        = "eemua-191"
+title     = "EEMUA Publication 191: Alarm systems — a guide to design, management and procurement (3rd edition)"
+publisher = "EEMUA"
+url       = "https://www.eemua.org/products/publications/digital/eemua-publication-191"
+date      = "2013-01-01"
+status    = "unverified"
+
+[[source]]
+id        = "isa-18-2-2016"
+title     = "ANSI/ISA-18.2-2016 Management of Alarm Systems for the Process Industries"
+publisher = "ISA"
+url       = "https://www.isa.org/products/ansi-isa-18-2-2016-management-of-alarm-systems-for"
+date      = "2016-06-29"
+status    = "unverified"

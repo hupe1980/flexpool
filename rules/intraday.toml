@@ -1,0 +1,25 @@
+# Intraday auction (IDA) gate closures, keyed by delivery day.
+
+[[rule]]
+id         = "ida1.gate"
+valid_from = "2024-06-13"
+source     = "nemo-ida"
+clause     = "IDA1 gate closure 15:00 CET/CEST D-1, covering all of D"
+local_time = "15:00"
+day_offset = -1
+
+[[rule]]
+id         = "ida2.gate"
+valid_from = "2024-06-13"
+source     = "nemo-ida"
+clause     = "IDA2 gate closure 22:00 CET/CEST D-1, covering all of D"
+local_time = "22:00"
+day_offset = -1
+
+[[rule]]
+id         = "ida3.gate"
+valid_from = "2024-06-13"
+source     = "nemo-ida"
+clause     = "IDA3 gate closure 10:00 CET/CEST D, covering 12:00–24:00 of D"
+local_time = "10:00"
+day_offset = 0
