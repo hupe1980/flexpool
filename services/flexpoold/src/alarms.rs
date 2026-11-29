@@ -733,7 +733,8 @@ fn done(a: &Alarms, r: Result<Option<Record>, Refusal>) -> Response {
 
 /// Alarms, shelved alarms, the latest records and the KPIs; evaluates first.
 #[utoipa::path(get, path = "/api/v1/alarms", tag = "alarms",
-    responses((status = 200, description = "Alarms now", body = AlarmsView)))]
+    responses((status = 200, description = "Alarms now", body = AlarmsView)),
+    extensions(("x-mcp" = json!({"tool": "list_alarms", "level": "read"}))))]
 async fn list(State(a): State<Arc<Alarms>>) -> Response {
     blocking(move || Json(a.snapshot()).into_response()).await
 }
@@ -809,6 +810,7 @@ async fn unshelve(
 
 /// The period of a handover.
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct HandoverParams {
     /// Hours back from now, 1–24 (default 8).
     pub hours: Option<i64>,
@@ -842,7 +844,8 @@ pub struct HandoverView {
 /// The shift handover for the last hours, generated from the journal.
 #[utoipa::path(get, path = "/api/v1/handover", tag = "alarms", params(HandoverParams),
     responses((status = 200, description = "The handover", body = HandoverView),
-              (status = 400, description = "Hours outside 1–24", body = crate::ProblemSchema)))]
+              (status = 400, description = "Hours outside 1–24", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "get_handover", "level": "read"}))))]
 async fn get_handover(State(a): State<Arc<Alarms>>, Query(q): Query<HandoverParams>) -> Response {
     let hours = q.hours.unwrap_or(8);
     if !(1..=24).contains(&hours) {
@@ -929,6 +932,7 @@ async fn accept(
 
 /// A page of the journal.
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct JournalParams {
     /// Records after this sequence number.
     pub after: Option<u64>,

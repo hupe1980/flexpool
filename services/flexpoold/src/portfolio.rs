@@ -152,6 +152,7 @@ pub struct AssetPage {
 
 /// Asset list query.
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct AssetQuery {
     /// Only this pool.
     pub pool: Option<String>,
@@ -186,7 +187,8 @@ fn row(p: &Portfolio, a: &flexpool_portfolio::Asset) -> AssetRow {
 /// Portfolio summary: pools with counts and capacity.
 #[utoipa::path(get, path = "/api/v1/portfolio", tag = "portfolio",
     responses((status = 200, description = "Pools, counts and capacity sums", body = PortfolioView),
-              (status = 401, description = "Remote request without a valid token", body = crate::ProblemSchema)))]
+              (status = 401, description = "Remote request without a valid token", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "get_portfolio", "level": "read"}))))]
 async fn summary(State(t): State<Arc<Telemetry>>) -> Json<PortfolioView> {
     let p = t.portfolio();
     let s = p.summary();
@@ -227,7 +229,8 @@ async fn summary(State(t): State<Arc<Telemetry>>) -> Json<PortfolioView> {
 /// Assets, filtered and paged.
 #[utoipa::path(get, path = "/api/v1/assets", tag = "portfolio", params(AssetQuery),
     responses((status = 200, description = "A page of assets", body = AssetPage),
-              (status = 400, description = "Limit or search text out of range", body = crate::ProblemSchema)))]
+              (status = 400, description = "Limit or search text out of range", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "list_assets", "level": "read"}))))]
 async fn assets(State(t): State<Arc<Telemetry>>, Query(q): Query<AssetQuery>) -> Response {
     let p = t.portfolio();
     let wanted = match q.quality.as_deref().filter(|s| !s.is_empty()) {
@@ -283,7 +286,8 @@ async fn assets(State(t): State<Arc<Telemetry>>, Query(q): Query<AssetQuery>) ->
 #[utoipa::path(get, path = "/api/v1/assets/{id}", tag = "portfolio",
     params(("id" = String, Path, description = "Asset id")),
     responses((status = 200, description = "Asset, technical unit, reserve group, pool, owner and slices", body = AssetDetailView),
-              (status = 404, description = "No such asset", body = crate::ProblemSchema)))]
+              (status = 404, description = "No such asset", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "get_asset", "level": "read"}))))]
 async fn asset(State(t): State<Arc<Telemetry>>, UrlPath(id): UrlPath<String>) -> Response {
     let p = t.portfolio();
     match AssetId::parse(id.clone()).ok().and_then(|id| p.detail(&id)) {

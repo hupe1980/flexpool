@@ -1,0 +1,28 @@
+# The Open Utility Stack reads this manifest (umbrella P3); the conformance matrix derives the
+# rest from the release. flexpool fills the aggregator role: it pools homes and depots,
+# offers their flexibility and proves what was delivered.
+tier       = "specialist"
+capability = ["flexibility-aggregation", "flexibility-offers", "day-ahead-planning", "asset-telemetry"]
+interface  = "L4"                           # target; the matrix reports what it measures
+fills      = ["aggregator"]
+
+[contracts]
+openapi = "openapi/flexpoold.json"
+event_schemas = [
+  "site/static/schemas/events/v1/de.flexpool.alarm.raised.json",
+  "site/static/schemas/events/v1/de.flexpool.alarm.cleared.json",
+]
+mcp    = ["flexpoold", "/mcp"]
+images = "Dockerfile"
+
+[ports]
+rest        = ["flexpoold"]
+cloudevents = ["flexpoold"]
+webhooks    = ["flexpoold"]
+mcp         = ["flexpoold"]
+
+[emits]                                     # profile documents, beside flexpool's own event schemas
+events = ["flex-offer@1", "erasure@1#Confirmation"]
+
+[consumes]                                  # by dataschema, from any sender (G2)
+events = ["flex-request@1", "flex-order@1", "flex-settlement@1", "erasure@1"]

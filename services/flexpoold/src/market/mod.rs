@@ -317,6 +317,28 @@ impl Market {
             Ok(i) => i,
             Err(e) => return Outcome::refused(event.get("id").and_then(Value::as_str), e),
         };
+        // OpenTelemetry semantic conventions for CloudEvents and messaging (CE-8). The span's
+        // link to the event's creation context is its `traceparent`, recorded as a field: the
+        // daemon exports no spans, so there is no link to set.
+        let attr = |name: &str| {
+            event
+                .get(name)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let (kind, subject) = (attr("type"), attr("subject"));
+        let span = tracing::info_span!(
+            "process",
+            "messaging.operation.type" = "process",
+            "messaging.system" = "cloudevents",
+            "cloudevents.event_id" = %inbound.id,
+            "cloudevents.event_source" = %inbound.source,
+            "cloudevents.event_type" = %kind,
+            "cloudevents.event_subject" = %subject,
+            "link.traceparent" = inbound.trace.map(|t| t.traceparent()).unwrap_or_default(),
+        );
+        let _entered = span.enter();
         let key = (inbound.source.clone(), inbound.id.clone());
         if lock(&self.state).seen.contains(&key) {
             return Outcome {

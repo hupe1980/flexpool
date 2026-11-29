@@ -33,8 +33,22 @@ All notable changes are documented here. The format follows
   once; while it is still in the portfolio a person removes it, and afterwards flexpool answers
   with a true `erasure@1#/$defs/Confirmation` (`retained` for settlement records, `anonymised`,
   `none-held`). `GET /api/v1/erasures`; settings `erasure.consumer`, `erasure.pending_file`.
+- MCP at `POST /mcp` (Streamable HTTP, JSON responses): the tools are the OpenAPI operations that
+  declare `x-mcp {tool, level}`, and an undeclared operation is not exposed (AUT-1). Fifteen `read`
+  tools answer the desk's questions about portfolio, alarms, plan, book, forecast and the flexibility
+  market, each by running its REST operation. Releasing orders, sending offers and halting stay a
+  person's decision.
+- `platform.toml` (tier, role, target level L4, emitted and consumed profiles, event schemas) and
+  `AGENTS.md` (build and test, the rules that bind an agent, what an agent never touches).
+- Inbound events are processed in a span named by the OpenTelemetry CloudEvents and messaging
+  conventions (`cloudevents.event_id`, `cloudevents.event_source`, …).
 - W3C Trace Context: every request takes its caller's `traceparent` or starts a trace, named on its
   log span; each page starts a trace, carried as the event's `traceparent` and sent hop by hop.
+
+### Fixed
+
+- The OpenAPI document described every query parameter as a required path parameter; they are
+  optional query parameters.
 
 ### Changed
 

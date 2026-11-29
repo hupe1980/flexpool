@@ -15,6 +15,7 @@ pub mod erasure;
 pub mod events;
 pub mod forecast;
 pub mod market;
+pub mod mcp;
 pub mod pager;
 pub mod plan;
 pub mod portfolio;
@@ -118,6 +119,7 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     doc.merge(book::BookDoc::openapi());
     doc.merge(market::MarketDoc::openapi());
     doc.merge(erasure::ErasureDoc::openapi());
+    doc.merge(mcp::McpDoc::openapi());
     doc.info.version = VERSION.to_owned();
     doc
 }
@@ -618,6 +620,9 @@ pub fn router(config: &ServiceConfig, parts: Parts<'_>) -> Router {
     if let Some(e) = parts.erasures {
         app = app.merge(erasure::routes(e));
     }
+    // MCP tools are the operations the API description declares with `x-mcp` (AUT-1).
+    let description = serde_json::to_value(openapi()).unwrap_or_default();
+    app = app.clone().merge(mcp::routes(app, &description));
     if let Some(dir) = parts.desk_dir {
         app = app.merge(desk::routes(dir));
     }

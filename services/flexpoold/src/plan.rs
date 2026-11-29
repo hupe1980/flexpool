@@ -697,6 +697,7 @@ pub struct BacktestView {
 
 /// Query of the plan routes.
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct PlanParams {
     /// Delivery day `YYYY-MM-DD` (default: the replayed day).
     pub day: Option<String>,
@@ -786,7 +787,8 @@ async fn serve(
     responses((status = 200, description = "The plan; `committed` from the gate on, `result` per pool once prices are published", body = PlanView),
               (status = 400, description = "Unknown risk or a bad day", body = crate::ProblemSchema),
               (status = 404, description = "No forecast for the day and model", body = crate::ProblemSchema),
-              (status = 500, description = "The optimiser found no checked solution: no plan is shown", body = crate::ProblemSchema)))]
+              (status = 500, description = "The optimiser found no checked solution: no plan is shown", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "get_day_ahead_plan", "level": "read"}))))]
 async fn get_plan(State(p): State<Arc<Plans>>, Query(q): Query<PlanParams>) -> Response {
     let (day, model, risk) = match parse(&p.forecasts, &q) {
         Ok(v) => v,
@@ -902,6 +904,7 @@ pub struct WhyView {
 
 /// Which unit of which pool.
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct WhyParams {
     /// Delivery day (default: the replayed day).
     pub day: Option<String>,
@@ -1028,7 +1031,8 @@ impl Plans {
 #[utoipa::path(get, path = "/api/v1/plan/day-ahead/why", tag = "plan", params(WhyParams),
     responses((status = 200, description = "The facts", body = WhyView),
               (status = 400, description = "Not a unit of the day, or a bad choice", body = crate::ProblemSchema),
-              (status = 404, description = "No such pool or plan", body = crate::ProblemSchema)))]
+              (status = 404, description = "No such pool or plan", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "explain_plan_step", "level": "read"}))))]
 async fn get_why(State(p): State<Arc<Plans>>, Query(q): Query<WhyParams>) -> Response {
     let pq = PlanParams {
         day: q.day,

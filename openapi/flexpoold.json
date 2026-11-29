@@ -27,6 +27,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "list_alarms"
         }
       }
     },
@@ -163,75 +167,57 @@
         "parameters": [
           {
             "name": "pool",
-            "in": "path",
+            "in": "query",
             "description": "Only this pool.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "kind",
-            "in": "path",
+            "in": "query",
             "description": "Only this kind.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "q",
-            "in": "path",
+            "in": "query",
             "description": "Search text over id, MaLo, SR-ID and TR-ID (≤ 64 characters).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "after",
-            "in": "path",
+            "in": "query",
             "description": "Cursor: start after this asset id.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "limit",
-            "in": "path",
+            "in": "query",
             "description": "Page size, 1–500 (default 100).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "minimum": 0
             }
           },
           {
             "name": "quality",
-            "in": "path",
+            "in": "query",
             "description": "Only assets whose live quality is `good`, `stale`, `invalid` or `offline`.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -256,6 +242,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "list_assets"
         }
       }
     },
@@ -298,6 +288,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_asset"
         }
       }
     },
@@ -320,14 +314,11 @@
           },
           {
             "name": "day",
-            "in": "path",
+            "in": "query",
             "description": "Business day `YYYY-MM-DD`; default: the day of now.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -375,38 +366,29 @@
         "parameters": [
           {
             "name": "day",
-            "in": "path",
+            "in": "query",
             "description": "Delivery day `YYYY-MM-DD` (default: the replayed day).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "model",
-            "in": "path",
+            "in": "query",
             "description": "Forecast model (default `blend`).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "risk",
-            "in": "path",
+            "in": "query",
             "description": "`neutral`, `balanced` (default) or `cautious`.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -431,6 +413,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_book"
         }
       }
     },
@@ -444,14 +430,11 @@
         "parameters": [
           {
             "name": "day",
-            "in": "path",
+            "in": "query",
             "description": "Delivery day `YYYY-MM-DD` (default: the replayed day).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -486,6 +469,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_delivery"
         }
       }
     },
@@ -560,26 +547,20 @@
         "parameters": [
           {
             "name": "day",
-            "in": "path",
+            "in": "query",
             "description": "Delivery day `YYYY-MM-DD` (default: the replayed day).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "seq",
-            "in": "path",
+            "in": "query",
             "description": "A record's sequence number (default: the day's latest release).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int64",
               "minimum": 0
             }
@@ -619,14 +600,11 @@
         "parameters": [
           {
             "name": "day",
-            "in": "path",
+            "in": "query",
             "description": "Delivery day `YYYY-MM-DD` (default: the replayed day).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -1152,26 +1130,20 @@
         "parameters": [
           {
             "name": "day",
-            "in": "path",
+            "in": "query",
             "description": "Delivery day `YYYY-MM-DD` (default: the scenario's day, or tomorrow).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "model",
-            "in": "path",
+            "in": "query",
             "description": "Model (default `blend`).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -1206,6 +1178,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_price_forecast"
         }
       },
       "post": {
@@ -1268,14 +1244,11 @@
         "parameters": [
           {
             "name": "days",
-            "in": "path",
+            "in": "query",
             "description": "Delivery days scored, 1–28 (default 14).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "minimum": 0
             }
           }
@@ -1324,14 +1297,11 @@
         "parameters": [
           {
             "name": "hours",
-            "in": "path",
+            "in": "query",
             "description": "Hours back from now, 1–24 (default 8).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int64"
             }
           }
@@ -1357,6 +1327,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_handover"
         }
       }
     },
@@ -1442,28 +1416,22 @@
         "parameters": [
           {
             "name": "after",
-            "in": "path",
+            "in": "query",
             "description": "Records after this sequence number.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int64",
               "minimum": 0
             }
           },
           {
             "name": "limit",
-            "in": "path",
+            "in": "query",
             "description": "1–500 (default 100).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "minimum": 0
             }
           }
@@ -1502,7 +1470,7 @@
         "parameters": [
           {
             "name": "day",
-            "in": "path",
+            "in": "query",
             "description": "Delivery day, `YYYY-MM-DD`.",
             "required": true,
             "schema": {
@@ -1568,38 +1536,29 @@
         "parameters": [
           {
             "name": "day",
-            "in": "path",
+            "in": "query",
             "description": "Delivery day `YYYY-MM-DD` (default: the replayed day).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "model",
-            "in": "path",
+            "in": "query",
             "description": "Forecast model (default `blend`).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "risk",
-            "in": "path",
+            "in": "query",
             "description": "`neutral`, `balanced` (default) or `cautious`.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -1644,6 +1603,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_day_ahead_plan"
         }
       }
     },
@@ -1657,38 +1620,29 @@
         "parameters": [
           {
             "name": "day",
-            "in": "path",
+            "in": "query",
             "description": "Delivery day `YYYY-MM-DD` (default: the replayed day).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "model",
-            "in": "path",
+            "in": "query",
             "description": "Forecast model (default `blend`).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "risk",
-            "in": "path",
+            "in": "query",
             "description": "`neutral`, `balanced` (default) or `cautious`.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -1736,43 +1690,34 @@
         "parameters": [
           {
             "name": "day",
-            "in": "path",
+            "in": "query",
             "description": "Delivery day (default: the replayed day).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "model",
-            "in": "path",
+            "in": "query",
             "description": "Forecast model (default `blend`).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "risk",
-            "in": "path",
+            "in": "query",
             "description": "Risk (default `balanced`).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "pool",
-            "in": "path",
+            "in": "query",
             "description": "Pool id.",
             "required": true,
             "schema": {
@@ -1781,7 +1726,7 @@
           },
           {
             "name": "start",
-            "in": "path",
+            "in": "query",
             "description": "Unit start (RFC 3339).",
             "required": true,
             "schema": {
@@ -1820,6 +1765,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "explain_plan_step"
         }
       }
     },
@@ -1851,6 +1800,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_portfolio"
         }
       }
     },
@@ -1944,6 +1897,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_live_totals"
         }
       }
     },
@@ -1961,6 +1918,51 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "The Model Context Protocol (Streamable HTTP, JSON responses): `initialize`, `tools/list`,\n`tools/call`, `ping`. The tools are the operations this document marks with `x-mcp`.",
+        "operationId": "endpoint",
+        "requestBody": {
+          "description": "One JSON-RPC 2.0 message",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The JSON-RPC answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "A notification, accepted"
+          },
+          "400": {
+            "description": "Not a JSON-RPC 2.0 message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -6008,6 +6010,10 @@
     {
       "name": "erasure",
       "description": "erasure@1: acting on another role's erasure, and the confirmation (G7)"
+    },
+    {
+      "name": "mcp",
+      "description": "Read-only MCP tools for agents (AUT-1 to AUT-4)"
     }
   ]
 }

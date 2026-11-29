@@ -262,6 +262,7 @@ impl Forecasts {
 
 /// Which forecast.
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ForecastParams {
     /// Delivery day `YYYY-MM-DD` (default: the scenario's day, or tomorrow).
     pub day: Option<String>,
@@ -278,7 +279,8 @@ fn parse_day(s: &str) -> Option<Date> {
 #[utoipa::path(get, path = "/api/v1/forecasts/day-ahead", tag = "forecast", params(ForecastParams),
     responses((status = 200, description = "The forecast", body = ForecastView),
               (status = 400, description = "Invalid day", body = crate::ProblemSchema),
-              (status = 404, description = "Unknown model, no submission, or no price history", body = crate::ProblemSchema)))]
+              (status = 404, description = "Unknown model, no submission, or no price history", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "get_price_forecast", "level": "read"}))))]
 async fn get_forecast(
     State(f): State<Arc<Forecasts>>,
     Query(q): Query<ForecastParams>,
@@ -454,6 +456,7 @@ async fn submit(
 
 /// The ladder's window.
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct LadderParams {
     /// Delivery days scored, 1–28 (default 14).
     pub days: Option<usize>,

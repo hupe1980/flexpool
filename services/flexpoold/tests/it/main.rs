@@ -4683,4 +4683,105 @@ mod market_api {
             "the erased unit is not offered"
         );
     }
+
+    async fn mcp(addr: SocketAddr, message: &Value) -> (u16, String) {
+        let body = message.to_string();
+        let mut s = TcpStream::connect(addr).await.unwrap();
+        s.write_all(
+            format!(
+                "POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+        let mut out = Vec::new();
+        let _ = s.read_to_end(&mut out).await;
+        let text = String::from_utf8_lossy(&out).into_owned();
+        (
+            text.split(' ')
+                .nth(1)
+                .and_then(|c| c.parse().ok())
+                .unwrap_or(0),
+            text,
+        )
+    }
+
+    /// AUT-1: the MCP tools are exactly the declared read operations, and a call answers what
+    /// the REST endpoint answers.
+    #[tokio::test]
+    async fn mcp_serves_the_declared_read_tools_only() {
+        let (hook, _) = receiver().await;
+        let d = start(&hook).await;
+        let (status, text) = mcp(d.addr, &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}})).await;
+        assert_eq!(status, 200, "{text}");
+        let init = json_body(&text);
+        assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
+        assert_eq!(init["result"]["serverInfo"]["name"], "flexpoold");
+        assert_eq!(
+            mcp(
+                d.addr,
+                &json!({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            )
+            .await
+            .0,
+            202
+        );
+
+        let (_, text) = mcp(
+            d.addr,
+            &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+        )
+        .await;
+        let list = json_body(&text);
+        let tools = list["result"]["tools"].as_array().unwrap();
+        assert!(tools.len() >= 10);
+        assert!(
+            tools
+                .iter()
+                .all(|t| t["annotations"]["readOnlyHint"] == true
+                    && t["_meta"]["x-mcp"]["level"] == "read")
+        );
+        let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert!(
+            names.contains(&"get_portfolio") && names.contains(&"list_flex_offers"),
+            "{names:?}"
+        );
+        assert!(
+            !names
+                .iter()
+                .any(|n| n.contains("send") || n.contains("release") || n.contains("halt"))
+        );
+
+        let (_, text) = mcp(d.addr, &json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "get_portfolio", "arguments": {}}})).await;
+        let call = json_body(&text);
+        assert_eq!(call["result"]["isError"], false, "{call}");
+        let (_, rest) = request(d.addr, "GET", "/api/v1/portfolio", b"").await;
+        assert_eq!(
+            call["result"]["structuredContent"],
+            json_body(&rest),
+            "the tool answers what REST answers"
+        );
+        let (_, text) = mcp(
+            d.addr,
+            &json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": {"name": "get_asset", "arguments": {"id": "bess-kiel-1"}}}),
+        )
+        .await;
+        assert_eq!(
+            json_body(&text)["result"]["structuredContent"]["asset"]["id"],
+            "bess-kiel-1"
+        );
+
+        let (_, text) = mcp(d.addr, &json!({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "release_book", "arguments": {}}})).await;
+        assert_eq!(
+            json_body(&text)["error"]["code"],
+            -32602,
+            "an undeclared operation is no tool"
+        );
+        let (_, text) = mcp(d.addr, &json!({"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "get_asset", "arguments": {"id": "x", "evil": 1}}})).await;
+        assert_eq!(json_body(&text)["error"]["code"], -32602);
+    }
 }

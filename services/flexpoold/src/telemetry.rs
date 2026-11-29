@@ -454,7 +454,8 @@ fn kind_text<T: Serialize>(v: &T) -> String {
 /// Live totals per pool and for the portfolio.
 #[utoipa::path(get, path = "/api/v1/telemetry", tag = "telemetry",
     responses((status = 200, description = "Live totals: only good values count, and every total says how many assets it includes", body = TelemetryView),
-              (status = 404, description = "No portfolio configured", body = crate::ProblemSchema)))]
+              (status = 404, description = "No portfolio configured", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "get_live_totals", "level": "read"}))))]
 async fn summary(State(t): State<Arc<Telemetry>>) -> Json<TelemetryView> {
     let now = t.now();
     let p = &t.portfolio;
@@ -485,6 +486,7 @@ async fn summary(State(t): State<Arc<Telemetry>>) -> Json<TelemetryView> {
 
 /// The business day to show.
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct DayParams {
     /// Business day `YYYY-MM-DD`; default: the day of now.
     pub day: Option<String>,

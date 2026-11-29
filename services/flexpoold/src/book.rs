@@ -1250,6 +1250,7 @@ pub struct ReasonRequest {
 
 /// The book's day query.
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct DayParams {
     /// Delivery day `YYYY-MM-DD` (default: the replayed day).
     pub day: Option<String>,
@@ -1275,7 +1276,8 @@ async fn planned(
 /// The book of a day: halt, checks of the chosen plan, release and positions.
 #[utoipa::path(get, path = "/api/v1/book/day-ahead", tag = "book", params(PlanParams),
     responses((status = 200, description = "The book", body = BookView),
-              (status = 400, description = "Bad day or risk", body = crate::ProblemSchema)))]
+              (status = 400, description = "Bad day or risk", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "get_book", "level": "read"}))))]
 async fn get_book(State(b): State<Arc<Book>>, Query(q): Query<PlanParams>) -> Response {
     match planned(&b, &q).await {
         Ok((day, p)) => Json(b.view(day, p.as_ref().map_err(Clone::clone))).into_response(),
@@ -1407,7 +1409,8 @@ async fn schedule(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Res
 #[utoipa::path(get, path = "/api/v1/book/day-ahead/delivery", tag = "book", params(DayParams),
     responses((status = 200, description = "Delivery so far", body = DeliveryView),
               (status = 404, description = "Nothing traded", body = crate::ProblemSchema),
-              (status = 425, description = "Prices not published yet", body = crate::ProblemSchema)))]
+              (status = 425, description = "Prices not published yet", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "get_delivery", "level": "read"}))))]
 async fn delivery(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Response {
     let q = PlanParams {
         day: q.day,
@@ -1472,6 +1475,7 @@ pub struct ReplayView {
 
 /// Which record to replay.
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ReplayParams {
     /// Delivery day `YYYY-MM-DD` (default: the replayed day).
     pub day: Option<String>,
