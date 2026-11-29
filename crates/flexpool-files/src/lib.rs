@@ -1,6 +1,6 @@
 //! flexpool's local files, read the one way both binaries read them.
 //!
-//! The domain crates are pure (constitution III): they parse text and never open a file. This
+//! The domain crates are pure: they parse text and never open a file. This
 //! crate does the opening, for the daemon (`flexpoold`) and the command line (`flexpool`) alike,
 //! so neither binary depends on the other and the limits below exist once:
 //!

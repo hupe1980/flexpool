@@ -1,5 +1,5 @@
-// Warum? — why one order is there, in one paragraph from the server's facts (011). The words are a
-// template over numbers; no model writes them (constitution IX).
+// Warum? — why one order is there, in one paragraph from the server's facts. The words are a
+// template over numbers; no model writes them.
 import { useEffect, useRef, useState } from "react";
 import type { Problem } from "../data/api.ts";
 import { api } from "../data/api.ts";

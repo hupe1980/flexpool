@@ -1,0 +1,17 @@
+<nav class="side" aria-label="{{ trans(key='nav_docs', lang=lang) }}">
+  {%- for group in config.extra.nav %}
+  <h2>{{ trans(key=group.key, lang=lang) }}</h2>
+  <ul>
+    {%- for name in group.pages %}
+    {%- if lang == config.default_language %}{% set path = name %}{% else %}{% set path = name | replace(from=".md", to="." ~ lang ~ ".md") %}{% endif %}
+    {%- set p = get_page(path=path) %}
+    <li><a href="{{ p.permalink | safe }}"{% if current == path %} aria-current="page"{% endif %}>{{ p.title }}</a></li>
+    {%- endfor %}
+  </ul>
+  {%- endfor %}
+  <h2>{{ trans(key="nav_problems", lang=lang) }}</h2>
+  <ul>
+    {%- if lang == config.default_language %}{% set problems = get_section(path="problems/_index.md") %}{% else %}{% set problems = get_section(path="problems/_index." ~ lang ~ ".md") %}{% endif %}
+    <li><a href="{{ problems.permalink | safe }}"{% if current is starting_with(pat="problems/") %} aria-current="page"{% endif %}>{{ problems.title }}</a></li>
+  </ul>
+</nav>

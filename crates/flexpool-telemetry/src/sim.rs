@@ -26,7 +26,7 @@ pub enum FaultKind {
     Offline,
     /// The value and its source time freeze at the fault's start.
     Stuck,
-    /// Online and reporting, but delivering nothing — a tripped inverter (010): power 0, state of
+    /// Online and reporting, but delivering nothing — a tripped inverter: power 0, state of
     /// charge held at the fault's start.
     Tripped,
 }
@@ -44,7 +44,7 @@ pub struct Fault {
     pub to: i64,
 }
 
-/// A battery's traded schedule for one delivery day (010): it follows the setpoints instead of its
+/// A battery's traded schedule for one delivery day: it follows the setpoints instead of its
 /// own daily pattern. The state of charge is closed-form from prefix sums, so it stays O(log n).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Dispatch {

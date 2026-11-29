@@ -1,4 +1,4 @@
-//! The asset edge: read-only sessions to real devices (feature 005).
+//! The asset edge: read-only sessions to real devices.
 //!
 //! - [`sunspec`]: SunSpec inverters and batteries over Modbus TCP, through ems's sans-I/O driver in
 //!   listening-only mode — it only ever issues function code 3 reads.

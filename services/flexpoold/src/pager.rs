@@ -1,4 +1,4 @@
-//! Paging (spec 006 US4): alarm transitions as CloudEvents 1.0, signed per Standard Webhooks, to
+//! Paging: alarm transitions as CloudEvents 1.0, signed per Standard Webhooks, to
 //! the configured webhooks: retried, logged, resendable, and never from the sandbox. Envelopes
 //! come from the event catalogue ([`crate::events`]), so every page carries its `dataschema`,
 //! classification and the deployment's `source`.

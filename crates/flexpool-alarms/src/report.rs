@@ -24,7 +24,7 @@ pub struct Handover {
     pub cleared: Vec<Record>,
     /// Notes in the period.
     pub notes: Vec<Record>,
-    /// Trading events in the period: releases, withdrawals, halts and resumes (009).
+    /// Trading events in the period: releases, withdrawals, halts and resumes.
     pub trading: Vec<Record>,
     /// The last acceptance in the period.
     pub accepted: Option<Record>,

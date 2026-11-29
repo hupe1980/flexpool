@@ -1,9 +1,64 @@
 {% extends "base.html" %}
-{% block lang_switch %}{% for t in section.translations %}{% if t.lang != lang %}<a class="lang" href="{{ t.permalink }}" hreflang="{{ t.lang }}">{{ trans(key="other_lang", lang=lang) }}</a>{% endif %}{% endfor %}{% endblock %}
-{% block content %}
-<section class="hero">
-  <h1>{{ section.title }}</h1>
-  <p class="lede">{{ section.description }}</p>
-</section>
-<article class="prose">{{ section.content | safe }}</article>
+{% block og_type %}website{% endblock %}
+{% block body_class %}home{% endblock %}
+{% block jsonld %}
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+ {"@type":"WebSite","name":"flexpool","url":"{{ section.permalink | safe }}","inLanguage":"{{ lang }}","description":{{ section.description | json_encode() | safe }}},
+ {"@type":"SoftwareApplication","name":"flexpool","applicationCategory":"BusinessApplication","applicationSubCategory":"Virtual power plant","operatingSystem":"Linux, macOS, Windows (container)","description":{{ section.description | json_encode() | safe }},"url":"{{ section.permalink | safe }}","softwareVersion":"0.1.0","license":"https://spdx.org/licenses/MIT.html","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"codeRepository":"{{ config.extra.repo }}","programmingLanguage":"Rust"}
+]}
+</script>
+{% endblock %}
+{% block body %}
+{%- set x = section.extra -%}
+<main id="content">
+  <section class="hero">
+    <div class="hero-text">
+      <p class="kicker">{{ trans(key="home_kicker", lang=lang) }}</p>
+      <h1>{{ x.headline }}</h1>
+      <p class="lede">{{ x.lede }}</p>
+      <p class="ctas">
+        <a class="button" href="{{ get_url(path='@/getting-started.md', lang=lang) }}">{{ trans(key="cta_start", lang=lang) }}</a>
+        <a class="button ghost" href="{{ get_url(path='@/getting-started.md', lang=lang) }}#{{ x.demo_anchor }}">{{ trans(key="cta_demo", lang=lang) }}</a>
+        <a class="button ghost" href="{{ config.extra.repo }}">{{ trans(key="cta_github", lang=lang) }}</a>
+      </p>
+    </div>
+    <figure class="terminal" aria-label="{{ x.terminal_label }}">
+      <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+<pre><code>{{ x.terminal | safe }}</code></pre>
+    </figure>
+  </section>
+
+  <section class="band" aria-labelledby="features">
+    <h2 id="features">{{ x.features_title }}</h2>
+    <ul class="features">
+      {%- for f in x.features %}
+      <li>
+        <h3>{% if f.link %}<a href="{{ get_url(path=f.link, lang=lang) }}">{{ f.title }}</a>{% else %}{{ f.title }}{% endif %}</h3>
+        <p>{{ f.text }}</p>
+      </li>
+      {%- endfor %}
+    </ul>
+  </section>
+
+  <section class="band" aria-labelledby="flow">
+    <h2 id="flow">{{ x.flow_title }}</h2>
+    <ol class="flow">
+      {%- for s in x.flow %}
+      <li><strong>{{ s.title }}</strong><span>{{ s.text }}</span></li>
+      {%- endfor %}
+    </ol>
+  </section>
+
+  <section class="band" aria-labelledby="standards">
+    <h2 id="standards">{{ x.standards_title }}</h2>
+    <ul class="chips">
+      {%- for s in x.standards %}<li>{{ s }}</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="band prose wide">
+    {{ section.content | safe }}
+  </section>
+</main>
 {% endblock %}

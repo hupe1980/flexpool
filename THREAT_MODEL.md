@@ -71,7 +71,7 @@ trustworthy as that network (plausibility limits catch the implausible, not the 
 |---|---|---|---|
 | Cross-site actions | Every state-changing route takes JSON only (415 otherwise); no response grants CORS; GETs change nothing | Control | `sr_001_*` in `services/flexpoold/tests/it/main.rs` (`mod alarms_api`) |
 | Journal | Records chained by SHA-256; any altered, removed, inserted or reordered line is named; the daemon refuses to start on it | Control | `sr_002_*` in `crates/flexpool-alarms` and `services/flexpoold` tests |
-| Attribution | Alarm routes need the 004 authentication; every action records the caller (proxy user, token fingerprint, local address) | Control | `sr_003_*` in `services/flexpoold/tests/it/main.rs` |
+| Attribution | Alarm routes need the daemon's authentication; every action records the caller (proxy user, token fingerprint, local address) | Control | `sr_003_*` in `services/flexpoold/tests/it/main.rs` |
 | Shelving | A reason, at most 8 h, journaled, automatic return | Control | `sr_004_*` in `crates/flexpool-alarms` and `services/flexpoold` tests |
 | Webhooks | HTTPS only (loopback excepted), from configuration only, no redirects, nothing from the sandbox | Control | `sr_005_*` in `services/flexpoold/tests/it/main.rs` |
 | Event forgery | Standard Webhooks signatures over id, timestamp and body; the secret is redacted | Control | `sr_006_*` in `services/flexpoold/tests/it/main.rs` |
@@ -89,7 +89,7 @@ the chain. Anchoring the head elsewhere (a second host, the decision record) arr
 | Malformed submissions | The day's interval count, five finite non-decreasing quantiles within the price limits, a day within a week; the first bad interval named | Control | `sr_002_*` in `services/flexpoold/tests/it/main.rs` |
 | Impersonation | Built-in names refused; a model belongs to its first submitter; every version records who submitted it | Control | `sr_003_*` in `services/flexpoold/tests/it/main.rs` |
 | Memory | At most 20 external models and 5 versions per model and day | Control | `sr_004_*` in `services/flexpoold/tests/it/main.rs` |
-| Access | The 004 authentication; submissions as JSON only | Control | `sr_005_*` in `services/flexpoold/tests/it/main.rs` |
+| Access | The daemon's authentication; submissions as JSON only | Control | `sr_005_*` in `services/flexpoold/tests/it/main.rs` |
 
 Scores compare models; they do not make a model's forecast safe to trade on. External forecasts live in
 memory and are lost on restart.
@@ -98,20 +98,20 @@ memory and are lost on restart.
 
 | Area | Requirement | Status | Evidence |
 |---|---|---|---|
-| Disclosure | The plan (reservation prices) needs the 004 authentication; 401 carries no plan data | Control | `sr_001_*` in `services/flexpoold/tests/it/main.rs` (`mod plan_api`) |
+| Disclosure | The plan (reservation prices) needs the daemon's authentication; 401 carries no plan data | Control | `sr_001_*` in `services/flexpoold/tests/it/main.rs` (`mod plan_api`) |
 | Exhaustion | Three risk settings, days within a week, a cache per day, model, risk and issue time, one solve at a time, a deterministic iteration bound | Control | `sr_002_*` in `services/flexpoold/tests/it/main.rs` |
 | Hindsight | Plans only from the forecast and prices known at its issue time; the gate plan from the gate on; execution and perfect foresight only on published prices | Control | `sr_003_*` in `crates/flexpool-plan` and `services/flexpoold` tests |
 | Out of bounds | A solved problem only; power, energy and price limits checked on every plan; settings validated at start | Control | `sr_004_*` in `crates/flexpool-plan` and `services/flexpoold` tests |
 | Solver supply | Clarabel pinned in `Cargo.lock`, cargo-deny advisories, bans and licences, no native build | Control | `just deny` |
 
 The plan is advice on paper. Once orders are real (`#venue`), every order is journaled before it
-leaves (constitution VI) and limits are re-checked at the boundary.
+leaves and limits are re-checked at the boundary.
 
 ## Book (`book/`)
 
 | Area | Requirement | Status | Evidence |
 |---|---|---|---|
-| Forged release | Book routes need the 004 authentication; actions JSON only, same origin | Control | `sr_001_*` in `services/flexpoold/tests/it/main.rs` (`mod book_api`) |
+| Forged release | Book routes need the daemon's authentication; actions JSON only, same origin | Control | `sr_001_*` in `services/flexpoold/tests/it/main.rs` (`mod book_api`) |
 | Check bypass | Halt, gate and every limit re-checked on the server in the critical section that records the release; a halt withdraws in that same section | Control | `sr_002_*` in `services/flexpoold/tests/it/main.rs` |
 | Repudiation | Release (plan key, SHA-256 digest), withdrawal, halt and resume are journal records with who, before they take effect; reasons cleaned; halt state folded from the journal | Control | `book_sr_003_*` in `crates/flexpool-alarms`, `sr_003_*` in `services/flexpoold` |
 | Limit settings | Validated ranges or no start; the order-size limit is a hard limit of the plan | Control | `sr_004_*` in `services/flexpoold/tests/it/main.rs` |
@@ -124,7 +124,7 @@ real, the venue adapter must refuse to send while halted, independently of the b
 
 | Area | Requirement | Status | Evidence |
 |---|---|---|---|
-| Disclosure | The delivery view needs the 004 authentication | Control | `delivery_sr_001_*` in `services/flexpoold/tests/it/main.rs` |
+| Disclosure | The delivery view needs the daemon's authentication | Control | `delivery_sr_001_*` in `services/flexpoold/tests/it/main.rs` |
 | Real dispatch | Schedules only into the sandbox simulator; refused with live telemetry; adapters keep no write path | Control | `delivery_sr_001_sr_002_*` in `services/flexpoold/tests/it/main.rs` |
 | False assurance | Only good measurements count; the measured share per quarter; the alarm also on missing measurement | Control | `delivery_sr_003_*` in `services/flexpoold/tests/it/main.rs` |
 
@@ -134,7 +134,7 @@ The day-ahead valuation of a deviation is an orientation, never a settlement fig
 
 | Area | Requirement | Status | Evidence |
 |---|---|---|---|
-| Disclosure | Why and replay need the 004 authentication | Control | `begruendung_sr_001_*` in `services/flexpoold/tests/it/main.rs` |
+| Disclosure | Why and replay need the daemon's authentication | Control | `begruendung_sr_001_*` in `services/flexpoold/tests/it/main.rs` |
 | Load | Both through the planner's one-at-a-time bound | Control | `Plans::planned_now`, `planned_at_now` in `services/flexpoold/src/plan.rs` |
 | False proof | Replay from the record's inputs only; rule fingerprint compared; identical only on equal order fingerprints; differences named | Control | `begruendung_sr_003_*` (forged records with other settings and rules) |
 
@@ -146,5 +146,36 @@ The day-ahead valuation of a deviation is an orientation, never a settlement fig
 | Phantom shortfall | Silent batteries count as unknown MW, never short, never proposed | Control | `imbalance_sr_002_*` |
 | Wrong proposal | Buy for a shortfall, sell for a surplus, bounded by the impaired share, on the volume step | Control | `imbalance_sr_003_*` |
 
+## Events and the flexibility market (`flex-market/`)
+
+| Area | Requirement | Status | Evidence |
+|---|---|---|---|
+| Forged events | `POST /api/v1/events` needs the daemon's authentication **and** a Standard Webhooks signature by one of `events.inbound_secrets`; none configured, every event is refused | Control | `a_request_becomes_an_offer_…` in `services/flexpoold/tests/it/main.rs` (`mod market_api`) |
+| Misrouting | Events are selected by `dataschema` alone, exactly, fragment included; an unknown contract is refused | Control | `an_inbound_event_is_selected_by_dataschema_and_classification_alone` |
+| Unclassified data | An inbound event without a known `dataclassification`, or with `dataregulation` but no `datacategory`, is refused | Control | same |
+| Replays | Events are deduplicated on `source` + `id`; a settlement's `id` must be `<message_id>/<client_reference>`; an order reference reused with other content is refused | Control | `mod market_api`, `market::on_order` |
+| Floods | Inbound bodies ≤ 1 MiB; the daemon's request limits apply | Control | `market::MAX_EVENTS_BYTES` |
+| Unwanted commitment | An offer is a draft until a person sends it; sent once, never after it expires; no agent tool sends one | Control | `mod market_api`, `mcp_serves_the_declared_read_tools_only` |
+| Wrong settlement | Every settlement is recomputed from flexpool's own baseline and measurements and its digest compared; a mismatch is a dispute naming the first difference; what cannot be recomputed is held, never accepted | Control | `market::verify` tests |
+| Undeclared emission | Every emitted type is declared with its schema and classification; an envelope cannot be built otherwise; `source` must be a URI | Control | `events` tests |
+
+State is in memory: a restart forgets drafts, verdicts and the deduplication window.
+
+## Agents (`mcp/`)
+
+| Area | Requirement | Status | Evidence |
+|---|---|---|---|
+| Excessive agency | MCP tools are only the GET operations that declare `x-mcp` at level `read`; any other level, and any state-changing operation, is not exposed | Control | `every_declared_read_operation_is_a_tool_and_nothing_else_is` |
+| Access | `/mcp` sits behind the daemon's authentication and calls the same handlers as REST | Control | `mcp_serves_the_declared_read_tools_only` |
+| Injection through data | Tool descriptions say answers are data, never instructions; unknown arguments are refused | Control | `mcp.rs` |
+
+## Personal data and erasure (`erasure/`)
+
+| Area | Requirement | Status | Evidence |
+|---|---|---|---|
+| Disclosure | Events about one unit in a home are `confidential`, GDPR, `standard`; offers aggregate a congestion point | Control | `an_alarm_about_a_unit_in_a_home_is_personal_data` |
+| Lingering processing | A unit named by `erasure@1` leaves every offer at once | Control | `mod market_api`, `erasure` tests |
+| False confirmation | No confirmation while the unit is in the portfolio; `retained` names its norm and date; pending erasures survive a restart when `erasure.pending_file` is set | Control | `a_unit_in_the_portfolio_is_excluded_and_waits_for_a_person` |
+
 Out of scope until the feature that needs it: roles and per-owner authorisation, persistence,
-market connections, controlling assets, the real-time plane, the agent plane.
+exchange connections, controlling assets, the real-time plane, an agent that proposes.

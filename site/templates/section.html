@@ -1,14 +1,17 @@
 {% extends "base.html" %}
-{% block title %}{{ section.title }} · {{ config.title }}{% endblock %}
-{% block lang_switch %}{% for t in section.translations %}{% if t.lang != lang %}<a class="lang" href="{{ t.permalink }}" hreflang="{{ t.lang }}">{{ trans(key="other_lang", lang=lang) }}</a>{% endif %}{% endfor %}{% endblock %}
-{% block content %}
-<article class="prose">
-  <h1>{{ section.title }}</h1>
-  {{ section.content | safe }}
-  <ul class="cards">
-  {% for page in section.pages %}
-    <li><a href="{{ page.permalink }}"><code>{{ page.slug }}</code><span>{{ page.title }}</span><small>{{ page.extra.status }}</small></a></li>
-  {% endfor %}
-  </ul>
-</article>
+{% block body %}
+<div class="docs">
+  {% set current = section.relative_path %}
+  {% include "partials/sidebar.html" %}
+  <main id="content" class="prose">
+    <h1>{{ section.title }}</h1>
+    {%- if section.description %}<p class="lede">{{ section.description }}</p>{% endif %}
+    {{ section.content | safe }}
+    <ul class="cards">
+    {%- for p in section.pages %}
+      <li><a href="{{ p.permalink | safe }}"><code>{{ p.slug }}</code><span>{{ p.title }}</span><small>{{ p.extra.status }}</small></a></li>
+    {%- endfor %}
+    </ul>
+  </main>
+</div>
 {% endblock %}

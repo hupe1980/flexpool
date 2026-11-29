@@ -102,8 +102,7 @@ pub fn orders(
         let w = schedule.water_value[t];
         // Protective limits: sell at any price a scenario considered possible, buy up to the highest.
         // Water-value limits sit near the expected price, so a day a little below forecast fills the
-        // buys and misses the sells; the 14-day backtest captured 41–45 % with them, 94 % with these
-        // (research R4).
+        // buys and misses the sells; the 14-day backtest captured 41–45 % with them, 94 % with these.
         let (side, limit) = if net > 0.0 {
             (Side::Sell, band[t].0)
         } else {

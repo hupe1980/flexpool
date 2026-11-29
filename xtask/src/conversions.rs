@@ -1,5 +1,5 @@
-//! `check-conversions`: only `flexpool_core::quantize` turns a float into a `Decimal` (D18,
-//! constitution IV). Clippy bans the named `from_f64_retain`-style methods; this guard catches the
+//! `check-conversions`: only `flexpool_core::quantize` turns a float into a `Decimal`: planners
+//! may compute in floats, market quantities never are. Clippy bans the named `from_f64_retain`-style methods; this guard catches the
 //! trait-method and string routes clippy cannot see.
 
 use std::path::Path;

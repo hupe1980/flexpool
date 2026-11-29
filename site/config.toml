@@ -1,11 +1,13 @@
 base_url = "https://hupe1980.github.io/flexpool"
 title = "flexpool"
-description = "The open market-side virtual power plant: forecast, plan, bid, dispatch and settle flexibility — and explain every decision."
+description = "flexpool is an open-source virtual power plant for aggregators: forecast, plan, trade, deliver and settle the flexibility of batteries, homes and depots, and explain every decision."
 default_language = "en"
 compile_sass = false
-minify_html = false
+minify_html = true
 build_search_index = false
 generate_feeds = false
+generate_sitemap = true
+generate_robots_txt = true
 
 [markdown]
 smart_punctuation = false
@@ -18,45 +20,87 @@ dark_theme = "github-dark"
 
 [extra]
 repo = "https://github.com/hupe1980/flexpool"
+author = "hupe1980"
+keywords = "virtual power plant, VPP, aggregator, flexibility, battery storage, day-ahead, EPEX, UFTP, Redispatch, CloudEvents, MCP, open source, Rust"
+
+# Every documentation page in reading order, for previous and next; the groups below list
+# the same pages for the sidebar.
+order = ["getting-started.md", "desk.md", "sandbox.md", "portfolio.md", "telemetry.md", "alarms.md", "forecast.md", "plan.md", "book.md", "delivery.md", "imbalance.md", "begruendung.md", "flexibility.md", "events.md", "privacy.md", "api.md", "agents.md"]
+
+# The documentation sidebar: groups in order, each with its pages (file names in `content/`).
+[[extra.nav]]
+key = "group_start"
+pages = ["getting-started.md", "desk.md", "sandbox.md"]
+
+[[extra.nav]]
+key = "group_assets"
+pages = ["portfolio.md", "telemetry.md", "alarms.md"]
+
+[[extra.nav]]
+key = "group_trading"
+pages = ["forecast.md", "plan.md", "book.md", "delivery.md", "imbalance.md", "begruendung.md"]
+
+[[extra.nav]]
+key = "group_flex"
+pages = ["flexibility.md", "events.md", "privacy.md"]
+
+[[extra.nav]]
+key = "group_integrate"
+pages = ["api.md", "agents.md"]
 
 [translations]
+nav_docs = "Docs"
 nav_start = "Getting started"
 nav_api = "API"
-nav_sandbox = "Sandbox"
-nav_telemetry = "Telemetry"
-nav_alarms = "Alarms"
-nav_forecast = "Forecast"
-nav_plan = "Plan"
-nav_book = "Book"
-nav_delivery = "Delivery"
-nav_begruendung = "Begründung"
-nav_imbalance = "Imbalance"
 nav_problems = "Problems"
-status = "Pre-alpha · simulated data only"
+group_start = "Start"
+group_assets = "Assets"
+group_trading = "Trading"
+group_flex = "Flexibility & data"
+group_integrate = "Integrate"
+skip = "Skip to content"
+menu = "Menu"
+status = "Pre-release · runs on simulated data"
 other_lang = "Deutsch"
 problem_eyebrow = "Problem"
 problem_fix = "What to do"
-footer = "MIT OR Apache-2.0 · part of the open utilities stack"
+prev = "Previous"
+next = "Next"
+edit = "Edit this page"
+footer_license = "MIT OR Apache-2.0"
+footer_stack = "Part of the Open Utility Stack"
+cta_start = "Get started"
+cta_demo = "Run the demo"
+cta_github = "Source on GitHub"
+home_kicker = "Open-source virtual power plant"
 
 [languages.de]
 title = "flexpool"
-description = "Das offene virtuelle Kraftwerk für die Marktseite: Flexibilität prognostizieren, planen, bieten, abrufen und abrechnen — und jede Entscheidung begründen."
+description = "flexpool ist ein quelloffenes virtuelles Kraftwerk für Aggregatoren: die Flexibilität von Speichern, Haushalten und Depots prognostizieren, planen, handeln, liefern und abrechnen – und jede Entscheidung begründen."
+generate_feeds = false
 
 [languages.de.translations]
+nav_docs = "Doku"
 nav_start = "Erste Schritte"
 nav_api = "API"
-nav_sandbox = "Sandbox"
-nav_telemetry = "Telemetrie"
-nav_alarms = "Meldungen"
-nav_forecast = "Prognose"
-nav_plan = "Plan"
-nav_book = "Buch"
-nav_delivery = "Lieferung"
-nav_begruendung = "Begründung"
-nav_imbalance = "Ungleichgewicht"
 nav_problems = "Fehler"
-status = "Pre-Alpha · nur simulierte Daten"
+group_start = "Start"
+group_assets = "Anlagen"
+group_trading = "Handel"
+group_flex = "Flexibilität & Daten"
+group_integrate = "Anbindung"
+skip = "Zum Inhalt springen"
+menu = "Menü"
+status = "Vorabversion · läuft mit simulierten Daten"
 other_lang = "English"
 problem_eyebrow = "Fehler"
 problem_fix = "Was tun"
-footer = "MIT OR Apache-2.0 · Teil des offenen Utilities-Stacks"
+prev = "Zurück"
+next = "Weiter"
+edit = "Diese Seite bearbeiten"
+footer_license = "MIT OR Apache-2.0"
+footer_stack = "Teil des Open Utility Stack"
+cta_start = "Erste Schritte"
+cta_demo = "Demo starten"
+cta_github = "Quellcode auf GitHub"
+home_kicker = "Quelloffenes virtuelles Kraftwerk"

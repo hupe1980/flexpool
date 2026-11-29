@@ -45,7 +45,7 @@ fn at() -> Result<Timestamp> {
 pub(crate) fn our_settlement() -> Result<flex::FlexSettlement> {
     let mut order = flex::read_order(serde_json::from_str(&fixture("flex-order@1")?)?)?;
     // The example order names mbma@1 while its settlement names dprognosis@1; `flexibility`
-    // refuses to settle an order on another method than it names (FEEDBACK_UMBRELLA item 5).
+    // refuses to settle an order on another method than it names, so the order names none.
     order.baseline = None;
     let order = flex::wire_order(&order, at()?)?;
     let ordered = flexibility::uftp::ordered(&order, Rounding::HalfAwayFromZero)?;

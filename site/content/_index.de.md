@@ -1,25 +1,122 @@
 +++
 title = "flexpool"
-description = "Das offene virtuelle Kraftwerk für die Marktseite. Flexibilität prognostizieren, planen, bieten, abrufen und abrechnen — in harten Risiko- und Netzgrenzen, mit einer Begründung für jede Entscheidung."
+description = "flexpool ist ein quelloffenes virtuelles Kraftwerk für Aggregatoren: die Flexibilität von Speichern, Haushalten und Depots prognostizieren, planen, handeln, liefern und abrechnen – und jede Entscheidung begründen."
+
+[extra]
+seo_title = "flexpool · Quelloffenes virtuelles Kraftwerk für Aggregatoren"
+headline = "Flexibilität mit Begründung."
+lede = "flexpool bündelt Batteriespeicher, Haushalte und Depots, plant sie gegen Day-Ahead-Preise, bietet ihre Flexibilität Netzbetreibern an und weist nach, was geliefert wurde. Jede Zahl ist exakt, jede Entscheidung begründet, jeder Schritt nachrechenbar."
+demo_anchor = "mit-docker-drei-minuten"
+terminal_label = "Die Demo starten"
+terminal = """<span class="c">$</span> docker compose up -d --wait
+<span class="c">$</span> curl -s localhost:8080/healthz
+{"status":"ok","version":"0.1.0","service":"flexpoold"}
+<span class="c">$</span> flexpool scenario run scenarios/demo.toml
+day       2025-10-02
+events
+  2025-10-01 12:00 +02:00  gate closed  da.gate
+  2025-10-01 12:57 +02:00  published    da.prices
+  2025-10-01 15:00 +02:00  gate closed  ida1.gate
+prices    96 intervals  mean 84.82 EUR/MWh"""
+features_title = "Was flexpool kann"
+flow_title = "Von der Prognose zum abgerechneten Euro"
+standards_title = "Auf offenen Standards gebaut"
+standards = ["UFTP 3.1 (Shapeshifter)", "CloudEvents 1.0", "Standard Webhooks", "OpenAPI 3.1", "Model Context Protocol", "W3C Trace Context", "RFC 9457 Problem Details", "SunSpec Modbus", "IEC 60870-5-104", "ISA-18.2 / EEMUA 191", "BDEW-Kennungen (MaLo, TR-ID)", "DSGVO Art. 17"]
+
+[[extra.features]]
+title = "Portfolio als Code"
+text = "Eigentümer, Pools, technische Einheiten und Anlagen in einer TOML-Datei und einer CSV, Zeile für Zeile geprüft. Geteilte Anlagen werden in Scheiben aufgeteilt, Haushalte als personenbezogen markiert."
+link = "@/portfolio.md"
+
+[[extra.features]]
+title = "Telemetrie nur lesend"
+text = "SunSpec- und IEC-60870-5-104-Geräte werden gelesen, nie beschrieben. Jeder Wert trägt seine Qualität: Ein stummer Speicher ist unbekannt, nie null."
+link = "@/telemetry.md"
+
+[[extra.features]]
+title = "Probabilistische Prognosen"
+text = "Day-Ahead-Preisquantile vor dem Gate, ehrlich bewertet, sobald die Preise feststehen. Eigene Modelle lassen sich einreichen und erscheinen in der Rangliste."
+link = "@/forecast.md"
+
+[[extra.features]]
+title = "Ein Plan mit Risikoregler"
+text = "Szenarien, ein Speicheroptimierer mit CVaR, Wasserwerte und Schutz-Limitorders je Batteriepool, verglichen mit vollkommener Voraussicht."
+link = "@/plan.md"
+
+[[extra.features]]
+title = "Ein Buch mit Not-Aus"
+text = "Pre-Trade-Prüfungen, eine Freigabe mit Digest im Journal, Positionen, der Fahrplan als CSV und ein Schalter, der jede offene Order zurückzieht."
+link = "@/book.md"
+
+[[extra.features]]
+title = "Lieferung und Ungleichgewicht"
+text = "Fahrplan gegen gemessene Leistung, Viertelstunde für Viertelstunde, und die Abweichung der nächsten Stunde, solange sie sich noch zurückhandeln lässt."
+link = "@/delivery.md"
+
+[[extra.features]]
+title = "Lokaler Flexibilitätsmarkt"
+text = "Anfragen von Netzbetreibern werden zu Angeboten aus den Einheiten hinter dem Engpass. Jede Abrechnung wird nachgerechnet und ihr Digest verglichen, bevor sie gilt."
+link = "@/flexibility.md"
+
+[[extra.features]]
+title = "Meldungen mit Bedeutung"
+text = "Eine Meldung je Ursache, Quittieren und Zurückstellen in einem verketteten Journal, eine Schichtübergabe und Alarmierung über signierte CloudEvents."
+link = "@/alarms.md"
+
+[[extra.features]]
+title = "Agenten, nur lesend"
+text = "Fünfzehn MCP-Werkzeuge beantworten die Fragen der Leitwarte aus derselben API. Nichts, was ein Agent aufrufen kann, handelt, bietet an oder schaltet ein Gerät."
+link = "@/agents.md"
+
+[[extra.flow]]
+title = "Prognose"
+text = "Preisquantile je Viertelstunde"
+
+[[extra.flow]]
+title = "Plan"
+text = "ein Fahrplan je Pool, in harten Grenzen"
+
+[[extra.flow]]
+title = "Handel"
+text = "geprüft, freigegeben, protokolliert"
+
+[[extra.flow]]
+title = "Angebot"
+text = "Flexibilität an den Netzbetreiber"
+
+[[extra.flow]]
+title = "Lieferung"
+text = "gemessen, Viertelstunde für Viertelstunde"
+
+[[extra.flow]]
+title = "Abrechnung"
+text = "nachgerechnet, Digest verglichen"
 +++
 
-flexpool macht aus Batteriespeichern, Erneuerbaren-Parks und flexiblen Lasten das, was die Märkte
-kaufen: Day-Ahead- und Intraday-Energie, Regelreserve und Redispatch. Es plant wie ein
-Handelsbuch mit Risikolimits, überstimmt nie eine Grenze des Netzbetreibers und gibt jedem
-Anlagenbetreiber einen Beleg: was zugesagt, was geliefert, was verdient wurde — und warum.
+## Warum flexpool
 
-## Grundsätze
+Aggregatoren verkaufen, was die Speicher, Wärmepumpen und Ladepunkte ihrer Kunden anders
+machen könnten. Jeder Schritt dieses Verkaufs ist eine Zahl, auf die sich jemand verlässt:
+eine Prognose, ein Gebot, ein Fahrplan, ein gelieferter Megawatt, eine Abrechnung.
+flexpool berechnet jede davon deterministisch und bewahrt die Eingaben auf. Die Antwort
+auf „Warum?“ kommt deshalb aus dem Beleg, nicht aus dem Gedächtnis:
 
-| | |
-|---|---|
-| **Begründet** | Jedes Gebot und jeder Sollwert beantwortet „warum?" aus einem gespeicherten Datensatz, in Euro |
-| **Exakt** | Energie und Geld sind exakte Dezimalzahlen; Geschäftszeit ist die Berliner Viertelstunde |
-| **Netz zuerst** | Netz- und Sicherheitsgrenzen sind harte Nebenbedingungen, nie durch einen Preis zurückgekauft |
-| **Simulation zuerst** | Jede Funktion läuft gegen nachgespielte Markttage, bevor sie einen echten erlebt |
-| **Offen** | MIT OR Apache-2.0, offene Standards, Teil eines offenen Utilities-Stacks |
+- **Exakt.** Energie und Geld sind Dezimalzahlen, nie Gleitkommazahlen. Fachliche Zeit ist
+  die Berliner Viertelstunde, einschließlich der Tage mit 92 und 100 Viertelstunden.
+- **Netz zuerst.** Netz- und Sicherheitsgrenzen sind harte Nebenbedingungen. Kein Preis
+  kauft sie zurück.
+- **Simulation zuerst.** Jede Funktion läuft gegen nachgespielte Markttage, bevor sie einen
+  echten erlebt.
+- **Begründet.** *Warum?* an jeder Order, und *Nachrechnen* rechnet jede Freigabe allein aus
+  ihrem Journaleintrag nach.
+- **Anschlussfähig.** REST mit OpenAPI, CloudEvents mit veröffentlichten Schemas, signierte
+  Webhooks und MCP. Alles folgt den Konventionen des
+  [Open Utility Stack](https://hupe1980.github.io/open-utility-stack/), damit jede
+  Plattform, die ihnen folgt, die Gegenseite übernehmen kann.
 
 ## Stand
 
-Pre-Alpha. Das Fundament steht: exakte Typen, der Viertelstundenkalender und der Dienst
-`flexpoold` mit Health-Check und API-Beschreibung. Noch ist kein Markt angebunden und keine Anlage
-gesteuert. [Erste Schritte →](@/getting-started.de.md)
+flexpool ist eine Vorabversion. Planung, Buch, Lieferung, Meldungen, die Leitwarte und der
+Flexibilitätsmarkt laufen durchgängig mit simulierten und nachgespielten Daten. Orders
+sind Papierorders: Keine Börse ist angebunden, kein Gerät wird gesteuert.
+In drei Minuten mit Docker [loslegen](@/getting-started.md).

@@ -77,6 +77,26 @@ Siehe [Plan](@/plan.de.md). Nur auf Papier.
 Siehe [Buch](@/book.de.md): Vorhandelsprüfungen, Freigabe, Kill-Switch, Positionen und der Fahrplan als
 CSV unter `/api/v1/book/…`. Handlungen nehmen nur JSON an.
 
+## Ereignisse und Flexibilitätsmarkt
+
+Siehe [Ereignisse](@/events.de.md) und [Flexibilitätsmarkt](@/flexibility.de.md).
+
+| Methode | Pfad | Was |
+|---|---|---|
+| `POST` | `/api/v1/events` | Signierte CloudEvents, einzeln oder als Stapel: Flexibilitätsanfragen, Bestellungen, Abrechnungen, Löschungen |
+| `GET` | `/api/v1/flex/requests` | Eingegangene Anfragen und der Entwurf zu jeder |
+| `GET` | `/api/v1/flex/offers` | Entwürfe und versendete Angebote, mit Aufteilung je Speicher |
+| `POST` | `/api/v1/flex/offers/{id}/send` | Einen Entwurf versenden (Entscheidung eines Menschen) |
+| `GET` | `/api/v1/flex/orders` | Eingegangene Bestellungen |
+| `GET` | `/api/v1/flex/settlements` | Abrechnungen und das Ergebnis zu jeder |
+| `GET` | `/api/v1/flex/deliveries` | Zustellprotokoll der Markt-Webhooks |
+| `GET` | `/api/v1/erasures` | Löschungen und ihr Stand ([Datenschutz](@/privacy.de.md)) |
+
+## MCP
+
+`POST /mcp` stellt die lesenden Operationen mit `x-mcp` als Werkzeuge des Model Context Protocol
+bereit. Siehe [Agenten und MCP](@/agents.de.md).
+
 ## Fehler
 
 Jeder Fehler ist `application/problem+json` (RFC 9457) mit stabilem `code` und der Request-ID. Die

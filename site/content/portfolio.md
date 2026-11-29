@@ -19,6 +19,11 @@ pool ──┼─ reserve group ─ technical unit ─ asset ─ slice
 id = "stadtwerke-nord"
 name = "Stadtwerke Nord"
 
+[[owner]]
+id = "haushalte"
+name = "Haushaltskunden"
+household = true             # optional: a person; their units are personal data
+
 [[pool]]
 id = "nord"
 name = "Pool Nord"
@@ -44,13 +49,17 @@ energy_share = "0.5"
 ```
 
 ```csv
-id,kind,technical_unit,owner,rated_kw,energy_kwh,malo,sr_id,tr_id
-bess-hamburg-1,battery,bess-hamburg,stadtwerke-nord,20000,40000,50000000013,C0000000011,
+id,kind,technical_unit,owner,rated_kw,energy_kwh,malo,sr_id,tr_id,congestion_point
+bess-hamburg-1,battery,bess-hamburg,stadtwerke-nord,20000,40000,50000000013,C0000000011,,
+home-nord-00000-bat,battery,homes-nord,haushalte,8,5.8,50000000063,,,ea1.2026-11.netz-nord.example:cp-hh-nord
 ```
 
 `kind` is one of `battery`, `pv`, `wind`, `heat-pump`, `ev-charger`, `chp`, `load`. Numbers are
 plain decimals (`20000`, `0.5`): no exponents, no thousands separators. MaLo, SR-ID and TR-ID are
 checked including their check digits. An asset without slices belongs wholly to its owner.
+The `congestion_point` column is optional: the UFTP entity address an asset sits behind, for the
+[flexibility market](@/flexibility.md). An owner with `household = true` is a person, and anything
+about one of their units is personal data ([Data protection](@/privacy.md)).
 
 ## Check, summarise, generate
 

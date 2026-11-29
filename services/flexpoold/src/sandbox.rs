@@ -1,4 +1,4 @@
-//! Scenario mode: a replayed market day on a test clock (spec 002).
+//! Scenario mode: a replayed market day on a test clock.
 //!
 //! The routes here exist only when `sandbox.scenario` names a scenario file (market-replay/SR-001). Files are
 //! read here — the replay crates are pure — with containment: a scenario's data file must be a

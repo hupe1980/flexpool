@@ -1,2 +1,9 @@
 {% extends "base.html" %}
-{% block content %}<article class="prose"><h1>404</h1><p><a href="{{ config.base_url }}">flexpool</a></p></article>{% endblock %}
+{% block body %}
+<main id="content" class="prose narrow">
+  <p class="eyebrow">HTTP 404</p>
+  <h1>Not found · Nicht gefunden</h1>
+  <p>The page you asked for is not here. Die Seite gibt es hier nicht.</p>
+  <p><a class="button" href="{{ config.base_url }}/">flexpool</a> <a class="button ghost" href="{{ get_url(path='@/getting-started.md') }}">Docs</a></p>
+</main>
+{% endblock %}

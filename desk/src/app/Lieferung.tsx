@@ -278,7 +278,7 @@ function DeliveryChart({ t, loc, pool }: { t: Catalogue; loc: string; pool: Pool
   );
 }
 
-/** The running quarter and the next hour (012): who is off, what to trade back. */
+/** The running quarter and the next hour: who is off, what to trade back. */
 function Now({
   t,
   loc,

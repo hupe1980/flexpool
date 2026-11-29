@@ -1,8 +1,8 @@
-//! flexpoold — the planning-plane daemon.
+//! flexpoold, the daemon: portfolio, telemetry, alarms, forecasts, the plan, the book, the
+//! flexibility market, erasure, and the API, MCP and event surfaces over them.
 //!
-//! In this release it serves its health and its API description; every later feature adds its
-//! routes here. [`router`] is the whole public HTTP surface, [`openapi`] describes it, and
-//! [`commands`] holds the operations both binaries (`flexpoold`, `flexpool`) expose.
+//! [`router`] is the whole public HTTP surface and [`openapi`] describes it; [`events`] is the
+//! one catalogue of what the daemon emits; [`commands`] holds what the `flexpoold` binary runs.
 
 #![forbid(unsafe_code)]
 

@@ -425,7 +425,7 @@
         "tags": [
           "book"
         ],
-        "summary": "Delivery against the Fahrplan per pool and completed unit (010).",
+        "summary": "Delivery against the Fahrplan per pool and completed unit.",
         "operationId": "delivery",
         "parameters": [
           {
@@ -542,7 +542,7 @@
         "tags": [
           "book"
         ],
-        "summary": "Recomputes a release from its journal record alone and compares the orders (011).",
+        "summary": "Recomputes a release from its journal record alone and compares the orders.",
         "operationId": "replay",
         "parameters": [
           {
@@ -1685,7 +1685,7 @@
         "tags": [
           "plan"
         ],
-        "summary": "Why one pool does what it does in one market time unit: the facts, the binding limits and the\nrules with their sources (011).",
+        "summary": "Why one pool does what it does in one market time unit: the facts, the binding limits and the\nrules with their sources.",
         "operationId": "get_why",
         "parameters": [
           {
@@ -3058,7 +3058,7 @@
       },
       "DeliveryUnitView": {
         "type": "object",
-        "description": "One completed market time unit of a pool's delivery (010).",
+        "description": "One completed market time unit of a pool's delivery.",
         "required": [
           "start",
           "scheduled_mw",
@@ -3424,7 +3424,7 @@
             "items": {
               "$ref": "#/components/schemas/RecordView"
             },
-            "description": "Trading events: releases, withdrawals, halts and resumes (009)."
+            "description": "Trading events: releases, withdrawals, halts and resumes."
           },
           "accepted": {
             "oneOf": [
@@ -3475,7 +3475,7 @@
       },
       "ImpairedView": {
         "type": "object",
-        "description": "A battery not following its setpoint now (012).",
+        "description": "A battery not following its setpoint now.",
         "required": [
           "asset",
           "setpoint_mw",
@@ -4018,7 +4018,7 @@
       },
       "OutlookView": {
         "type": "object",
-        "description": "The running unit and the next hour (012).",
+        "description": "The running unit and the next hour.",
         "required": [
           "unit_start",
           "projected_deviation_mwh",
@@ -4280,7 +4280,7 @@
               },
               {
                 "$ref": "#/components/schemas/OutlookView",
-                "description": "During the delivery day: the running unit and the next hour (012)."
+                "description": "During the delivery day: the running unit and the next hour."
               }
             ]
           }
@@ -4633,7 +4633,7 @@
       },
       "ProposalView": {
         "type": "object",
-        "description": "A correction to trade in intraday — advice, never sent (012).",
+        "description": "A correction to trade in intraday — advice, never sent.",
         "required": [
           "side",
           "mw",
@@ -4996,7 +4996,7 @@
       },
       "ReplayView": {
         "type": "object",
-        "description": "A replayed decision record (011).",
+        "description": "A replayed decision record.",
         "required": [
           "seq",
           "at",
@@ -5296,7 +5296,7 @@
       },
       "RuleView": {
         "type": "object",
-        "description": "One applied rule with its source (constitution V).",
+        "description": "One applied rule with its source.",
         "required": [
           "id",
           "clause",
@@ -5808,7 +5808,7 @@
       },
       "WhyView": {
         "type": "object",
-        "description": "Why a pool does what it does in one market time unit (011) — facts, never prose.",
+        "description": "Why a pool does what it does in one market time unit — facts, never prose.",
         "required": [
           "day",
           "pool",

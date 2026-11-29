@@ -1,4 +1,4 @@
-//! Alarms (spec 006): conditions from telemetry and connections, the engine, the journal file,
+//! Alarms: conditions from telemetry and connections, the engine, the journal file,
 //! paging, and the routes for Meldungen, Übergabe and Integrationen.
 //!
 //! Every state-changing route takes a JSON body (anything else is 415, alarms/SR-001) and records
@@ -833,7 +833,7 @@ pub struct HandoverView {
     pub cleared: Vec<RecordView>,
     /// Notes in the period.
     pub notes: Vec<RecordView>,
-    /// Trading events: releases, withdrawals, halts and resumes (009).
+    /// Trading events: releases, withdrawals, halts and resumes.
     pub trading: Vec<RecordView>,
     /// The last acceptance in the period.
     pub accepted: Option<RecordView>,

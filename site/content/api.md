@@ -76,6 +76,26 @@ See [Plan](@/plan.md). Paper only.
 See [Book](@/book.md): pre-trade checks, release, the kill switch, positions and the Fahrplan CSV
 under `/api/v1/book/…`. Actions take JSON only.
 
+## Events and the flexibility market
+
+See [Events](@/events.md) and [Flexibility market](@/flexibility.md).
+
+| Method | Path | What |
+|---|---|---|
+| `POST` | `/api/v1/events` | Signed CloudEvents, one or a batch: flexibility requests, orders and settlements, erasures |
+| `GET` | `/api/v1/flex/requests` | Received requests and the offer drafted for each |
+| `GET` | `/api/v1/flex/offers` | Drafts and sent offers, with their split per battery |
+| `POST` | `/api/v1/flex/offers/{id}/send` | Send a draft (a person's decision) |
+| `GET` | `/api/v1/flex/orders` | Received orders |
+| `GET` | `/api/v1/flex/settlements` | Settlements and the verdict on each |
+| `GET` | `/api/v1/flex/deliveries` | The market webhooks' delivery log |
+| `GET` | `/api/v1/erasures` | Erasures and where each stands ([Data protection](@/privacy.md)) |
+
+## MCP
+
+`POST /mcp` serves the read operations that declare `x-mcp` as Model Context Protocol tools.
+See [Agents and MCP](@/agents.md).
+
 ## Errors
 
 Every error is `application/problem+json` (RFC 9457) with a stable `code` and the request id:

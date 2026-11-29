@@ -40,7 +40,7 @@ csv          = "1.4"
 serde        = { version = "1", features = ["derive"] }
 serde_json   = "1"
 
-# ── asset edge (read-only; research R3, R4) ───────────────────────────────
+# ── asset edge (read-only) ───────────────────────────────
 # IEC 60870-5-104 controlling station from the stack's kit; plain TCP (TLS with the first production site).
 iec60870 = { version = "0.2", default-features = false, features = ["std", "cs104", "tokio"] }
 # SunSpec over Modbus TCP: ems's sans-I/O driver; only FC03 reads in listening-only mode.
@@ -54,7 +54,7 @@ flexibility = { version = "0.2", features = ["uftp"] }
 # Their date-time crate, for the profiles' instants and civil dates (serde); flexpool itself speaks `time`.
 jiff        = { version = "1", default-features = false, features = ["std", "serde", "tzdb-bundle-always"] }
 
-# ── alarms: paging (research R6) ─────────────────────────────────────────
+# ── alarms: paging ─────────────────────────────────────────
 # Standard Webhooks signing — the spec's reference library.
 standardwebhooks = "1.3"
 # Standard Webhooks secrets are base64 (`whsec_…`).
@@ -64,7 +64,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "h
 
 # ── service ────────────────────────────────────────────────────────────────
 tokio              = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"] }
-# Router and extractors; served by our own hyper-util loop for header timeouts (research R5).
+# Router and extractors; served by our own hyper-util loop for header timeouts.
 axum               = { version = "0.8", default-features = false, features = ["http1", "http2", "json", "query", "tokio", "matched-path", "original-uri"] }
 hyper              = { version = "1", features = ["server", "http1", "http2"] }
 hyper-util         = { version = "0.1.21", features = ["server", "server-auto", "server-graceful", "service", "tokio", "http1", "http2"] }
@@ -73,7 +73,7 @@ tower-http         = { version = "0.7", features = ["catch-panic", "fs", "limit"
 http               = "1"
 tracing            = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
-# Schema-driven config needs the raw TOML table to report unknown keys (research R4).
+# Schema-driven config needs the raw TOML table to report unknown keys.
 toml               = "1"
 # OpenAPI 3.1 generated from the handlers, committed and drift-tested.
 utoipa             = { version = "5", features = ["preserve_order"] }

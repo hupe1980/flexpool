@@ -1,4 +1,4 @@
-//! Integration tests for flexpool-core (spec 001, User Story 3).
+//! Integration tests for flexpool-core.
 
 #![allow(clippy::unwrap_used, reason = "tests fail loudly")]
 

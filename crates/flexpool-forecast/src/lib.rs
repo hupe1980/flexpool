@@ -1,4 +1,4 @@
-//! Probabilistic day-ahead price forecasts (feature 007).
+//! Probabilistic day-ahead price forecasts.
 //!
 //! A [`Forecast`] gives, for every market time unit of a delivery day, the 10, 25, 50, 75 and 90 %
 //! quantiles of the price. Built-in [`Model`]s are the seasonal baselines of electricity price
@@ -10,7 +10,7 @@
 //! loss, interval coverage and skill against the weekly naive; the ladder backtests each day as of
 //! its own day-ahead gate (rolling origin).
 //!
-//! `f64` is allowed here (constitution IV: forecasting); nothing becomes a market quantity.
+//! `f64` is allowed here (forecasting); nothing becomes a market quantity.
 
 mod model;
 mod score;

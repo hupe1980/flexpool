@@ -45,6 +45,16 @@ All notable changes are documented here. The format follows
 - W3C Trace Context: every request takes its caller's `traceparent` or starts a trace, named on its
   log span; each page starts a trace, carried as the event's `traceparent` and sent hop by hop.
 
+### Documentation
+
+- The site is rebuilt as a landing page and a documentation site: grouped sidebar, previous and
+  next, breadcrumbs, canonical and hreflang links, Open Graph and Twitter cards, JSON-LD
+  (SoftwareApplication, TechArticle, BreadcrumbList), sitemap and robots.txt, light and dark, no
+  script. New pages in English and German: Flexibility market, Events, Data protection and erasure,
+  Agents and MCP. The README is rewritten, and the threat model covers events, MCP and erasure.
+- Code comments state the rule instead of citing internal notes; `check-publication` now refuses
+  such citations in published text.
+
 ### Fixed
 
 - The OpenAPI document described every query parameter as a required path parameter; they are

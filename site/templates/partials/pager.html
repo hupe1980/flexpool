@@ -1,0 +1,10 @@
+{#- Previous and next page in reading order (`config.extra.order`). -#}
+{%- for name in config.extra.order -%}
+{%- if lang == config.default_language %}{% set path = name %}{% else %}{% set path = name | replace(from=".md", to="." ~ lang ~ ".md") %}{% endif -%}
+{%- if path == current -%}
+<nav class="pager" aria-label="{{ trans(key='prev', lang=lang) }} / {{ trans(key='next', lang=lang) }}">
+  {%- if not loop.first %}{% set before = config.extra.order[loop.index0 - 1] %}{% if lang != config.default_language %}{% set before = before | replace(from=".md", to="." ~ lang ~ ".md") %}{% endif %}{% set p = get_page(path=before) %}<a class="prev" rel="prev" href="{{ p.permalink | safe }}"><small>{{ trans(key="prev", lang=lang) }}</small>{{ p.title }}</a>{% else %}<span></span>{% endif %}
+  {%- if not loop.last %}{% set after = config.extra.order[loop.index0 + 1] %}{% if lang != config.default_language %}{% set after = after | replace(from=".md", to="." ~ lang ~ ".md") %}{% endif %}{% set p = get_page(path=after) %}<a class="next" rel="next" href="{{ p.permalink | safe }}"><small>{{ trans(key="next", lang=lang) }}</small>{{ p.title }}</a>{% endif %}
+</nav>
+{%- endif -%}
+{%- endfor -%}

@@ -186,7 +186,7 @@ pub enum Action {
     Note(String),
     /// Accept the handover.
     AcceptHandover,
-    /// A trading event of the book (009): a release or withdrawal with its system-written text, or
+    /// A trading event of the book: a release or withdrawal with its system-written text, or
     /// a halt or resume with the trader's reason.
     Trading {
         /// [`Kind::Released`], [`Kind::Withdrawn`], [`Kind::Halted`] or [`Kind::Resumed`].

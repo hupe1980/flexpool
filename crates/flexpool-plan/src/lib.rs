@@ -5,7 +5,7 @@
 //! linear programme maximises (1 − β)·E(revenue) + β·CVaR 10 % over Gaussian-copula scenarios
 //! (Rockafellar–Uryasev), solved by Clarabel; the energy-balance duals are the water values the
 //! orders are priced from. `f64` stays inside; order volumes and prices leave through
-//! [`flexpool_core::quantize()`] (constitution IV).
+//! [`flexpool_core::quantize()`].
 
 mod lp;
 mod orders;

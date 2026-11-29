@@ -31,18 +31,18 @@ pub enum Kind {
     Note,
     /// An operator accepted the shift handover.
     HandoverAccepted,
-    /// A trader released the day-ahead orders of a plan (009); `text` names the plan and digest.
+    /// A trader released the day-ahead orders of a plan; `text` names the plan and digest.
     Released,
-    /// Released orders were withdrawn before their gate (009).
+    /// Released orders were withdrawn before their gate.
     Withdrawn,
-    /// A trader halted trading — the kill switch (009); `text` is the reason.
+    /// A trader halted trading — the kill switch; `text` is the reason.
     Halted,
-    /// A trader resumed trading (009); `text` is the reason.
+    /// A trader resumed trading; `text` is the reason.
     Resumed,
 }
 
 impl Kind {
-    /// A trading event of the book (009), not an alarm's.
+    /// A trading event of the book, not an alarm's.
     #[must_use]
     pub const fn is_trading(self) -> bool {
         matches!(

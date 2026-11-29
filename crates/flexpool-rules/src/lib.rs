@@ -392,7 +392,7 @@ fn value(raw: &RawEntry) -> Result<Value, String> {
 
 impl RuleBook {
     /// The bundled source register and packs as `(path, text)`, in a fixed order — for a
-    /// fingerprint of the rules a decision was made under (011).
+    /// fingerprint of the rules a decision was made under.
     pub fn bundled_texts() -> impl Iterator<Item = (&'static str, &'static str)> {
         std::iter::once(("rules/sources.toml", BUNDLED_SOURCES))
             .chain(BUNDLED_PACKS.iter().copied())

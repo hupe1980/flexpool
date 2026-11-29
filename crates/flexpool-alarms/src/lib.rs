@@ -1,4 +1,4 @@
-//! Alarms for flexpool (feature 006).
+//! Alarms for flexpool.
 //!
 //! The alarm philosophy lives in the rule pack (`rules/alarms.toml`): alarm types with priority,
 //! delays, cause, consequence and operator action, and the targets the alarm system is measured

@@ -34,6 +34,15 @@ just run                 # flexpoold on 127.0.0.1:8080
 just ci                  # the full gate
 ```
 
+## Two binaries
+
+| Binary | What it does |
+|---|---|
+| `flexpoold` | The daemon: `flexpoold` (or `flexpoold serve`), `flexpoold check-config`, `flexpoold health` |
+| `flexpool` | Offline tools: `portfolio check`, `portfolio demo`, `scenario check`, `scenario run`, `alarms verify`, `alarms secret`, `token new`, `health` |
+
+`just install` puts `flexpool` on your path. It reads files only and never starts the daemon.
+
 ## Configuration
 
 Settings come from defaults, an optional TOML file and `FLEXPOOL_*` environment variables, in
@@ -69,6 +78,15 @@ FLEXPOOL_LOG_LEVEL=debug flexpoold check-config
 | `alarms.webhook_secret` | — | Standard Webhooks secret `whsec_…` (secret) |
 | `alarms.webhook_priority` | `2` | Page priorities up to this number |
 | `alarms.desk_url` | — | Desk URL for links in pages |
+| `events.source` | — | CloudEvents `source`: a URI naming this deployment; required once events are sent ([Events](@/events.md)) |
+| `events.webhooks` | — | Webhook URLs for market events (offers, erasure confirmations), comma-separated |
+| `events.webhook_secret` | — | Standard Webhooks secret signing them (secret) |
+| `events.inbound_secrets` | — | Secrets that may sign events sent to `POST /api/v1/events` (secret) |
+| `flex.domain` | — | Our UFTP domain; empty: no offers ([Flexibility market](@/flexibility.md)) |
+| `flex.price_eur_per_mwh` | `150` | Offer price per MWh of offered flexibility |
+| `flex.min_activation_factor` | `1` | Smallest share the grid operator may order |
+| `erasure.consumer` | `flexpool` | Name in erasure confirmations ([Data protection](@/privacy.md)) |
+| `erasure.pending_file` | — | Keeps erasures that wait for a person across restarts |
 | `plan.round_trip_percent` | `88` | Battery round-trip efficiency, 50–100 % ([Plan](@/plan.md#settings)) |
 | `plan.cycle_cost` | `0` | Cost per MWh discharged, 0–1,000 €/MWh |
 | `book.max_order_mw` | `0` | Pre-trade limit: largest order, MW (0: rated power) ([Book](@/book.md#limits)) |

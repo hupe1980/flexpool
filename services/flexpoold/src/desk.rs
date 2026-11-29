@@ -1,4 +1,4 @@
-//! Serving the built desk (spec 003).
+//! Serving the built desk.
 //!
 //! The desk keeps its screen state in the query string, so every deep link is `/` — no catch-all
 //! fallback is needed, and unknown `/api/*` paths keep answering `404 not-found` problems. Files are

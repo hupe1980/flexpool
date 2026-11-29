@@ -23,10 +23,12 @@ A change is ready for review when it is green.
 |---|---|
 | `check-purity` | `flexpool-core`, `-portfolio`, `-rules`, `-sim`, `-telemetry`, `-alarms`, `-forecast` and `-plan` read no clock, perform no I/O and spawn no task |
 | `check-conversions` | Only `flexpool_core::quantize` turns a float into a `Decimal` |
-| `check-publication` | READMEs, site pages and doc comments link only to published material |
+| `check-publication` | READMEs, site pages and doc comments link only to published material and state rules instead of citing internal notes |
+| `check-layering` | The `flexpool` CLI never depends on `flexpoold` or `flexpool-service` |
 | `check-pins` | CI actions pinned by commit hash, base images by digest |
 | `check-docs` | Every problem code has an English and a German page |
 | `check-citations` | Every rule cites a registered source; unverified or undigested sources are listed |
+| `check-notes` | Internal notes are consistent (skipped where they are not checked out) |
 | `npm run guards` (desk) | No raw HTML, exact package pins, de/en catalogues with the same keys, no literal UI text outside the catalogues |
 
 Every lint suppression states its reason (`#[expect(…, reason = "…")]`). Money and energy are

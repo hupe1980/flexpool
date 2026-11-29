@@ -1,4 +1,4 @@
-//! The day-ahead plan (spec 008): per battery pool a schedule, water values and protective limit
+//! The day-ahead plan: per battery pool a schedule, water values and protective limit
 //! orders from the forecast, committed at the gate, judged on paper once prices are published.
 //!
 //! Paper only — no order leaves flexpool. Work is bounded (plan/SR-002): three risk settings, a
@@ -157,7 +157,7 @@ impl Plans {
                     name: pool.name.clone(),
                     rated_mw: kw / 1000.0,
                     storage: (kw > 0.0 && kwh > 0.0).then(|| Storage {
-                        // The book's order-size limit is a hard limit of the plan (constitution I).
+                        // The book's order-size limit is a hard limit of the plan.
                         power_mw: match settings.max_order_mw {
                             0 => kw / 1000.0,
                             cap => (kw / 1000.0).min(f64::from(cap)),
@@ -188,7 +188,7 @@ impl Plans {
 
     /// The plan of every battery pool for `day` as of now — before the gate from the latest
     /// forecast, from the gate on the gate's (plan/SR-003) — typed, shared by the plan view and the
-    /// book (009).
+    /// book.
     pub(crate) fn planned(&self, day: Date, model: &str, risk: Risk) -> Result<Planned, Problem> {
         let now = self.forecasts.now();
         let gate = self
@@ -198,7 +198,7 @@ impl Plans {
         self.planned_at(day, model, risk, now.min(gate), self.settings)
     }
 
-    /// The plan as it was made at `at` with `settings` — the replay of a decision record (011).
+    /// The plan as it was made at `at` with `settings` — the replay of a decision record.
     pub(crate) fn planned_at(
         &self,
         day: Date,
@@ -824,7 +824,7 @@ async fn get_backtest(State(p): State<Arc<Plans>>, Query(q): Query<PlanParams>) 
     .await
 }
 
-/// One applied rule with its source (constitution V).
+/// One applied rule with its source.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct RuleView {
     /// Rule id.
@@ -848,7 +848,7 @@ pub struct WhyOrderView {
     pub limit: String,
 }
 
-/// Why a pool does what it does in one market time unit (011) — facts, never prose.
+/// Why a pool does what it does in one market time unit — facts, never prose.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct WhyView {
     /// Delivery day.
@@ -919,7 +919,7 @@ pub struct WhyParams {
 }
 
 impl Plans {
-    /// The facts behind one unit of one pool's plan (011).
+    /// The facts behind one unit of one pool's plan.
     fn why(
         &self,
         planned: &Planned,
@@ -1027,7 +1027,7 @@ impl Plans {
 }
 
 /// Why one pool does what it does in one market time unit: the facts, the binding limits and the
-/// rules with their sources (011).
+/// rules with their sources.
 #[utoipa::path(get, path = "/api/v1/plan/day-ahead/why", tag = "plan", params(WhyParams),
     responses((status = 200, description = "The facts", body = WhyView),
               (status = 400, description = "Not a unit of the day, or a bad choice", body = crate::ProblemSchema),

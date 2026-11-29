@@ -1,4 +1,4 @@
-//! `check-purity`: domain crates read no clock, perform no I/O and spawn no task (constitution III).
+//! `check-purity`: domain crates read no clock, perform no I/O and spawn no task.
 
 use std::path::Path;
 

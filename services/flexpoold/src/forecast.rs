@@ -1,4 +1,4 @@
-//! Forecasts (spec 007): built-in day-ahead price forecasts, the benchmark ladder, and external
+//! Forecasts: built-in day-ahead price forecasts, the benchmark ladder, and external
 //! submissions.
 //!
 //! Built-ins read the sandbox's bitemporal prices at the test clock — never ahead of it

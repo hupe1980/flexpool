@@ -103,7 +103,7 @@ fn scenarios_reproduce_the_forecast_quantiles() {
     );
 }
 
-/// plan/SR-004, constitution I: at any price — extreme, negative — the limits hold.
+/// plan/SR-004: at any price — extreme, negative — the limits hold.
 #[test]
 fn sr_004_limits_hold_at_any_price() {
     let rules = RuleBook::bundled().unwrap();
@@ -299,7 +299,7 @@ fn sc_001_a_plan_takes_under_a_second() {
     assert!(took.as_secs_f64() < 1.0, "{took:?}");
 }
 
-/// Constitution VII, FR-010: over 14 past days, each planned at its own gate, the orders capture at
+/// Backtest: over 14 past days, each planned at its own gate, the orders capture at
 /// least 85 % of perfect foresight (the reference day set: seed 7, 2025-09-18 … 2025-10-01).
 #[test]
 fn backtest_captures_most_of_perfect_foresight() {

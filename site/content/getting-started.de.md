@@ -33,6 +33,15 @@ just run                 # flexpoold auf 127.0.0.1:8080
 just ci                  # das vollständige Gate
 ```
 
+## Zwei Programme
+
+| Programm | Was es tut |
+|---|---|
+| `flexpoold` | Der Daemon: `flexpoold` (oder `flexpoold serve`), `flexpoold check-config`, `flexpoold health` |
+| `flexpool` | Werkzeuge ohne Daemon: `portfolio check`, `portfolio demo`, `scenario check`, `scenario run`, `alarms verify`, `alarms secret`, `token new`, `health` |
+
+`just install` legt `flexpool` in den Pfad. Es liest nur Dateien und startet nie den Daemon.
+
 ## Konfiguration
 
 Einstellungen kommen aus Voreinstellungen, einer optionalen TOML-Datei und `FLEXPOOL_*`-Umgebungsvariablen,

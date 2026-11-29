@@ -1,4 +1,4 @@
-//! The telemetry API (spec 005): pool live totals, one asset's telemetry, connections.
+//! The telemetry API: pool live totals, one asset's telemetry, connections.
 //!
 //! In scenario mode the simulator answers as of the test clock — a pure function, never a value
 //! from the future. Otherwise the read-only adapters fill the bounded live store (D29, D30).
@@ -32,7 +32,7 @@ pub enum Source {
     Sandbox {
         /// The replay (for the clock).
         sandbox: Arc<Sandbox>,
-        /// The scenario's simulator; the book adds dispatched schedules (010).
+        /// The scenario's simulator; the book adds dispatched schedules.
         simulator: std::sync::RwLock<Simulator>,
     },
     /// Real devices through the adapters.
@@ -70,7 +70,7 @@ impl Telemetry {
         Self::new(portfolio, source)
     }
 
-    /// Lets simulated batteries follow traded schedules (010); `false` with real devices, which
+    /// Lets simulated batteries follow traded schedules; `false` with real devices, which
     /// flexpool never controls.
     pub fn dispatch(
         &self,

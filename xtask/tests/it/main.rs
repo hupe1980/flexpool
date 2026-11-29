@@ -1,4 +1,4 @@
-//! Every guard catches its planted violation and passes a clean tree (spec 001 SC-003).
+//! Every guard catches its planted violation and passes a clean tree.
 
 #![allow(clippy::unwrap_used, reason = "tests fail loudly")]
 
@@ -167,4 +167,34 @@ fn layering_keeps_the_daemon_out_of_the_cli() {
 fn the_real_cli_links_no_daemon() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     assert_eq!(xtask::layering::check(&root), []);
+}
+
+#[test]
+fn publication_catches_citations_of_internal_documents() {
+    let t = tree(&[
+        (
+            "README.md",
+            "Exact decimals (constitution IV).\nThe UFTP spec says so.\n",
+        ),
+        (
+            "crates/x/src/lib.rs",
+            "//! Paging (spec 006 US4).\n//! see research R4\n// constitution III in a line comment is fine\n",
+        ),
+        (
+            "site/content/a.md",
+            "A constitution for the grid is fine.\n",
+        ),
+    ]);
+    let found: Vec<(String, usize)> = xtask::publication::check(t.path())
+        .iter()
+        .map(|f| (f.path.display().to_string(), f.line))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("README.md".to_owned(), 1),
+            ("crates/x/src/lib.rs".to_owned(), 1),
+            ("crates/x/src/lib.rs".to_owned(), 2)
+        ]
+    );
 }

@@ -23,23 +23,15 @@ rustc-ice-*.txt
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
-# Internal architecture notes and research (see concepts/README.md), anchored to the
-# repository root. Third-party material (BNetzA Festlegungen, ENTSO-E/TSO documents,
-# exchange rulebooks, standards) lives under `concepts/reference/`, indexed with
-# retrieval URLs in `concepts/REFERENCES.md` and never redistributed from here.
+# Working notes, specifications, third-party reference material and tool state that stay
+# local to maintainers; nothing published refers to them (`cargo xtask check-publication`).
 /concepts/
-
-# Feature specifications and the Spec Kit machinery that produces them: one
-# `specs/NNN-slug/` per roadmap item, `.specify/memory/constitution.md`, the threatspec
-# extension, and the `/speckit-*` skills. Same rule as `concepts/` — internal.
-# Matching mako, emob, fms and ems.
 /specs/
 /.specify/
 /.claude/
 /.agents/skills/speckit-*/
-.DS_Store
-# Local reports for upstream maintainers (see concepts/INTEGRATION.md).
 /FEEDBACK_*.md
+.DS_Store
 
 # Rust build output and local site build.
 /target

@@ -1,11 +1,26 @@
 {% extends "base.html" %}
-{% block title %}{{ page.title }} · {{ config.title }}{% endblock %}
-{% block description %}{{ page.description | default(value=config.description) }}{% endblock %}
-{% block lang_switch %}{% for t in page.translations %}{% if t.lang != lang %}<a class="lang" href="{{ t.permalink }}" hreflang="{{ t.lang }}">{{ trans(key="other_lang", lang=lang) }}</a>{% endif %}{% endfor %}{% endblock %}
-{% block content %}
-<article class="prose">
-  {% if page.extra.status %}<p class="eyebrow">{{ trans(key="problem_eyebrow", lang=lang) }} · HTTP {{ page.extra.status }} · <code>{{ page.slug }}</code></p>{% endif %}
-  <h1>{{ page.title }}</h1>
-  {{ page.content | safe }}
-</article>
+{% block jsonld %}
+{%- if lang == config.default_language %}{% set home = get_url(path="@/_index.md") %}{% else %}{% set home = get_url(path="@/_index.md", lang=lang) %}{% endif %}
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+ {"@type":"TechArticle","headline":{{ page.title | json_encode() | safe }},"description":{{ page.description | default(value=config.description) | json_encode() | safe }},"inLanguage":"{{ lang }}","url":"{{ page.permalink | safe }}","isPartOf":{"@type":"WebSite","name":"flexpool","url":"{{ home | safe }}"},"about":{"@type":"SoftwareApplication","name":"flexpool"}},
+ {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"flexpool","item":"{{ home | safe }}"},{"@type":"ListItem","position":2,"name":{{ page.title | json_encode() | safe }},"item":"{{ page.permalink | safe }}"}]}
+]}
+</script>
+{% endblock %}
+{% block body %}
+<div class="docs">
+  {% set current = page.relative_path %}
+  {% include "partials/sidebar.html" %}
+  <main id="content" class="prose">
+    {%- if page.extra.status %}
+    <p class="eyebrow">{{ trans(key="problem_eyebrow", lang=lang) }} · HTTP {{ page.extra.status }} · <code>{{ page.slug }}</code></p>
+    {%- endif %}
+    <h1>{{ page.title }}</h1>
+    {%- if page.description and not page.extra.status %}<p class="lede">{{ page.description }}</p>{% endif %}
+    {{ page.content | safe }}
+    {% include "partials/pager.html" %}
+    <p class="edit"><a href="{{ config.extra.repo }}/edit/main/site/content/{{ page.relative_path }}">{{ trans(key="edit", lang=lang) }}</a></p>
+  </main>
+</div>
 {% endblock %}

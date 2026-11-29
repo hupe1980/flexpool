@@ -1,4 +1,4 @@
-//! The book (spec 009): release of the day-ahead orders after pre-trade checks, the kill switch,
+//! The book: release of the day-ahead orders after pre-trade checks, the kill switch,
 //! positions and the Fahrplan. Paper only — nothing leaves flexpool.
 //!
 //! Every release, withdrawal, halt and resume is a record on the chained journal before it takes
@@ -40,12 +40,12 @@ pub struct Book {
     telemetry: Arc<Telemetry>,
     /// Releases per delivery day — the critical section of release and halt.
     releases: Mutex<BTreeMap<Date, Release>>,
-    /// The released, not withdrawn days — read by the alarm tick (010), which runs under the
+    /// The released, not withdrawn days — read by the alarm tick, which runs under the
     /// engine lock: never take `releases` there (release holds it while journaling).
     traded: RwLock<BTreeMap<Date, Arc<Release>>>,
     /// Days whose schedule the sandbox batteries already follow.
     dispatched: Mutex<std::collections::BTreeSet<Date>>,
-    /// When each pool's running unit was first projected off its schedule (012): the alarm's date.
+    /// When each pool's running unit was first projected off its schedule: the alarm's date.
     off_since: Mutex<BTreeMap<String, i64>>,
 }
 
@@ -118,7 +118,7 @@ fn summary(pools: &[PlannedPool], hours: f64) -> Summary {
     s
 }
 
-/// SHA-256 over the bundled rule pack and source register, in their fixed order (011).
+/// SHA-256 over the bundled rule pack and source register, in their fixed order.
 fn rules_fingerprint() -> &'static str {
     static FINGERPRINT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     FINGERPRINT.get_or_init(|| {
@@ -186,7 +186,7 @@ impl Book {
             dispatched: Mutex::new(std::collections::BTreeSet::new()),
             off_since: Mutex::new(BTreeMap::new()),
         });
-        // The delivery deviation is an alarm like any other (010); a weak link, so the alarm
+        // The delivery deviation is an alarm like any other; a weak link, so the alarm
         // service does not keep the book alive.
         let weak = Arc::downgrade(&book);
         alarms.add_conditions(Arc::new(move |now| {
@@ -271,7 +271,7 @@ impl Book {
         }
     }
 
-    /// Delivery of a traded day against its schedule, per pool and completed unit (010).
+    /// Delivery of a traded day against its schedule, per pool and completed unit.
     fn delivery_of(&self, day: Date, r: &Release, prices: &[f64]) -> DeliveryView {
         let now = self.plans.forecasts().now();
         let now_unix = now.unix_timestamp();
@@ -367,7 +367,7 @@ impl Book {
         }
     }
 
-    /// The pool's outlook (012): impaired batteries now, the running unit projected, the next four
+    /// The pool's outlook: impaired batteries now, the running unit projected, the next four
     /// by persistence, and bounded correction proposals. `None` outside the delivery day.
     fn outlook(
         &self,
@@ -537,7 +537,7 @@ impl Book {
                         s.unix_timestamp() + (r.hours * 3600.0).round() as i64
                     })
                 });
-                // The running unit's projection (012): the same alarm, as soon as it is seen.
+                // The running unit's projection: the same alarm, as soon as it is seen.
                 let projected = p.outlook.as_ref().is_some_and(|o| {
                     o.projected_deviation_mwh.abs() / r.hours > threshold * p.power_mw
                         || o.unknown_mw > 0.1 * p.power_mw
@@ -696,7 +696,7 @@ impl Book {
             ));
         }
         let digest = digest(&planned.pools);
-        // The decision record (011): every input a replay needs, as key=value.
+        // The decision record: every input a replay needs, as key=value.
         let st = planned.settings;
         let text = format!(
             "day={} model={} risk={} issued={} round_trip={} cycle_cost={} max_order_mw={} rules=sha256:{} orders={} mwh={:.1} buy_eur={:.0} digest=sha256:{digest}",
@@ -712,7 +712,7 @@ impl Book {
             s.mwh,
             s.buy_eur
         );
-        // Journal before effect (book/SR-003, constitution VI).
+        // Journal before effect (book/SR-003).
         let record = self
             .alarms
             .act(
@@ -1072,7 +1072,7 @@ pub struct PositionView {
     pub orders: usize,
 }
 
-/// One completed market time unit of a pool's delivery (010).
+/// One completed market time unit of a pool's delivery.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct DeliveryUnitView {
     /// Start (RFC 3339).
@@ -1117,11 +1117,11 @@ pub struct PoolDeliveryView {
     pub lowest_share: f64,
     /// The completed units.
     pub units: Vec<DeliveryUnitView>,
-    /// During the delivery day: the running unit and the next hour (012).
+    /// During the delivery day: the running unit and the next hour.
     pub outlook: Option<OutlookView>,
 }
 
-/// A battery not following its setpoint now (012).
+/// A battery not following its setpoint now.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ImpairedView {
     /// Asset id.
@@ -1134,7 +1134,7 @@ pub struct ImpairedView {
     pub quality: &'static str,
 }
 
-/// A correction to trade in intraday — advice, never sent (012).
+/// A correction to trade in intraday — advice, never sent.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ProposalView {
     /// `buy` for a shortfall, `sell` for a surplus.
@@ -1158,7 +1158,7 @@ pub struct OutlookUnitView {
     pub proposal: Option<ProposalView>,
 }
 
-/// The running unit and the next hour (012).
+/// The running unit and the next hour.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct OutlookView {
     /// The running unit's start.
@@ -1405,7 +1405,7 @@ async fn schedule(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Res
     }
 }
 
-/// Delivery against the Fahrplan per pool and completed unit (010).
+/// Delivery against the Fahrplan per pool and completed unit.
 #[utoipa::path(get, path = "/api/v1/book/day-ahead/delivery", tag = "book", params(DayParams),
     responses((status = 200, description = "Delivery so far", body = DeliveryView),
               (status = 404, description = "Nothing traded", body = crate::ProblemSchema),
@@ -1440,7 +1440,7 @@ pub struct RecordedSettingsView {
     pub max_order_mw: u32,
 }
 
-/// A replayed decision record (011).
+/// A replayed decision record.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ReplayView {
     /// The record's sequence number in the journal.
@@ -1483,7 +1483,7 @@ pub struct ReplayParams {
     pub seq: Option<u64>,
 }
 
-/// Recomputes a release from its journal record alone and compares the orders (011).
+/// Recomputes a release from its journal record alone and compares the orders.
 #[utoipa::path(get, path = "/api/v1/book/day-ahead/replay", tag = "book", params(ReplayParams),
     responses((status = 200, description = "The verdict with both fingerprints", body = ReplayView),
               (status = 404, description = "No release for the day", body = crate::ProblemSchema)))]

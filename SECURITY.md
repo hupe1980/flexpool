@@ -1,6 +1,6 @@
 # Security policy
 
-flexpool is pre-alpha and must not control real assets or trade on real markets.
+flexpool is pre-release software and must not control real assets or trade on real markets.
 
 ## Reporting a vulnerability
 

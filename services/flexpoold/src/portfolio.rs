@@ -1,4 +1,4 @@
-//! The portfolio API (spec 004): summary, paged asset list, asset detail.
+//! The portfolio API: summary, paged asset list, asset detail.
 //!
 //! The portfolio is read from `portfolio.dir` at start (files ≤ 64 MiB) and never changes while
 //! the daemon runs; a change is a reviewed file change and a restart (D28).

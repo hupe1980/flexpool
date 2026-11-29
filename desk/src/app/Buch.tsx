@@ -395,7 +395,7 @@ function ReasonDialog({
   );
 }
 
-/** Nachrechnen: the orders recomputed from the journal record alone (011). */
+/** Nachrechnen: the orders recomputed from the journal record alone. */
 function Replay({ t, day, digest }: { t: Catalogue; day: string; digest: string }) {
   const [verdict, setVerdict] = useState<ReplayView | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);

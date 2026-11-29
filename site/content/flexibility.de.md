@@ -1,0 +1,122 @@
++++
+title = "Flexibilitätsmarkt"
+description = "Wie flexpool einem Netzbetreiber antwortet: Aus einer Anfrage wird ein Angebot aus den Speichern hinter dem Engpass, ein Mensch versendet es, und jede Abrechnung wird nachgerechnet, bevor sie gilt."
++++
+
+Ein Verteilnetzbetreiber (VNB), der einen Engpass erwartet, fragt Aggregatoren nach
+Flexibilität: weniger Verbrauch oder mehr, in bestimmten Viertelstunden hinter einem
+Engpasspunkt. flexpool ist der Aggregator. Es spricht UFTP 3.1 (das USEF Flex Trading
+Protocol, das auch LF Energy Shapeshifter nutzt), so wie der Open Utility Stack es
+profiliert:
+
+| Dokument | Richtung | Inhalt |
+|---|---|---|
+| `flex-request@1` | VNB → flexpool | welche ISPs eine Abweichung brauchen, und wie viel |
+| `flex-offer@1` | flexpool → VNB | was flexpool liefern kann, zu welchem Preis |
+| `flex-order@1` | VNB → flexpool | welche Option der VNB kauft, und welchen Anteil davon |
+| `flex-settlement@1` | VNB → flexpool | was je ISP geliefert wurde, und was es wert ist |
+
+Ein ISP (Imbalance Settlement Period) ist eine Viertelstunde, je Tag ab 1 gezählt: Ein
+normaler Tag hat 96, der Frühjahrstag 92, der Herbsttag 100. Leistung steht in ganzen Watt,
+und **positiv heißt Verbrauch**: Ein Angebot von −250 000 W sind 250 kW weniger Verbrauch
+(oder mehr Einspeisung) am Engpasspunkt.
+
+## Wo die Einheiten sitzen
+
+Jede Anlage, die teilnimmt, nennt den Engpasspunkt, hinter dem sie sitzt, als
+UFTP-Entity-Address in der optionalen Spalte `congestion_point` der `assets.csv`:
+
+```csv
+id,kind,technical_unit,owner,rated_kw,energy_kwh,malo,sr_id,tr_id,congestion_point
+home-nord-00000-bat,battery,homes-nord,haushalte,8,5.8,50000000063,,,ea1.2026-11.netz-nord.example:cp-hh-nord
+```
+
+Eine Entity-Address ist `ean.<18 Ziffern>` oder `ea1.<jjjj-mm>.<domain>:<id>`. Heute bietet
+flexpool aus Batteriespeichern an; andere Anlagenarten folgen, sobald die Planung ihnen einen
+Fahrplan gibt.
+
+## Von der Anfrage zum Angebot
+
+Eine Anfrage kommt als signiertes CloudEvent an (siehe [Ereignisse](@/events.de.md)). flexpool
+baut das Angebot sofort und deterministisch und hält es als **Entwurf**:
+
+1. **Einheiten.** Jeder Speicher hinter dem Engpasspunkt wird zu einer Energiehülle für den
+   Tag der Anfrage: von −Nennleistung (Entladen) bis +Nennleistung (Laden), nie unter leer,
+   nie über voll, halb voll zu Beginn. Den Ladestand einer künftigen Viertelstunde kennt
+   niemand, also tut das Angebot nicht so.
+2. **Spielraum.** Die Hüllen werden zur Hülle des Pools summiert
+   (`flexibility::pool::aggregate`); ihr Spielraum sagt je ISP, wie weit der Pool von seinem
+   Plan abweichen darf.
+3. **Ziel.** In jedem ISP, den die Anfrage als `requested` markiert, nimmt das Angebot die
+   Abweichung innerhalb des angefragten Bands und des Spielraums, so weit von null, wie
+   beides erlaubt. Als `available` markierte ISPs werden nicht angeboten.
+4. **Aufteilung.** Die Abweichung des Pools wird im Verhältnis ihres Spielraums auf die
+   Speicher verteilt und mit `flexibility::pool::check_split` bewiesen. Eine Summe von
+   Speichern ist nur eine äußere Schranke: Eine Aufteilung kann einen davon leerlaufen lassen.
+   Dann bietet flexpool den größten Anteil der Abweichung an, der passt, in 64steln per
+   Bisektion gesucht, in ganzen Kilowatt zur Null hin gerundet. Ein Angebot verspricht nie
+   mehr, als passt.
+5. **Preis.** Die angebotene Energie zu `flex.price_eur_per_mwh`, einmal auf den Cent gerundet.
+
+Das Angebot nennt als Baseline `dprognosis@1`: Der Plan des Pools wird mit dem Angebot
+gespeichert und ist die D-Prognose, gegen die abgerechnet wird.
+
+```sh
+curl -s localhost:8080/api/v1/flex/requests     # Anfragen und der Entwurf zu jeder
+curl -s localhost:8080/api/v1/flex/offers       # Entwürfe und versendete Angebote, mit Aufteilung je Speicher
+```
+
+## Ein Mensch versendet das Angebot
+
+Ein Angebot sagt einen Preis zu; das entscheidet ein Mensch, kein Agent:
+
+```sh
+curl -s -X POST localhost:8080/api/v1/flex/offers/<message-id>/send
+```
+
+flexpoold versendet ein Angebot nicht zweimal und nicht nach seinem Ablauf. Es geht über
+`events.webhooks` als `flex-offer@1` hinaus, signiert nach Standard Webhooks. Es trägt die
+Kette der Anfrage als `correlationid` und `causationid` und die Spur, die die Kette begann,
+als `traceparent`.
+
+## Bestellungen
+
+Eine Bestellung muss ein Angebot nennen, das flexpool versendet hat, und eine seiner
+Optionen. Eine zweite Bestellung mit gleicher `client_reference` und anderem Inhalt wird
+abgelehnt. Die Bestellung ist **unskaliert**, genau wie auf dem Draht: Leistung und Preis
+sind die der Option; der Aktivierungsfaktor wirkt einmal, bei der Abrechnung.
+
+## Abrechnungen werden nachgerechnet, nie geglaubt
+
+Jedes `flex-settlement@1` wird über `source` + `id` dedupliziert; seine `id` muss
+`<market.message_id>/<client_reference>` sein, weil eine UFTP-Nachricht mehrere Bestellungen
+abrechnet. flexpool rechnet dieselbe Bestellung mit `flexibility::settle` (UFTP 3.1 § 2.6)
+selbst ab, aus der eigenen D-Prognose und den eigenen Messwerten. Das Ergebnis bildet es mit
+Nachrichten-ID und Pönale des Netzbetreibers auf das Profil ab und vergleicht
+`settlement_digest`:
+
+| Ergebnis | Bedeutung |
+|---|---|
+| `agreed` | Beide Seiten haben dasselbe Dokument berechnet; die Digests stimmen überein |
+| `disputed` | Es nennt, was sich zuerst unterscheidet: die Baseline-Methode, den ersten ISP mit abweichender Baseline-, Ist- oder bestellter Leistung, den ersten ISP, dessen gelieferte Leistung oder Fehlmenge nicht aus den eigenen Zahlen des Netzbetreibers folgt, oder ein Geldfeld |
+| `unverifiable` | flexpool kann nicht nachrechnen (eine Viertelstunde ohne vollständige Messung, eine andere Baseline als die eigene D-Prognose, eine Bestellung ohne eigenes Angebot) und hält die Abrechnung an, statt sie auf Treu und Glauben anzunehmen |
+
+Gelieferte Leistung trägt das Vorzeichen der Bestellung; die Fehlmenge ist ein nicht
+negativer Betrag. Der Digest ist SHA-256 über das kanonische JSON (RFC 8785) des Dokuments
+ohne sein `settlement_digest`.
+
+```sh
+curl -s localhost:8080/api/v1/flex/settlements
+```
+
+## Einstellungen
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `flex.domain` | — | Unsere UFTP-Domain, Absender der Angebote (leer: keine Angebote) |
+| `flex.price_eur_per_mwh` | `150` | Angebotspreis je MWh angebotener Flexibilität |
+| `flex.min_activation_factor` | `1` | Kleinster Anteil, den der Netzbetreiber bestellen darf, 0 bis 1 |
+| `events.webhooks`, `events.webhook_secret` | — | Wohin Angebote gehen, und das Geheimnis, das sie signiert |
+| `events.inbound_secrets` | — | Geheimnisse, die an flexpool gesendete Ereignisse signieren dürfen |
+
+Der Zustand liegt im Speicher: Ein Neustart vergisst Entwürfe und Ergebnisse.

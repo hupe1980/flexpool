@@ -1,4 +1,4 @@
-//! The edge file: how real assets are reached, read-only (feature 005).
+//! The edge file: how real assets are reached, read-only.
 //!
 //! ```toml
 //! [[sunspec]]                    # a SunSpec inverter or battery over Modbus TCP

@@ -1,11 +1,34 @@
 //! `check-publication`: published files never point into the internal notes (`concepts/`) or
-//! specifications (`specs/`), which readers of the repository do not have.
+//! specifications (`specs/`), which readers of the repository do not have, nor cite them by
+//! the names they go by there ("constitution IV", "research R4", "spec 006", the local
+//! `FEEDBACK_*.md` reports). A reader should find the rule itself, not a pointer to it.
 
 use std::path::{Path, PathBuf};
 
 use crate::{Finding, files, is_rust, relative};
 
-const INTERNAL: &[&str] = &["concepts/", "specs/"];
+const INTERNAL: &[&str] = &["concepts/", "specs/", "FEEDBACK_"];
+
+/// Phrases that cite an internal document by name; each is followed by a number.
+const CITATIONS: &[&str] = &[
+    "constitution ",
+    "Constitution ",
+    "research R",
+    "(spec 0",
+    "(spec 1",
+];
+
+/// Whether `line` cites an internal document: a citation phrase directly followed by a
+/// roman numeral or a digit.
+fn cites(line: &str) -> Option<&'static str> {
+    CITATIONS.iter().copied().find(|c| {
+        line.match_indices(c).any(|(i, m)| {
+            line[i + m.len()..].chars().next().is_some_and(|ch| {
+                ch.is_ascii_digit() || "IVX".contains(ch) || m.ends_with('0') || m.ends_with('1')
+            })
+        })
+    })
+}
 
 fn published(root: &Path) -> Vec<(PathBuf, bool)> {
     let mut out: Vec<(PathBuf, bool)> = [
@@ -56,6 +79,16 @@ pub fn check(root: &Path) -> Vec<Finding> {
             let t = line.trim_start();
             if docs_only && !(t.starts_with("///") || t.starts_with("//!")) {
                 continue;
+            }
+            if let Some(c) = cites(line) {
+                findings.push(Finding {
+                    path: relative(root, &file),
+                    line: i + 1,
+                    message: format!(
+                        "published text cites an internal document (`{}…`); state the rule instead",
+                        c.trim_end()
+                    ),
+                });
             }
             for internal in INTERNAL {
                 if line.contains(internal) {
