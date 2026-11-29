@@ -208,6 +208,7 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
                 max_priority: resolved.text("alarms.webhook_priority").parse().unwrap_or(2),
                 desk_url: Some(resolved.text("alarms.desk_url")).filter(|u| !u.is_empty()),
                 sandbox: sandbox.is_some(),
+                source: crate::event_source(&resolved),
             }) {
                 Ok(p) => Some(p),
                 Err(e) => {

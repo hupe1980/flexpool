@@ -699,6 +699,7 @@ name = "flexpool-service"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "getrandom 0.4.3",
  "http",
  "hyper",
  "hyper-util",

@@ -22,3 +22,8 @@ base_url = "https://hupe1980.github.io/flexpool"
 [sandbox]
 scenario     = ""       # a scenario file replays a market day on a test clock (empty: off)
 allow_remote = false    # scenario mode on a non-loopback address needs this set explicitly
+
+[events]
+# The CloudEvents source: a URI naming this deployment, so source + id is unique across the
+# stack. Required once events are sent (paging, the flexibility market, erasure confirmations).
+source = ""             # e.g. "https://estate.example/tenants/swm/flexpool"

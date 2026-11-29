@@ -1955,6 +1955,7 @@ mod alarms_api {
             max_priority: 2,
             desk_url: Some("https://desk.example".into()),
             sandbox,
+            source: "https://estate.example/tenants/swm/flexpool".into(),
         })
         .unwrap()
     }
@@ -1996,7 +1997,7 @@ mod alarms_api {
         let p = pager(&url, false);
         tokio::spawn(std::sync::Arc::clone(&p).run());
         let (r, def) = raised("alarm.pool-availability");
-        p.page(&r, &def, "Pool Süd", 1, r.body.at, 4);
+        p.page(&r, &def, "Pool Süd", 1, r.body.at, 4, false);
         until(5, || !got.0.lock().unwrap().is_empty()).await;
         let (headers, body) = got.0.lock().unwrap()[0].clone();
         standardwebhooks::Webhook::new(SECRET)
@@ -2033,6 +2034,22 @@ mod alarms_api {
             headers["webhook-id"].to_str().unwrap(),
             e["id"].as_str().unwrap()
         );
+        // The catalogue's attributes (CE-1, CE-3, CE-5, CE-6, CE-8).
+        assert_eq!(
+            e["dataschema"],
+            "https://hupe1980.github.io/flexpool/schemas/events/v1/de.flexpool.alarm.raised.json"
+        );
+        assert_eq!(e["source"], "https://estate.example/tenants/swm/flexpool");
+        assert_eq!(e["dataclassification"], "internal");
+        assert_eq!(e["partitionkey"], e["subject"]);
+        let started =
+            flexpool_service::trace::Trace::parse(e["traceparent"].as_str().unwrap()).unwrap();
+        let hop = flexpool_service::trace::Trace::parse(headers["traceparent"].to_str().unwrap())
+            .unwrap();
+        assert_eq!(
+            hop.trace_id, started.trace_id,
+            "the request is a span of the event's trace"
+        );
         until(5, || {
             p.deliveries()
                 .first()
@@ -2040,7 +2057,7 @@ mod alarms_api {
         })
         .await;
         let (r3, def3) = raised("alarm.asset-offline");
-        p.page(&r3, &def3, "x", 3, r3.body.at, 1);
+        p.page(&r3, &def3, "x", 3, r3.body.at, 1, false);
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(got.0.lock().unwrap().len(), 1, "P3 is not paged");
     }
@@ -2052,7 +2069,7 @@ mod alarms_api {
         let p = pager(&url, false);
         tokio::spawn(std::sync::Arc::clone(&p).run());
         let (r, def) = raised("alarm.pool-availability");
-        p.page(&r, &def, "Pool Süd", 1, r.body.at, 4);
+        p.page(&r, &def, "Pool Süd", 1, r.body.at, 4, false);
         until(5, || {
             p.deliveries()
                 .first()
@@ -2067,7 +2084,7 @@ mod alarms_api {
         let (url, got) = receiver(vec![204]).await;
         let sandbox = pager(&url, true);
         tokio::spawn(std::sync::Arc::clone(&sandbox).run());
-        sandbox.page(&r, &def, "Pool Süd", 1, r.body.at, 4);
+        sandbox.page(&r, &def, "Pool Süd", 1, r.body.at, 4, false);
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert!(got.0.lock().unwrap().is_empty());
         assert_eq!(
@@ -2099,7 +2116,7 @@ mod alarms_api {
         let p = pager(&url, false);
         tokio::spawn(std::sync::Arc::clone(&p).run());
         let (r, def) = raised("alarm.pool-availability");
-        p.page(&r, &def, "Pool Süd", 1, r.body.at, 4);
+        p.page(&r, &def, "Pool Süd", 1, r.body.at, 4, false);
         until(10, || {
             p.deliveries()
                 .iter()
@@ -2133,7 +2150,7 @@ mod alarms_api {
         let p = pager("https://pager.example/hook", false);
         let (r, def) = raised("alarm.pool-availability");
         for _ in 0..2_000 {
-            p.page(&r, &def, "Pool Süd", 1, r.body.at, 4);
+            p.page(&r, &def, "Pool Süd", 1, r.body.at, 4, false);
         }
         let all = p.deliveries();
         let pending = all
@@ -2320,7 +2337,7 @@ mod alarms_api {
         );
         assert_eq!(p.urls(), vec!["https://hooks.example/…".to_owned()]);
         let (r, def) = raised("alarm.pool-availability");
-        p.page(&r, &def, "Pool Süd", 1, r.body.at, 4);
+        p.page(&r, &def, "Pool Süd", 1, r.body.at, 4, false);
         let d = &p.deliveries()[0];
         assert_eq!(d.url, "https://hooks.example/…");
         let shown = serde_json::to_string(&p.deliveries()).unwrap() + &format!("{p:?}");
@@ -2330,6 +2347,28 @@ mod alarms_api {
         );
     }
 
+    /// CE-1: events that leave need a source naming the deployment, and it is a URI.
+    #[test]
+    fn sending_events_needs_a_source_that_names_the_deployment() {
+        let run = |source: Option<&str>| {
+            let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_flexpoold"));
+            c.args(["check-config"])
+                .env("FLEXPOOL_ALARMS_WEBHOOKS", "https://pager.example/hook")
+                .env("FLEXPOOL_ALARMS_WEBHOOK_SECRET", SECRET)
+                .env_remove("FLEXPOOL_CONFIG");
+            if let Some(s) = source {
+                c.env("FLEXPOOL_EVENTS_SOURCE", s);
+            }
+            c.output().unwrap()
+        };
+        for bad in [None, Some("flexpoold")] {
+            let out = run(bad);
+            assert_eq!(out.status.code(), Some(2), "{bad:?}");
+            assert!(String::from_utf8_lossy(&out.stderr).contains("events.source"));
+        }
+        assert!(run(Some("https://estate.example/tenants/swm/flexpool")).status.success());
+    }
+
     /// alarms/SR-006: check-config never prints the webhook secret.
     #[test]
     fn sr_006_the_webhook_secret_is_redacted() {
@@ -2337,6 +2376,7 @@ mod alarms_api {
             .args(["check-config"])
             .env("FLEXPOOL_ALARMS_WEBHOOKS", "https://pager.example/hook")
             .env("FLEXPOOL_ALARMS_WEBHOOK_SECRET", SECRET)
+            .env("FLEXPOOL_EVENTS_SOURCE", "https://estate.example/tenants/swm/flexpool")
             .env_remove("FLEXPOOL_CONFIG")
             .output()
             .unwrap();

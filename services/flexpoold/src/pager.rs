@@ -1,11 +1,14 @@
 //! Paging (spec 006 US4): alarm transitions as CloudEvents 1.0, signed per Standard Webhooks, to
-//! the configured webhooks — retried, logged, resendable, and never from the sandbox.
+//! the configured webhooks: retried, logged, resendable, and never from the sandbox. Envelopes
+//! come from the event catalogue ([`crate::events`]), so every page carries its `dataschema`,
+//! classification and the deployment's `source`.
 //!
 //! - URLs come only from configuration and must be HTTPS (loopback may be HTTP); redirects are
 //!   not followed (alarms/SR-005).
 //! - Every request carries `webhook-id`, `webhook-timestamp` and a `v1` signature over
 //!   `id.timestamp.body` with the configured secret (alarms/SR-006).
 //! - At most 1,000 deliveries wait; the oldest is dropped and logged (alarms/SR-007).
+//! - Each alarm starts a trace; the request carries a span of it in `traceparent` (CE-8).
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -13,6 +16,7 @@ use std::time::Duration;
 
 use flexpool_alarms::Record;
 use flexpool_rules::AlarmDef;
+use flexpool_service::trace::{TRACEPARENT, Trace};
 use serde::Serialize;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -42,6 +46,8 @@ pub struct PagerConfig {
     pub desk_url: Option<String>,
     /// Scenario mode: nothing is sent.
     pub sandbox: bool,
+    /// The CloudEvents `source`: a URI naming this deployment (`events.source`, CE-1).
+    pub source: String,
 }
 
 impl std::fmt::Debug for PagerConfig {
@@ -138,6 +144,9 @@ pub struct Delivery {
     pub created_at: i64,
     #[serde(skip)]
     body: String,
+    /// The trace the event started; each attempt sends a new span of it.
+    #[serde(skip)]
+    trace: Trace,
 }
 
 #[derive(Debug, Default)]
@@ -219,7 +228,9 @@ impl Pager {
         }))
     }
 
-    /// Queues the event for a journal record (raised or cleared) of an alarm of type `def`.
+    /// Queues the event for a journal record (raised or cleared) of an alarm of type `def`;
+    /// `in_home` when the alarm is about one unit in a home (personal data, CE-6).
+    #[expect(clippy::too_many_arguments, reason = "one page is these facts")]
     pub fn page(
         &self,
         record: &Record,
@@ -228,11 +239,12 @@ impl Pager {
         priority: u8,
         raised_at: i64,
         affected: u32,
+        in_home: bool,
     ) {
         let Some(kind) = record.kind() else { return };
         let event_type = match kind {
-            flexpool_alarms::Kind::Raised => "de.flexpool.alarm.raised",
-            flexpool_alarms::Kind::Cleared => "de.flexpool.alarm.cleared",
+            flexpool_alarms::Kind::Raised => crate::events::ALARM_RAISED,
+            flexpool_alarms::Kind::Cleared => crate::events::ALARM_CLEARED,
             _ => return,
         };
         if priority > self.cfg.max_priority || self.cfg.urls.is_empty() {
@@ -253,26 +265,37 @@ impl Pager {
                 query_value(&alarm)
             )
         });
-        let body = serde_json::json!({
-            "specversion": "1.0",
-            "id": event_id,
-            "source": "flexpoold",
-            "type": event_type,
-            "time": rfc3339(record.body.at),
-            "subject": alarm,
-            "datacontenttype": "application/json",
-            "data": {
-                "alarm": alarm,
-                "priority": priority,
-                "title": text(&def.title),
-                "action": text(&def.action),
-                "respond_minutes": def.respond_minutes,
-                "since": rfc3339(raised_at),
-                "affected": affected,
-                "link": link,
-            },
-        })
-        .to_string();
+        let mut data = serde_json::json!({
+            "alarm": alarm,
+            "priority": priority,
+            "title": text(&def.title),
+            "action": text(&def.action),
+            "respond_minutes": def.respond_minutes,
+            "since": rfc3339(raised_at),
+            "affected": affected,
+        });
+        if let (Some(link), Some(d)) = (link, data.as_object_mut()) {
+            d.insert("link".into(), link.into());
+        }
+        let trace = Trace::new();
+        let built = crate::events::envelope(crate::events::Event {
+            name: event_type,
+            id: &event_id,
+            source: &self.cfg.source,
+            subject: &alarm,
+            time: &rfc3339(record.body.at),
+            data,
+            cause: None,
+            trace: Some(trace),
+            in_home,
+        });
+        let body = match built {
+            Ok(e) => e.to_string(),
+            Err(e) => {
+                tracing::error!(alarm, error = %e, "alarm not paged: the event does not build");
+                return;
+            }
+        };
         let mut st = lock(&self.state);
         for url in &self.cfg.urls {
             st.next_id += 1;
@@ -291,6 +314,7 @@ impl Pager {
                 next_at: Some(now()),
                 created_at: now(),
                 body: body.clone(),
+                trace,
             };
             if self.cfg.sandbox {
                 d.status = Status::NotSent;
@@ -392,6 +416,7 @@ impl Pager {
             .header("webhook-id", &d.event_id)
             .header("webhook-timestamp", ts.to_string())
             .header("webhook-signature", signature)
+            .header(TRACEPARENT, d.trace.child().traceparent())
             .body(d.body.clone())
             .send()
             .await

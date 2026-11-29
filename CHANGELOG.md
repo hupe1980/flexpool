@@ -12,9 +12,19 @@ All notable changes are documented here. The format follows
   personal data. `assets.csv` takes an optional `congestion_point` column, the UFTP entity address
   an asset sits behind. The demo marks its household owner and puts its homes behind one
   congestion point per region.
+- One event catalogue (`flexpoold` `events`): every type flexpoold emits, with its `dataschema` and
+  classification, and the one envelope builder; an undeclared type cannot leave. Alarm pages carry
+  `dataschema` (closed schemas under `site/static/schemas/events/v1/`), `partitionkey`,
+  `dataclassification` (`internal`; `confidential`, GDPR, `standard` for a unit in a home) and the
+  deployment's `source` from the new `events.source` setting, required once events are sent.
+  Inbound events are selected by `dataschema` alone and refused without a known classification.
+- W3C Trace Context: every request takes its caller's `traceparent` or starts a trace, named on its
+  log span; each page starts a trace, carried as the event's `traceparent` and sent hop by hop.
 
 ### Changed
 
+- Alarm pages: `source` is a URI naming the deployment (was the word `flexpoold`), and `data.link`
+  is left out when no desk URL is configured (was `null`).
 - The command line is the `flexpool` crate (was `flexpool-cli`) and no longer links the daemon:
   `serve` and `check-config` are `flexpoold serve` and `flexpoold check-config`. Both binaries read
   the portfolio, scenarios and the alarm journal through the new `flexpool-files` crate, and the

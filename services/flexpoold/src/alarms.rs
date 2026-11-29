@@ -336,6 +336,11 @@ impl Alarms {
                 .unwrap_or(def.priority);
             let raised_at = alarm.map_or(r.body.at, |a| a.raised_at);
             let affected = r.body.affected.or(alarm.map(|a| a.affected)).unwrap_or(1);
+            let portfolio = self.telemetry.portfolio();
+            let in_home = flexpool_core::AssetId::parse(subject)
+                .ok()
+                .and_then(|id| portfolio.asset(&id))
+                .is_some_and(|a| portfolio.in_home(a));
             pager.page(
                 r,
                 def,
@@ -343,6 +348,7 @@ impl Alarms {
                 priority,
                 raised_at,
                 affected,
+                in_home,
             );
         }
     }

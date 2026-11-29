@@ -11,6 +11,7 @@ pub mod book;
 pub mod cli;
 pub mod commands;
 pub mod desk;
+pub mod events;
 pub mod forecast;
 pub mod pager;
 pub mod plan;
@@ -135,6 +136,13 @@ pub const DAEMON_SETTINGS: &[Setting] = &[
     Setting {
         key: "sandbox.scenario",
         help: "Scenario file to replay (empty: no sandbox)",
+        default: Some(""),
+        secret: false,
+        kind: Kind::Text,
+    },
+    Setting {
+        key: "events.source",
+        help: "CloudEvents source: a URI naming this deployment, e.g. https://estate.example/tenants/swm/flexpool (required once events are sent)",
         default: Some(""),
         secret: false,
         kind: Kind::Text,
@@ -278,6 +286,20 @@ pub fn cross_check(r: &Resolved) -> Vec<ConfigProblem> {
             message: "not a Standard Webhooks secret (whsec_ followed by base64)".into(),
         });
     }
+    let source = r.text("events.source");
+    if !source.is_empty() && !events::is_uri(&source) {
+        problems.push(ConfigProblem {
+            key: "events.source".into(),
+            source: Some(source_of("events.source")),
+            message: format!("{source:?} is not a URI; name the deployment, e.g. https://estate.example/tenants/swm/flexpool"),
+        });
+    } else if source.is_empty() && !webhooks.is_empty() && scenario.is_empty() {
+        problems.push(ConfigProblem {
+            key: "events.source".into(),
+            source: Some(source_of("events.source")),
+            message: "events are sent, so they need a source naming this deployment (CE-1), e.g. https://estate.example/tenants/swm/flexpool".into(),
+        });
+    }
     let desk = r.text("desk.dir");
     if !desk.is_empty() && !desk::is_desk(std::path::Path::new(&desk)) {
         let source = r
@@ -294,6 +316,20 @@ pub fn cross_check(r: &Resolved) -> Vec<ConfigProblem> {
         });
     }
     problems
+}
+
+/// The CloudEvents `source` of this deployment: `events.source`, or in scenario mode, which sends
+/// nothing, `urn:flexpool:sandbox`; unset otherwise only when nothing is sent.
+#[must_use]
+pub fn event_source(r: &Resolved) -> String {
+    let source = r.text("events.source");
+    if !source.is_empty() {
+        source
+    } else if !r.text("sandbox.scenario").is_empty() {
+        "urn:flexpool:sandbox".into()
+    } else {
+        "urn:flexpool:unconfigured".into()
+    }
 }
 
 /// The webhook URLs configured in `alarms.webhooks`.
