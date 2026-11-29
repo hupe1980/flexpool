@@ -1,0 +1,170 @@
+# Changelog
+
+All notable changes are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org/). Before 1.0, any minor version may break.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-11-29
+
+### Added
+
+- Imbalance: *Jetzt* in *Lieferung* — the running quarter projected from live values, the batteries
+  off their setpoint or silent, and for the next hour the expected deviation with paper proposals (buy
+  a shortfall, sell a surplus, on the volume step, day-ahead price as indication); silent batteries are
+  unknown, never short. The delivery view carries `outlook` per pool.
+- `alarm.delivery-deviation` is raised from the projection within a minute (demo: 18:46 instead of
+  19:00), still one alarm per cause.
+
+- Begründung: *Warum?* on every order in *Plan* (`GET /api/v1/plan/day-ahead/why`) — one paragraph
+  from the facts: forecast quantiles, the scenario range behind the limit, water value, state of charge,
+  the binding limits, and the rules applied with their sources; a template, never a model.
+- The release is a `key=value` decision record (model, risk, issue time, settings, rule-pack
+  fingerprint, order fingerprint); *Nachrechnen* (`GET /api/v1/book/day-ahead/replay`) recomputes it
+  from the journal alone and names what differs.
+- Plan steps carry the scenario range (`low`, `high`).
+
+- Delivery: *Lieferung* in *Buch* and `GET /api/v1/book/day-ahead/delivery` — per pool and completed
+  quarter hour the Fahrplan against the batteries' good measured power, the measured share, the
+  deviation and its value at the day-ahead price (an orientation; reBAP comes after delivery).
+- The alarm `alarm.delivery-deviation` (P2, 15 min): a pool off its schedule by more than 10 % of its
+  battery power, or measured below 90 % while scheduled.
+- The sandbox batteries follow the released, filled Fahrplan (pro rata, starting half full, with
+  losses); the fault kind `tripped` (online, reporting, 0 kW); the demo trips BESS Kiel during the
+  evening discharge.
+
+- Book: *Buch* (`g b`) and `/api/v1/book/…` — pre-trade checks (largest order, worst-case purchase of
+  the day, price limits, market time units, gate, halt) evaluated on the server in the same critical
+  section as the release; the release of one plan's orders, journaled with who, plan key and a
+  SHA-256 digest of the order set; the kill switch (`POST /api/v1/book/halt`, `/resume`, each with a
+  reason) withdrawing released orders whose gate is open, with a red banner on every view; after the
+  auction positions and paper P&L per pool and the Fahrplan as formula-neutral CSV. Settings
+  `book.max_order_mw` (also the plan's power limit) and `book.max_day_buy_eur`.
+- Journal kinds `released`, `withdrawn`, `halted`, `resumed`; the halt state is folded from the journal
+  and survives restarts; the handover lists trading events under *Handel*.
+- Problem code `conflict` (409).
+
+### Fixed
+
+- The sound toggle's word shows only on wide screens (its icon carries it), so the desk header fits
+  on one line at 1280 px with the new views.
+- Cross-site protection no longer depends on `http.allowed_hosts`: a state-changing request marked
+  `Sec-Fetch-Site: cross-site`, or with an `Origin` other than the request's own host, is refused even
+  when no allow-list is configured (found while testing the book's release).
+- A 409 produced by a handler was rendered as `code: internal`: every code now round-trips through its
+  status (tested for all codes).
+
+- Plan (`flexpool-plan`): a day-ahead plan per battery pool — 200 Gaussian-copula scenarios from the
+  forecast quantiles (correlated like the forecast's own errors), one linear programme per pool
+  maximising (1 − β)·expected revenue + β·CVaR 10 % (risk *neutral*, *balanced*, *cautious*) under
+  hard power, energy and efficiency limits, solved by Clarabel; water values from the duals; one
+  protective limit order per quarter hour, quantised by the dated volume and price rules; committed at
+  the gate; executed on paper after publication and compared with perfect foresight.
+  `GET /api/v1/plan/day-ahead`, `GET …/backtest` (14 days), cached (`x-flexpool-cache`), one solve at a
+  time; settings `plan.round_trip_percent` and `plan.cycle_cost`.
+- The desk: *Plan* (`g p`) with figures, the reason in one sentence, aligned price, power and
+  state-of-charge charts, the orders, the result and the 14-day capture; risk and model in the URL.
+- `flexpool-forecast`: `error_lag1`, the forecast errors' time correlation.
+
+- Forecast (`flexpool-forecast`): day-ahead price forecasts as five quantiles (10–90 %) per market
+  time unit — `naive-day`, `naive-week` (the reference) and `blend`, with split-conformal bands from
+  28 days of errors per Berlin hour; DST-correct. Scored by pinball loss, 80/50 % coverage, median
+  error and skill on a rolling origin, each day as of its own gate. `GET /api/v1/forecasts/day-ahead`,
+  `GET …/ladder`, and `POST` for external models: server-timed, owned by their first submitter,
+  validated against the day's rules and price limits, late ones shown but never scored.
+- The sandbox's synthetic market generates a price history (`history_days`, default 28, at most 60).
+- The desk: the *Zeitstrahl* draws the forecast fan before publication and the prices over it after,
+  says in one sentence how the forecast did, compares every model over 14 days and keeps the chosen
+  model in the URL (`?model=`).
+- `http.allowed_hosts` (default `localhost,127.0.0.1,::1`) and an origin check on state-changing
+  requests guard against DNS rebinding.
+
+- Alarms (`flexpool-alarms`, `rules/alarms.toml`): an alarm philosophy as dated rules citing ISA-18.2
+  and EEMUA 191 — five alarm types with priority, delays, cause, consequence, action and time to
+  respond in German and English; targets for rate, flood, chattering, standing and shelving.
+- An event-sourced alarm engine: delays dated by when the condition began, one alarm per cause,
+  asset alarms suppressed behind a connection that is down, acknowledge, shelve with a reason for at
+  most 8 h and automatic return; a SHA-256-chained journal (`alarms.journal`) that survives restarts,
+  refuses to start when altered and is checked by `flexpool alarms verify`.
+- Paging: CloudEvents 1.0 `de.flexpool.alarm.raised` / `.cleared` signed per Standard Webhooks to
+  `alarms.webhooks` (HTTPS, no redirects, never from the sandbox), retried for eight hours, logged and
+  resendable; `flexpool alarms secret`.
+- `GET /api/v1/alarms`, actions to acknowledge, shelve and unshelve, the handover with notes and
+  acceptance, the journal and deliveries; every action records who did it.
+- The desk: *Meldungen* (`g m`) with one-tap acknowledge, a shelve dialog, KPIs and history, usable
+  on a phone; *Übergabe* (`g u`), printable; an alarm tile on *Lage*; a nav badge and an opt-in tone;
+  outgoing deliveries in *Integrationen*.
+- Telemetry (`flexpool-telemetry`): power (feed-in positive) and battery state of charge with a
+  quality — current, stale, implausible, no data — decided at read time; a bounded live store
+  (latest, 15 minutes, two days of quarter-hour means); pool totals that count only good values and
+  say how many assets they include.
+- The sandbox simulates every asset of the portfolio on the test clock — deterministic, never ahead
+  of it — and scenario files can take assets offline or freeze them (`[[fault]]`;
+  `flexpool scenario check --portfolio`). The demo scenario carries two faults.
+- Real devices, read-only (`flexpool-adapters`): SunSpec over Modbus TCP (ems-drv) and
+  IEC 60870-5-104 (iec60870) declared in `edge.toml` next to the portfolio, checked with every
+  problem and its line; reconnects with backoff from 1 s to 60 s; no code path writes a register or
+  sends a command. `examples/edge/` shows both.
+- `GET /api/v1/telemetry`, `GET /api/v1/assets/{id}/telemetry`, `GET /api/v1/connections`; asset rows
+  carry their `quality` and the list filters by it.
+- The desk: live power, state of charge, age, quality and the day's curve in the *Anlagen* detail;
+  live totals and a link to assets without data on *Lage*; the new view *Integrationen*
+  (<kbd>g</kbd> <kbd>i</kbd>) with every connection's health.
+
+- The portfolio as code (`flexpool-portfolio`): owners, pools, reserve groups, technical units,
+  assets and slices in `portfolio.toml` + `assets.csv`; every problem reported at once with file,
+  line and column; MaLo, SR-ID and TR-ID check digits verified; 10 000 assets load in under 2 s.
+  `flexpool portfolio check|summary|demo`; a 400-asset demo portfolio in the container.
+- `GET /api/v1/portfolio`, `GET /api/v1/assets` (filter, search, cursor pages) and
+  `GET /api/v1/assets/{id}`; the desk view *Anlagen* with search (`/`), filters and a linkable
+  detail; a portfolio tile on *Lage*.
+- Authentication: trusted networks (default loopback), bearer tokens stored only as SHA-256
+  (`flexpool token new`), or a trusted proxy's identity header; problem code `unauthorized`. The
+  daemon refuses to listen beyond loopback without tokens unless trusted networks are explicit.
+- The desk: shortcuts never fire inside form controls and can be turned off; the shortcut sheet
+  returns focus; the price chart has a table alternative; no horizontal scrolling at 360 px.
+- The desk: *Lage* (connection, mode, next gate, day-ahead status, each with its age) and
+  *Zeitstrahl* (prices on a Berlin-time axis with gate markers and the now line), German and English,
+  light and dark, keyboard shortcuts, every view linkable; served by `flexpoold` from `desk.dir` with a
+  strict Content-Security-Policy; fixtures mode (`just dev-ui`); Playwright + axe tests in the gate.
+- Problem documents for `not-yet-known` carry `available_at`; the sandbox clock lists every event of
+  the day and says when it has `finished`.
+- Market rules as dated data (`rules/`): day-ahead time unit (60 min before delivery day
+  2025-10-01, 15 min from it), gate closures and publication, intraday auction gates, harmonised
+  price limits and order granularity — each citing a registered source; `cargo xtask check-citations`.
+- Sandbox: scenario files, a forward-only test clock that jumps between gates, bitemporal market
+  data that refuses reads from the future, a deterministic synthetic day and strict CSV import.
+- `flexpoold` scenario mode: `GET /api/v1/sandbox/clock`, `POST /api/v1/sandbox/clock/advance`,
+  `GET /api/v1/market/day-ahead/prices`; problem codes `invalid-request` and `not-yet-known`.
+- `flexpool scenario check|run`; the demo stack replays a bundled day.
+- `flexpool-core`: exact `Kw`, `Kwh`, `Eur`, `EurPerMwh`, `EurPerMwPerH`; the Europe/Berlin
+  quarter-hour calendar (92/96/100 quarters per day); portfolio identities; `quantize`, the single boundary from planner `f64` to market quantities.
+- `flexpool-service`: configuration from defaults, TOML and `FLEXPOOL_*` that reports every problem
+  at once with the source of each value and redacts secrets; RFC 9457 problem documents; an HTTP
+  server with body, time, header and concurrency limits and graceful shutdown.
+- `flexpoold`: `GET /healthz`, `GET /api/v1/openapi.json` (OpenAPI 3.1).
+- `flexpool` CLI: `serve`, `check-config`, `health`, `version`.
+- Container image (distroless, non-root) and a loopback-only compose file.
+- Repository guards and the `just ci` gate.
+
+### Changed
+
+- Security: flexpoold answers only to `http.allowed_hosts` and refuses cross-site state-changing
+  requests (DNS rebinding could otherwise make a web page a trusted loopback client); webhook URLs
+  are shown as scheme and host only, also in logs.
+- Alarms: a record is written before it counts (a full disk refuses the action instead of breaking
+  the journal); a torn last line is moved aside at start; a shelving survives its alarm clearing;
+  raises are never dated before the last clear or the start; evaluations are serialised and run off
+  the async workers; pages go out in parallel; the alert tone says when the browser blocks it; a
+  flood is *more than* ten alarms in ten minutes.
+- The simulator computes each value in constant time (the evening summary for 10,000 assets fell
+  from 2.2 s to milliseconds); the live store restarts a series after a clock step back, never treats a
+  value from the future as current, keeps the first loss as "offline since" and credits no outage time;
+  SunSpec allows one lost reply; the desk marks a value it can no longer refresh as stale and ages it.
+- Slice owners in `GET /api/v1/assets/{id}` are `{id, name}` objects.
+- `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
+- The site's German pages link to German pages.
+
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/hupe1980/flexpool/releases/tag/v0.1.0
