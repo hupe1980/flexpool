@@ -17,7 +17,7 @@ use crate::synthetic;
 /// operators read gate times.
 #[must_use]
 pub fn berlin(t: OffsetDateTime) -> String {
-    let local = metering::time::calendar::to_berlin(t);
+    let local = flexpool_core::calendar::to_berlin(t);
     let fmt = time::macros::format_description!(
         "[year]-[month]-[day] [hour]:[minute] [offset_hour sign:mandatory]:[offset_minute]"
     );

@@ -58,7 +58,7 @@ pub fn day_ahead(
     let mut out = Vec::new();
     let mut start = day.start();
     while start < day.end() {
-        let local = metering::time::calendar::to_berlin(start);
+        let local = flexpool_core::calendar::to_berlin(start);
         let hour = f64::from(local.hour()) + f64::from(local.minute()) / 60.0;
         let shape = 38.0 * bump(hour, 8.0, 1.6) + 55.0 * bump(hour, 19.0, 1.8)
             - (40.0 + 130.0 * sunniness * sunniness) * bump(hour, 13.0, 2.4)

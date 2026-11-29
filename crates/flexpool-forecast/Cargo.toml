@@ -12,7 +12,6 @@ publish.workspace      = true
 flexpool-core = { workspace = true }
 flexpool-rules = { workspace = true }
 flexpool-sim  = { workspace = true }
-metering      = { workspace = true }
 rust_decimal  = { workspace = true }
 serde         = { workspace = true }
 time          = { workspace = true }

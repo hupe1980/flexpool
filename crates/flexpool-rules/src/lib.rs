@@ -576,17 +576,17 @@ impl RuleBook {
         let date = day
             .checked_add(time::Duration::days(i64::from(day_offset)))
             .ok_or_else(missing)?;
-        let period = metering::DayBoundary::Strom.day(date).ok_or_else(missing)?;
+        let period = flexpool_core::calendar::BusinessDay::new(date).map_err(|_| missing())?;
         // The local wall-clock time on that Berlin day: walk from local midnight. Gates are never in
         // the repeated or skipped hour, so the offset at the gate is the offset of the instant found.
         let target = local_time - Time::MIDNIGHT;
         let mut instant = period.start() + target;
-        let local = metering::time::calendar::to_berlin(instant).time() - Time::MIDNIGHT;
+        let local = flexpool_core::calendar::to_berlin(instant).time() - Time::MIDNIGHT;
         if local != target {
             instant += target - local;
         }
         // A local time inside the skipped spring hour does not exist: refuse rather than guess.
-        if metering::time::calendar::to_berlin(instant).time() != local_time {
+        if flexpool_core::calendar::to_berlin(instant).time() != local_time {
             return Err(missing());
         }
         Ok((instant, e))

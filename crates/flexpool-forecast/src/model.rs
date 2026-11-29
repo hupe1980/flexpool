@@ -103,13 +103,13 @@ fn price(view: &View<'_>, t: OffsetDateTime) -> Option<f64> {
 /// back one hour.
 #[must_use]
 pub fn same_local_time(t: OffsetDateTime, days: i64) -> Option<OffsetDateTime> {
-    let local = metering::time::calendar::to_berlin(t);
+    let local = flexpool_core::calendar::to_berlin(t);
     let date = local.date().checked_sub(Duration::days(days))?;
     let wanted = local.time();
     let start = BusinessDay::new(date).ok()?.start();
     let mut candidate = start + (wanted - Time::MIDNIGHT);
     for _ in 0..2 {
-        let got = metering::time::calendar::to_berlin(candidate);
+        let got = flexpool_core::calendar::to_berlin(candidate);
         if got.date() == date && got.time() == wanted {
             return Some(candidate);
         }
@@ -120,7 +120,7 @@ pub fn same_local_time(t: OffsetDateTime, days: i64) -> Option<OffsetDateTime> {
 }
 
 fn local_hour(t: OffsetDateTime) -> u8 {
-    metering::time::calendar::to_berlin(t).hour()
+    flexpool_core::calendar::to_berlin(t).hour()
 }
 
 /// The empirical `level` quantile of sorted `xs` (linear interpolation, type 7).

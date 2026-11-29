@@ -27,7 +27,7 @@ flexpool-files     = { path = "crates/flexpool-files", version = "0.1.0" }
 
 # ── domain ─────────────────────────────────────────────────────────────────
 # The stack's DST-correct Europe/Berlin calendar (92/96/100 quarter-hours); reused, not re-implemented.
-metering     = { version = "0.26", default-features = false }
+metering     = { version = "0.29", default-features = false }
 # Exact money and energy; never f64 outside the quantisation boundary.
 rust_decimal = { version = "1.43", default-features = false, features = ["std", "serde-with-str"] }
 # Instants and dates; chrono is banned in clippy.toml.
@@ -44,8 +44,8 @@ serde_json   = "1"
 # IEC 60870-5-104 controlling station from the stack's kit; plain TCP (TLS with the first production site).
 iec60870 = { version = "0.2", default-features = false, features = ["std", "cs104", "tokio"] }
 # SunSpec over Modbus TCP: ems's sans-I/O driver; only FC03 reads in listening-only mode.
-ems-drv  = { version = "0.9", default-features = false, features = ["modbus"] }
-ems-core = { version = "0.9", default-features = false }
+ems-drv  = { version = "0.10", default-features = false, features = ["modbus"] }
+ems-core = { version = "0.10", default-features = false }
 
 # ── alarms: paging (research R6) ─────────────────────────────────────────
 # Standard Webhooks signing — the spec's reference library.

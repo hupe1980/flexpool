@@ -10,7 +10,6 @@ publish.workspace      = true
 
 [dependencies]
 flexpool-core = { workspace = true }
-metering      = { workspace = true }
 rust_decimal  = { workspace = true }
 serde         = { workspace = true }
 thiserror     = { workspace = true }

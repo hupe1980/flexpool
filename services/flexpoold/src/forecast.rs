@@ -167,7 +167,7 @@ impl Forecasts {
     pub(crate) fn default_day(&self) -> Date {
         match &self.sandbox {
             Some(s) => s.scenario().day,
-            None => metering::time::calendar::to_berlin(self.now())
+            None => flexpool_core::calendar::to_berlin(self.now())
                 .date()
                 .next_day()
                 .unwrap_or(Date::MIN),
@@ -372,7 +372,7 @@ async fn submit(
         return bad("day must be a date like 2025-10-02");
     };
     let now = f.now();
-    let today = metering::time::calendar::to_berlin(now).date();
+    let today = flexpool_core::calendar::to_berlin(now).date();
     if (day - today).whole_days().abs() > DAY_WINDOW {
         return bad(format!(
             "day {day} is more than {DAY_WINDOW} days from {today}"

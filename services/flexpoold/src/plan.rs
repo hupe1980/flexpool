@@ -723,7 +723,7 @@ pub(crate) fn parse(f: &Forecasts, q: &PlanParams) -> Result<(Date, String, Risk
             .filter(|d| BusinessDay::new(*d).is_ok())
             .ok_or_else(|| bad("day must be a date like 2025-10-02".to_owned()))?,
     };
-    let today = metering::time::calendar::to_berlin(f.now()).date();
+    let today = flexpool_core::calendar::to_berlin(f.now()).date();
     if (day - today).whole_days().abs() > crate::forecast::DAY_WINDOW {
         return Err(bad(format!(
             "day {day} is more than {} days from {today}",

@@ -23,6 +23,9 @@ All notable changes are documented here. The format follows
 
 ### Changed
 
+- Dependencies: `ems-core` and `ems-drv` 0.10, `metering` 0.29. `metering` now speaks `jiff`;
+  `flexpool_core::calendar` is the one place it is called (`to_berlin`, `BusinessDay`) and converts
+  exactly at that boundary, so the rest of flexpool stays on `time`.
 - Alarm pages: `source` is a URI naming the deployment (was the word `flexpoold`), and `data.link`
   is left out when no desk URL is configured (was `null`).
 - The command line is the `flexpool` crate (was `flexpool-cli`) and no longer links the daemon:

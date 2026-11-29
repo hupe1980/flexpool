@@ -122,7 +122,7 @@ impl Ladder {
         };
         // Delivery days with published prices, newest first, from tomorrow backwards.
         let mut days = Vec::new();
-        let mut date = metering::time::calendar::to_berlin(now).date().next_day();
+        let mut date = flexpool_core::calendar::to_berlin(now).date().next_day();
         for _ in 0..(window + 10) {
             let Some(d) = date else { break };
             if let Ok(b) = BusinessDay::new(d)

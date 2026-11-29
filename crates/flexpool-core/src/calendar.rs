@@ -6,10 +6,51 @@
 //!
 //! A [`Quarter`] is identified by its UTC start instant, so the two 02:00–02:15 local quarters of
 //! the autumn switch are distinct and ordered.
+//!
+//! `metering` speaks `jiff`; flexpool speaks `time`. This module is the one place the two meet:
+//! [`to_berlin`] and [`BusinessDay`] convert at the boundary, exactly (nanoseconds and civil
+//! dates), so no other crate calls `metering` for the calendar.
 
-use metering::{DayBoundary, Period};
+use metering::DayBoundary;
+use metering::jiff;
 use serde::Serialize;
-use time::{Date, Duration, OffsetDateTime};
+use time::{Date, Duration, Month, OffsetDateTime, UtcOffset};
+
+fn to_jiff_date(date: Date) -> Option<jiff::civil::Date> {
+    jiff::civil::Date::new(
+        i16::try_from(date.year()).ok()?,
+        i8::try_from(u8::from(date.month())).ok()?,
+        i8::try_from(date.day()).ok()?,
+    )
+    .ok()
+}
+
+fn from_jiff_date(date: jiff::civil::Date) -> Option<Date> {
+    let month = Month::try_from(u8::try_from(date.month()).ok()?).ok()?;
+    Date::from_calendar_date(i32::from(date.year()), month, u8::try_from(date.day()).ok()?).ok()
+}
+
+fn to_timestamp(instant: OffsetDateTime) -> Option<jiff::Timestamp> {
+    jiff::Timestamp::from_nanosecond(instant.unix_timestamp_nanos()).ok()
+}
+
+fn from_timestamp(instant: jiff::Timestamp) -> Option<OffsetDateTime> {
+    OffsetDateTime::from_unix_timestamp_nanos(instant.as_nanosecond()).ok()
+}
+
+/// `instant` as Europe/Berlin wall-clock time (CET or CEST), the same instant.
+///
+/// Outside the years the calendar knows, the instant is returned unchanged in UTC.
+#[must_use]
+pub fn to_berlin(instant: OffsetDateTime) -> OffsetDateTime {
+    to_timestamp(instant)
+        .map(metering::time::calendar::to_berlin)
+        .and_then(|zoned| {
+            let offset = UtcOffset::from_whole_seconds(zoned.offset().seconds()).ok()?;
+            Some(instant.to_offset(offset))
+        })
+        .unwrap_or_else(|| instant.to_offset(UtcOffset::UTC))
+}
 
 /// Fifteen minutes.
 pub const QUARTER: Duration = Duration::minutes(15);
@@ -29,7 +70,8 @@ pub enum CalendarError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BusinessDay {
     date: Date,
-    period: Period,
+    start: OffsetDateTime,
+    end: OffsetDateTime,
 }
 
 impl BusinessDay {
@@ -38,10 +80,13 @@ impl BusinessDay {
     /// # Errors
     /// [`CalendarError::Unsupported`] outside the supported years.
     pub fn new(date: Date) -> Result<Self, CalendarError> {
-        DayBoundary::Strom
-            .day(date)
-            .map(|period| Self { date, period })
-            .ok_or(CalendarError::Unsupported(date))
+        let period = to_jiff_date(date)
+            .and_then(|d| DayBoundary::Strom.day(d))
+            .ok_or(CalendarError::Unsupported(date))?;
+        match (from_timestamp(period.start()), from_timestamp(period.end())) {
+            (Some(start), Some(end)) => Ok(Self { date, start, end }),
+            _ => Err(CalendarError::Unsupported(date)),
+        }
     }
 
     /// The business day containing `instant`.
@@ -49,8 +94,9 @@ impl BusinessDay {
     /// # Errors
     /// [`CalendarError::Unsupported`] outside the supported years.
     pub fn containing(instant: OffsetDateTime) -> Result<Self, CalendarError> {
-        let date = DayBoundary::Strom
-            .day_of(instant)
+        let date = to_timestamp(instant)
+            .and_then(|t| DayBoundary::Strom.day_of(t))
+            .and_then(from_jiff_date)
             .ok_or(CalendarError::Unsupported(instant.date()))?;
         Self::new(date)
     }
@@ -64,13 +110,13 @@ impl BusinessDay {
     /// Start instant (UTC), inclusive.
     #[must_use]
     pub const fn start(&self) -> OffsetDateTime {
-        self.period.start()
+        self.start
     }
 
     /// End instant (UTC), exclusive.
     #[must_use]
     pub const fn end(&self) -> OffsetDateTime {
-        self.period.end()
+        self.end
     }
 
     /// Number of quarter-hours: 92, 96 or 100.
