@@ -50,6 +50,7 @@ key = "group_integrate"
 pages = ["api.md", "agents.md"]
 
 [translations]
+status_note = "<strong>Experimental</strong> · pre-1.0 · APIs can change between releases"
 nav_docs = "Docs"
 nav_start = "Getting started"
 nav_api = "API"
@@ -81,6 +82,7 @@ description = "flexpool ist ein quelloffenes virtuelles Kraftwerk für Aggregato
 generate_feeds = false
 
 [languages.de.translations]
+status_note = "<strong>Experimentell</strong> · vor 1.0 · Schnittstellen können sich zwischen Versionen ändern"
 nav_docs = "Doku"
 nav_start = "Erste Schritte"
 nav_api = "API"
