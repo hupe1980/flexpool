@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT OR Apache-2.0"
     },
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "paths": {
     "/api/v1/alarms": {
@@ -3740,7 +3740,7 @@
           "version": {
             "type": "string",
             "description": "Daemon version.",
-            "example": "0.3.0"
+            "example": "0.4.0"
           },
           "service": {
             "type": "string",

@@ -14,15 +14,14 @@ can be replayed.
 🔌 [API](https://hupe1980.github.io/flexpool/api/) ·
 📝 [Changelog](CHANGELOG.md)
 
-> **Experimental.** These are pre-1.0 releases. APIs can change. Test with your counterparties before production use.
+> 🧪 **Experimental.** Pre-1.0: APIs can change between releases. Everything runs end to end on
+> simulated and replayed market days; orders are paper orders, no exchange is connected, and
+> devices are only ever read. Test with your counterparties before production use.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/static/img/desk-plan-dark.en.webp">
   <img src="site/static/img/desk-plan.en.webp" alt="The flexpool desk's Plan view: for Pool Nord the revenue on paper against perfect foresight, the expected revenue with its range, one sentence on when the batteries charge and discharge, and charts of price, power and state of charge over the day.">
 </picture>
-
-> 🧪 **Pre-release.** Everything runs end to end on simulated and replayed market days.
-> Orders are paper orders: no exchange is connected, and devices are only ever read.
 
 ## 🚀 Quick start
 

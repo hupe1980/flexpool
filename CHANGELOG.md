@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
 ### Added
 
 - `flex-prognosis@1`: sending an offer first sends the pool plan for the whole day as the
@@ -21,7 +23,6 @@ All notable changes are documented here. The format follows
 - Retention follows `common/retention.md`: an offer an order accepted, its order and settlement
   are accounting vouchers kept until 31 December eight years after the year they were created;
   an offer no order accepted is no voucher, and an erased unit leaves it.
-
 - `flexibility` 0.3: the offer split weighs each battery by `EnergyEnvelope::steady_headroom`
   over the offered window, and the final band check reads `MisfitKind` (a left-out ISP is
   allowed, an offer outside its band or where none was asked is not). The demo's offer is
@@ -319,7 +320,8 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/hupe1980/flexpool/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hupe1980/flexpool/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/hupe1980/flexpool/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/hupe1980/flexpool/compare/v0.1.0...v0.2.0
