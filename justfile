@@ -94,6 +94,11 @@ desk-e2e: desk-build
     cargo build --locked -p flexpoold
     cd desk && npm run e2e
 
+# 📸 Screenshots of the desk on the demo for the README and the site (needs cwebp)
+screenshots: desk-build
+    cargo build --locked -p flexpoold
+    cd desk && npm run screenshots
+
 # 🖥  The desk on recorded fixtures — no backend, no Rust
 dev-ui:
     cd desk && npm ci --no-audit --no-fund && npm run dev:fixtures

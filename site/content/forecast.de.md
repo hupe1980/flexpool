@@ -10,6 +10,8 @@ Prognose an ihnen gemessen; so ist zu sehen, welchem Modell man trauen kann.
 
 ## Im Desk
 
+{{ <screenshot view="zeitstrahl" alt="Zeitstrahl: die Preise des Tages als Stufenlinie in den 50- und 80-%-Bändern der Prognose, die Gates als Marker, die Jetzt-Linie und eine Tabelle, die drei Prognosemodelle über 14 Tage bewertet." eager={true} lang="de" /> }}
+
 *Zeitstrahl* (<kbd>g</kbd> <kbd>z</kbd>) zeichnet die Prognose für den nachgespielten Tag, sobald es
 eine gibt — vor den Preisen. Nach der Veröffentlichung liegen die Preise über dem Fächer, und ein Satz
 sagt, wie gut die Prognose an diesem Tag war:

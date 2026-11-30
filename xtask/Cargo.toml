@@ -1,6 +1,6 @@
 [package]
 name        = "xtask"
-description = "flexpool repository guards: purity, publication, conversions, pins, notes, docs."
+description = "flexpool repository guards: purity, publication, conversions, pins, notes, docs, citations, layering."
 version.workspace      = true
 edition.workspace      = true
 rust-version.workspace = true

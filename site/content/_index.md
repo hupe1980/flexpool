@@ -10,7 +10,7 @@ demo_anchor = "with-docker-three-minutes"
 terminal_label = "Running the demo"
 terminal = """<span class="c">$</span> docker compose up -d --wait
 <span class="c">$</span> curl -s localhost:8080/healthz
-{"status":"ok","version":"0.2.0","service":"flexpoold"}
+{"status":"ok","version":"0.2.1","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run scenarios/demo.toml
 day       2025-10-02
 events
@@ -18,6 +18,9 @@ events
   2025-10-01 12:57 +02:00  published    da.prices
   2025-10-01 15:00 +02:00  gate closed  ida1.gate
 prices    96 intervals  mean 84.82 EUR/MWh"""
+desk_title = "The operator desk"
+desk_text = "Calm by default, loud on exception. Every value shows its age, every order has a reason, and nothing reaches a market until a person releases it."
+desk_alt = "The flexpool desk's Plan view: for Pool Nord the expected revenue with its range, one sentence on when the batteries charge and discharge, and aligned charts of price, power and state of charge over the day."
 features_title = "What flexpool does"
 flow_title = "From a forecast to a settled euro"
 standards_title = "Built on open standards"
@@ -91,6 +94,25 @@ text = "measured, quarter by quarter"
 [[extra.flow]]
 title = "Settle"
 text = "recomputed, digest compared"
+
+[[extra.shots]]
+view = "buch"
+title = "Book and delivery"
+text = "The release with its digest, positions after the auction, and the Fahrplan against measured power, with what to trade back."
+alt = "The Book view during delivery: 68 released orders with their digest, positions per pool, and a battery trip in Pool Nord with buy proposals for the next hour."
+
+[[extra.shots]]
+view = "zeitstrahl"
+title = "Timeline"
+text = "Day-ahead prices on one Berlin-time axis, the forecast fan beneath them, and every model scored over the last 14 days."
+alt = "The Timeline view: the day's prices as a step line inside the forecast's 50 % and 80 % bands, the gates as markers, and a table scoring three forecast models."
+
+[[extra.shots]]
+view = "anlagen"
+title = "Assets"
+text = "400 assets in two pools, searchable by id, MaLo, SR-ID or TR-ID, each with the quality of its latest value."
+alt = "The Assets view: pools on the left with their power and energy, and a table of batteries, heat pumps, EV chargers and PV systems with their current status."
+
 +++
 
 ## Why flexpool

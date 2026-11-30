@@ -21,7 +21,8 @@
     "budget": "node scripts/budget.ts",
     "drift": "node scripts/drift.ts",
     "check": "npm run gen:check && npm run typecheck && npm run lint && npm run guards && npm run test && npm run build && npm run budget && npm run drift",
-    "e2e": "node e2e/run.ts"
+    "e2e": "node e2e/run.ts",
+    "screenshots": "node scripts/screenshots.ts"
   },
   "dependencies": {
     "react": "19.3.1",

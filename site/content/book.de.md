@@ -9,6 +9,8 @@ die Freigabe ist der Datensatz, den ein Marktzugang senden wird.
 
 ## Im Desk
 
+{{ <screenshot view="buch" alt="Buch während der Lieferung: die Freigabe von 68 Geboten mit Prüfsumme, die Positionen nach der Auktion je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde." eager={true} lang="de" /> }}
+
 *Buch* (<kbd>g</kbd> <kbd>b</kbd>):
 
 - **Vorhandelsprüfungen** für den in *Plan* gewählten Plan (Modell und Risiko): größtes Gebot,
@@ -62,8 +64,3 @@ Tabellenkalkulation öffnen. Das ENTSO-E-Fahrplandokument gehört in makos AS4-F
 
 Während des Liefertags zeigt *Buch* den Fahrplan gegen die gemessene Leistung der Batterien, die
 Abweichung und ihren Wert — siehe [Lieferung](@/delivery.de.md).
-
-## Noch nicht
-
-Eigene Ungleichgewichtsprognose, der ESS-Fahrplan über mako, MaBiS und Abgleich mit Börse und Bank
-brauchen Marktzugang; sie bleiben auf der Roadmap.

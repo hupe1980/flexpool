@@ -6,6 +6,8 @@ description = "An alarm philosophy as rules (ISA-18.2 / EEMUA 191): one alarm pe
 An alarm in flexpool is something an operator must act on. Every alarm type says what happened, what
 it means if nobody acts, what to do, and how fast; everything else is an event in the history.
 
+{{ <screenshot view="meldungen" alt="Alarms: one medium alarm, 'Pool Nord: delivery deviates from the schedule', with the affected assets, the response time and the Acknowledge and Shelve buttons." eager={true} lang="en" /> }}
+
 ## Alarm types
 
 The types and their numbers are dated rules in `rules/alarms.toml`, citing ISA-18.2 and EEMUA 191 —

@@ -8,11 +8,15 @@ Container-Image tut das von Haus aus: nach `docker compose up` unter [localhost:
 
 ## Lage
 
+{{ <screenshot view="lage" alt="Lage: die offene Meldung, die Verbindung zu flexpoold, das Sandbox-Szenario, das nächste Gate mit Restzeit und Einspeisung, Bezug und gespeicherte Energie des Portfolios." dark={true} eager={true} lang="de" /> }}
+
 Was jetzt zählt, in fünf Sekunden lesbar: ob flexpoold erreichbar ist, in welchem Modus, das nächste
 Gate mit Restzeit und ob die Day-Ahead-Preise schon bekannt sind. Jeder Wert zeigt sein Alter; ältere
 Werte oder Werte bei getrennter Verbindung erscheinen als veraltet, nie als aktuell.
 
 ## Zeitstrahl
+
+{{ <screenshot view="zeitstrahl" alt="Zeitstrahl: die Preise des Tages als Stufenlinie in den 50- und 80-%-Bändern der Prognose, die Gates als Marker, die Jetzt-Linie und eine Tabelle, die drei Prognosemodelle über 14 Tage bewertet." lang="de" /> }}
 
 Der nachgespielte Tag auf einer Zeitachse in Berliner Zeit: Day-Ahead-Preise als Stufenlinie,
 gestrichelte Marken an jedem Gate, die Jetzt-Linie an der Testuhr. Vor der Veröffentlichung sagt der
@@ -23,6 +27,8 @@ letzten 14 Tage (dort wählbar; `?model=` in der URL) und Preise und Quantile al
 
 ## Plan
 
+{{ <screenshot view="plan" alt="Plan für Pool Nord: Papierergebnis gegen perfekte Voraussicht, erwarteter Erlös mit Spanne und schlechtesten 10 %, ein Satz zu den Lade- und Entladefenstern und Diagramme für Preis, Leistung und Ladezustand." lang="de" /> }}
+
 Je Batteriepool: erwarteter Erlös mit Spanne und schlechtesten 10 %, ein Satz, warum (Lade- und
 Entladefenster gegen den Wasserwert), drei übereinanderliegende Charts — Preis, Leistung, Ladezustand —
 und die Gebote als Tabelle. Risiko und Prognosemodell stehen in der URL; nach der Veröffentlichung
@@ -30,12 +36,16 @@ zeigt jeder Pool, was er gegen perfekte Voraussicht erzielt hat. Siehe [Plan](@/
 
 ## Buch
 
+{{ <screenshot view="buch" alt="Buch während der Lieferung: die Freigabe von 68 Geboten mit Prüfsumme, die Positionen nach der Auktion je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde." lang="de" /> }}
+
 Die Vorhandelsprüfungen des gewählten Plans, die Freigabe mit Prüfsumme, der Kill-Switch (ein rotes Band
 auf jeder Ansicht, solange angehalten) und nach der Auktion die Positionen je Pool und der Fahrplan als
 CSV; während der Lieferung der Fahrplan gegen das, was die Batterien geliefert haben
 ([Lieferung](@/delivery.de.md)). Siehe [Buch](@/book.de.md).
 
 ## Anlagen
+
+{{ <screenshot view="anlagen" alt="Anlagen: die zwei Pools mit Leistung und Energie und eine durchsuchbare Tabelle aus Speichern, Wärmepumpen, Ladepunkten und PV-Anlagen mit dem Status ihres letzten Werts." lang="de" /> }}
 
 Das [Portfolio](@/portfolio.de.md) als Liste: Summen je Pool, Filter für Pool und Art, ein Suchfeld für
 ID, MaLo, SR-ID und TR-ID. Eine Anlage öffnet ihr Detail — technische Einheit, Reservegruppe,
@@ -48,6 +58,8 @@ Qualität; die Lage-Kachel nennt Einspeisung, Bezug, gespeicherte Energie und wi
 den Summen stecken.
 
 ## Meldungen
+
+{{ <screenshot view="meldungen" alt="Meldungen: eine mittlere Meldung, „Pool Nord: Lieferung weicht vom Fahrplan ab“, mit betroffenen Anlagen, Reaktionszeit und den Knöpfen Quittieren und Zurückstellen." lang="de" /> }}
 
 Was Aufmerksamkeit braucht, eine Ursache nach der anderen — höchste Priorität zuerst, Priorität als
 Form und Wort (▲ hoch, ◆ mittel, ● niedrig), nie nur Farbe. Quittieren ist ein Tipp; aufgeklappt
@@ -63,6 +75,8 @@ Die Schichtübergabe aus dem Journal: aktive und zurückgestellte Meldungen, was
 ausgelöst und erledigt wurde, Notizen und die Übernahme der nächsten Schicht. Druckbar.
 
 ## Integrationen
+
+{{ <screenshot view="integrationen" alt="Integrationen: der Sandbox-Simulator, verbunden, mit seinen letzten Störungsmeldungen, und die ausgehende Alarmierung, die nicht eingerichtet ist." lang="de" /> }}
 
 Jede Verbindung zu Geräten: Protokoll und Adresse, verbunden oder getrennt und seit wann, Alter des
 letzten Werts, Zähler und die letzten Meldungen — „Anlage oder Leitung?“ beantwortet sich ohne
@@ -80,4 +94,5 @@ abschalten. Ansicht, Tag, Sprache, Filter und die gewählte Anlage stehen in der
 ## Entwickeln
 
 `just dev-ui` startet die Desk auf aufgezeichneten Daten ohne Backend; `just desk` und `just desk-e2e`
-prüfen sie, die End-to-End-Tests mit Playwright und axe in hell und dunkel.
+prüfen sie, die End-to-End-Tests mit Playwright und axe in hell und dunkel. `just screenshots` nimmt die Bilder
+dieser Seiten aus der Demo auf.

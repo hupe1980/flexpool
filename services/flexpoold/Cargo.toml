@@ -1,6 +1,6 @@
 [package]
 name        = "flexpoold"
-description = "flexpool planning-plane daemon: portfolio, forecasts, plan, bids, book, schedules, settlement and the operator API."
+description = "The flexpool daemon: the REST API and desk, MCP read tools, signed CloudEvents, the flexibility market and erasure, over portfolio, telemetry, alarms, forecast, plan, book and delivery."
 version.workspace      = true
 edition.workspace      = true
 rust-version.workspace = true

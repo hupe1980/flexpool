@@ -9,6 +9,8 @@ yet; the release is the record a market connection will send.
 
 ## In the desk
 
+{{ <screenshot view="buch" alt="Book during delivery: the release of 68 orders with its digest, positions after the auction per pool, and a battery trip in Pool Nord with buy proposals for the next hour." eager={true} lang="en" /> }}
+
 *Buch* (<kbd>g</kbd> <kbd>b</kbd>):
 
 - **Pre-trade checks** for the plan chosen in *Plan* (model and risk): largest order, largest purchase
@@ -63,8 +65,3 @@ belongs in mako's AS4 Fahrplan service; flexpool will hand its schedule over the
 
 During the delivery day *Buch* shows the Fahrplan against the batteries' measured power, the
 deviation and its value — see [Delivery](@/delivery.md).
-
-## Not yet
-
-An own-imbalance forecast, the ESS Fahrplan via mako, MaBiS and venue/bank reconciliation need market
-access; they stay on the roadmap.

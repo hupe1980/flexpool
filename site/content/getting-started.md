@@ -9,7 +9,7 @@ description = "Run flexpoold in three minutes with Docker, then from source."
 git clone https://github.com/hupe1980/flexpool && cd flexpool
 docker compose up -d --wait
 curl -s localhost:8080/healthz
-# {"status":"ok","version":"0.2.0","service":"flexpoold"}
+# {"status":"ok","version":"0.2.1","service":"flexpoold"}
 ```
 
 The daemon listens on `127.0.0.1:8080` only. Every response carries an `x-request-id`; every error
@@ -24,6 +24,8 @@ docker compose down
 ```
 
 The demo stack replays a market day on a test clock — see [Sandbox and scenarios](@/sandbox.md).
+
+{{ <screenshot view="lage" alt="Overview: the open alarm, the connection to flexpoold, the sandbox scenario, the next gate with the time remaining, and the portfolio's feed-in, consumption and stored energy." dark={true} lang="en" /> }}
 
 ## From source
 

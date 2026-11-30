@@ -10,6 +10,8 @@ flexpool has a market connection.
 
 ## In the desk
 
+{{ <screenshot view="plan" alt="Plan for Pool Nord: revenue on paper against perfect foresight, the expected revenue with its range and worst 10 %, one sentence on the charge and discharge windows, and charts of price, power and state of charge." dark={true} eager={true} lang="en" /> }}
+
 *Plan* (<kbd>g</kbd> <kbd>p</kbd>) shows each pool with batteries:
 
 - **Figures** — expected revenue, the range 80 % of scenarios fall in, and the mean of the worst 10 %.
@@ -84,5 +86,5 @@ An unknown risk is a `400`, an unknown model or a day without forecast a `404`. 
 ## Limits
 
 Day-ahead only, per pool, batteries only; units in a pool are dispatched together. One day at a time:
-the storage starts at half full and ends at least as full instead of valuing tomorrow. Intraday,
-linked orders and the split per unit follow with market access.
+the storage starts at half full and ends at least as full instead of valuing tomorrow.
+There is no intraday, no linked order and no split per unit.

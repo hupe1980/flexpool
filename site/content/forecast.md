@@ -10,6 +10,8 @@ model to trust.
 
 ## In the desk
 
+{{ <screenshot view="zeitstrahl" alt="Timeline: the day's prices as a step line inside the forecast's 50 % and 80 % bands, the gates as markers, the now line, and a table scoring three forecast models over 14 days." eager={true} lang="en" /> }}
+
 *Zeitstrahl* (<kbd>g</kbd> <kbd>z</kbd>) draws the forecast for the replayed day as soon as there is
 one — before the prices. After publication the prices are drawn over the fan, and one sentence says
 how the forecast did that day:

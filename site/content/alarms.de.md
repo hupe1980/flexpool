@@ -7,6 +7,8 @@ Eine Meldung in flexpool ist etwas, worauf jemand handeln muss. Jede Meldungsart
 ist, was folgt, wenn niemand handelt, was zu tun ist und wie schnell; alles andere ist ein Ereignis
 im Verlauf.
 
+{{ <screenshot view="meldungen" alt="Meldungen: eine mittlere Meldung, „Pool Nord: Lieferung weicht vom Fahrplan ab“, mit betroffenen Anlagen, Reaktionszeit und den Knöpfen Quittieren und Zurückstellen." eager={true} lang="de" /> }}
+
 ## Meldungsarten
 
 Arten und Zahlen sind datierte Regeln in `rules/alarms.toml` mit Verweis auf ISA-18.2 und EEMUA 191 —

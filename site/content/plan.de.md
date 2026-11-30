@@ -10,6 +10,8 @@ bleibt Papier, bis flexpool einen Marktzugang hat.
 
 ## Im Desk
 
+{{ <screenshot view="plan" alt="Plan für Pool Nord: Papierergebnis gegen perfekte Voraussicht, erwarteter Erlös mit Spanne und schlechtesten 10 %, ein Satz zu den Lade- und Entladefenstern und Diagramme für Preis, Leistung und Ladezustand." dark={true} eager={true} lang="de" /> }}
+
 *Plan* (<kbd>g</kbd> <kbd>p</kbd>) zeigt jeden Pool mit Batterien:
 
 - **Kennzahlen** — erwarteter Erlös, die Spanne, in der 80 % der Szenarien liegen, und der Mittelwert
@@ -90,4 +92,4 @@ gelöst. Ein unbekanntes Risiko ist ein `400`, ein unbekanntes Modell oder ein T
 
 Nur Day-Ahead, je Pool, nur Batterien; die Einheiten eines Pools fahren gemeinsam. Ein Tag zur Zeit:
 Der Speicher startet halb voll und endet mindestens so voll, statt den nächsten Tag zu bewerten.
-Intraday, verknüpfte Gebote und die Aufteilung je Einheit folgen mit dem Marktzugang.
+Es gibt kein Intraday, keine verknüpften Gebote und keine Aufteilung je Einheit.

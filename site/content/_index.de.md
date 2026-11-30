@@ -10,7 +10,7 @@ demo_anchor = "mit-docker-drei-minuten"
 terminal_label = "Die Demo starten"
 terminal = """<span class="c">$</span> docker compose up -d --wait
 <span class="c">$</span> curl -s localhost:8080/healthz
-{"status":"ok","version":"0.2.0","service":"flexpoold"}
+{"status":"ok","version":"0.2.1","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run scenarios/demo.toml
 day       2025-10-02
 events
@@ -18,6 +18,9 @@ events
   2025-10-01 12:57 +02:00  published    da.prices
   2025-10-01 15:00 +02:00  gate closed  ida1.gate
 prices    96 intervals  mean 84.82 EUR/MWh"""
+desk_title = "Der Leitstand"
+desk_text = "Ruhig im Normalfall, laut bei Abweichung. Jeder Wert zeigt sein Alter, jedes Gebot hat eine Begründung, und nichts geht an einen Markt, bevor ein Mensch freigibt."
+desk_alt = "Die Plan-Ansicht des flexpool-Leitstands: für Pool Nord der erwartete Erlös mit Spanne, ein Satz dazu, wann die Speicher laden und entladen, und darunter Preis, Leistung und Ladezustand über den Tag."
 features_title = "Was flexpool kann"
 flow_title = "Von der Prognose zum abgerechneten Euro"
 standards_title = "Auf offenen Standards gebaut"
@@ -91,6 +94,25 @@ text = "gemessen, Viertelstunde für Viertelstunde"
 [[extra.flow]]
 title = "Abrechnung"
 text = "nachgerechnet, Digest verglichen"
+
+[[extra.shots]]
+view = "buch"
+title = "Buch und Lieferung"
+text = "Die Freigabe mit Prüfsumme, die Positionen nach der Auktion und der Fahrplan gegen gemessene Leistung – mit dem, was nachzuhandeln ist."
+alt = "Die Buch-Ansicht während der Lieferung: 68 freigegebene Gebote mit Prüfsumme, Positionen je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde."
+
+[[extra.shots]]
+view = "zeitstrahl"
+title = "Zeitstrahl"
+text = "Day-Ahead-Preise auf einer Achse in Berliner Zeit, darunter der Prognosefächer, und jedes Modell über die letzten 14 Tage bewertet."
+alt = "Die Zeitstrahl-Ansicht: die Preise des Tages als Stufenlinie in den 50- und 80-%-Bändern der Prognose, die Gates als Marker und eine Tabelle, die drei Prognosemodelle bewertet."
+
+[[extra.shots]]
+view = "anlagen"
+title = "Anlagen"
+text = "400 Anlagen in zwei Pools, durchsuchbar nach Id, MaLo, SR-ID oder TR-ID, jede mit der Qualität ihres letzten Werts."
+alt = "Die Anlagen-Ansicht: links die Pools mit Leistung und Energie, rechts eine Tabelle aus Speichern, Wärmepumpen, Ladepunkten und PV-Anlagen mit ihrem aktuellen Status."
+
 +++
 
 ## Warum flexpool

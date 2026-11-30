@@ -8,6 +8,8 @@ by default, so `docker compose up` opens it at [localhost:8080](http://localhost
 
 ## Lage
 
+{{ <screenshot view="lage" alt="Overview: the open alarm, the connection to flexpoold, the sandbox scenario, the next gate with the time remaining, and the portfolio's feed-in, consumption and stored energy." dark={true} eager={true} lang="en" /> }}
+
 What matters now, readable in five seconds: whether flexpoold is reachable, which mode it runs in,
 the next gate and the time remaining, and whether the day-ahead prices are known yet. Every value
 shows its age; a value older than 15 seconds — or while flexpoold is unreachable — is drawn as
@@ -16,6 +18,8 @@ With a portfolio, its tile says what the pool does now — feed-in, consumption,
 and how many assets are in those totals; assets without data are one click away.
 
 ## Zeitstrahl
+
+{{ <screenshot view="zeitstrahl" alt="Timeline: the day's prices as a step line inside the forecast's 50 % and 80 % bands, the gates as markers, the now line, and a table scoring three forecast models over 14 days." lang="en" /> }}
 
 The replayed day on one time axis in Berlin time: the day-ahead prices as a step line, a dashed
 marker at every gate, the now line at the test clock. Before publication the chart says when prices
@@ -27,6 +31,8 @@ the forecast did. Below: the forecast quality of every model over the last 14 da
 
 ## Plan
 
+{{ <screenshot view="plan" alt="Plan for Pool Nord: revenue on paper against perfect foresight, the expected revenue with its range and worst 10 %, one sentence on the charge and discharge windows, and charts of price, power and state of charge." lang="en" /> }}
+
 Per battery pool: expected revenue with its range and worst 10 %, one sentence why (charge and
 discharge windows against the water value), three aligned charts — price, power, state of charge — and
 the orders as a table. Risk and forecast model are in the URL; after publication each pool shows what
@@ -34,11 +40,15 @@ it earned against perfect foresight. See [Plan](@/plan.md).
 
 ## Buch
 
+{{ <screenshot view="buch" alt="Book during delivery: the release of 68 orders with its digest, positions after the auction per pool, and a battery trip in Pool Nord with buy proposals for the next hour." lang="en" /> }}
+
 The pre-trade checks of the chosen plan, the release with its digest, the kill switch (a red banner on
 every view while halted) and, after the auction, positions per pool and the Fahrplan as CSV; during delivery the Fahrplan
 against what the batteries delivered ([Delivery](@/delivery.md)). See [Book](@/book.md).
 
 ## Anlagen
+
+{{ <screenshot view="anlagen" alt="Assets: the two pools with their power and energy, and a searchable table of batteries, heat pumps, EV chargers and PV systems with the status of their latest value." lang="en" /> }}
 
 The [portfolio](@/portfolio.md) as a list: totals per pool, filters for pool and kind, and one search
 field for id, MaLo, SR-ID and TR-ID. Selecting an asset opens its detail — technical unit, reserve
@@ -48,6 +58,8 @@ and the day so far as one bar per quarter hour. The list filters by quality too.
 portfolio the view says how to configure one.
 
 ## Meldungen
+
+{{ <screenshot view="meldungen" alt="Alarms: one medium alarm, 'Pool Nord: delivery deviates from the schedule', with the affected assets, the response time and the Acknowledge and Shelve buttons." lang="en" /> }}
 
 What needs attention, one cause at a time — highest priority first, priority as shape and word
 (▲ high, ◆ medium, ● low), never colour alone. Acknowledging is one tap; details fold out with what to
@@ -64,6 +76,8 @@ The shift handover, generated from the journal: active and shelved alarms, what 
 cleared during the shift, notes, and the incoming operator's acceptance. It prints.
 
 ## Integrationen
+
+{{ <screenshot view="integrationen" alt="Integrations: the sandbox simulator, connected, with its recent fault messages, and the outgoing paging, which is not set up." lang="en" /> }}
 
 Every connection to devices: protocol and address, connected or down and since when, the age of the
 last value, counters and the last errors — so "is it the asset or the link?" has an answer without a
@@ -99,6 +113,7 @@ just dev-ui     # the desk on recorded fixtures — no backend, no Rust
 just dev-desk   # against a local flexpoold (vite proxies /api)
 just desk       # types, lint, guards, unit tests, build, size budget, token drift
 just desk-e2e   # Playwright + axe in light and dark against real flexpoold processes
+just screenshots  # the screenshots on this site, taken from the demo
 ```
 
 The desk reads only the daemon's public API; its types are generated from the committed OpenAPI

@@ -5,22 +5,29 @@ depots, plans them against day-ahead prices, offers their flexibility to grid op
 proves what was delivered. Every number is exact, every decision has a reason, and every step
 can be replayed.
 
-[Documentation](https://hupe1980.github.io/flexpool/) ·
-[Getting started](https://hupe1980.github.io/flexpool/getting-started/) ·
-[API](https://hupe1980.github.io/flexpool/api/) ·
-[Changelog](CHANGELOG.md)
+[![crates.io](https://img.shields.io/crates/v/flexpool.svg)](https://crates.io/crates/flexpool)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#-license)
+[![Rust 1.100](https://img.shields.io/badge/rust-1.100-orange.svg)](rust-toolchain.toml)
 
-> **Status: pre-release.** Everything below runs end to end on simulated and replayed market
-> days. Orders are paper orders: no exchange is connected, and devices are only ever read.
+📖 [Documentation](https://hupe1980.github.io/flexpool/) ·
+🚀 [Getting started](https://hupe1980.github.io/flexpool/getting-started/) ·
+🔌 [API](https://hupe1980.github.io/flexpool/api/) ·
+📝 [Changelog](CHANGELOG.md)
 
-## Try it
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/static/img/desk-plan-dark.en.webp">
+  <img src="site/static/img/desk-plan.en.webp" alt="The flexpool desk's Plan view: for Pool Nord the revenue on paper against perfect foresight, the expected revenue with its range, one sentence on when the batteries charge and discharge, and charts of price, power and state of charge over the day.">
+</picture>
 
-With Docker:
+> 🧪 **Pre-release.** Everything runs end to end on simulated and replayed market days.
+> Orders are paper orders: no exchange is connected, and devices are only ever read.
+
+## 🚀 Quick start
 
 ```sh
 git clone https://github.com/hupe1980/flexpool && cd flexpool
 docker compose up -d --wait
-open http://localhost:8080            # the operator desk
+open http://localhost:8080            # 🖥️ the operator desk
 ```
 
 The demo replays a market day on a test clock, with 400 assets in two pools. Some of the API:
@@ -30,29 +37,48 @@ curl -s localhost:8080/api/v1/portfolio                       # pools, assets, M
 curl -s 'localhost:8080/api/v1/plan/day-ahead?risk=cautious'   # schedule, water values, orders per pool
 curl -s localhost:8080/api/v1/book/day-ahead/delivery         # the Fahrplan against measured delivery
 curl -s -X POST localhost:8080/api/v1/sandbox/clock/advance \
-     -H 'content-type: application/json' -d '{"to":"next-gate"}'   # jump to the next market gate
+     -H 'content-type: application/json' -d '{"to":"next-gate"}'   # ⏩ jump to the next market gate
 ```
 
-From source, with Rust 1.100 and [`just`](https://just.systems): `just run` starts the
-daemon, `just ci` runs every check, `just install` puts the `flexpool` command on your path.
+🦀 **From source** (Rust 1.100, [`just`](https://just.systems)): `just run` starts the daemon,
+`just ci` runs every check.
 
-## What it does
+🧰 **The command line** checks portfolios, scenarios and alarm journals offline:
+
+```sh
+cargo install flexpool
+flexpool portfolio check portfolio/demo
+```
+
+## 🖥️ The desk
+
+Calm by default, loud on exception. Every value shows its age, every order has a reason, and
+nothing reaches a market until a person releases it. In German and English, light and dark.
 
 | | |
 |---|---|
-| **Portfolio as code** | Owners, pools, technical units and assets in `portfolio.toml` and `assets.csv`, checked down to every MaLo check digit |
-| **Telemetry** | Simulated in the sandbox, or read from SunSpec and IEC 60870-5-104 devices, read-only, with a quality on every value |
-| **Alarms** | One alarm per cause (ISA-18.2), acknowledged on a hash-chained journal, handed over between shifts, paged as signed CloudEvents |
-| **Forecast** | Day-ahead price quantiles, scored against published prices, with a place for your own model |
-| **Plan** | Scenarios and a storage optimiser with a risk knob: a schedule, water values and protective orders per battery pool |
-| **Book** | Pre-trade checks, a release a person makes, a kill switch, positions and the Fahrplan |
-| **Delivery** | The Fahrplan against measured power, the running quarter projected, and what to trade back |
-| **Explanations** | *Warum?* on every order from its facts; *Nachrechnen* recomputes any release from its journal record |
-| **Flexibility market** | UFTP 3.1 requests become offers built from the units behind a congestion point; every settlement is recomputed before it is accepted |
-| **Interfaces** | REST with OpenAPI 3.1, CloudEvents with published schemas, Standard Webhooks, read-only MCP tools, W3C Trace Context |
-| **Data protection** | Personal data declared on every event; `erasure@1` acted on and confirmed truthfully |
+| <img src="site/static/img/desk-buch.en.webp" alt="The Book view during delivery: 68 released orders with their digest, positions per pool, and a battery trip in Pool Nord with buy proposals for the next hour."> | <img src="site/static/img/desk-zeitstrahl.en.webp" alt="The Timeline view: the day's prices inside the forecast's 50 % and 80 % bands, the gates as markers, and a table scoring three forecast models."> |
+| 📒 **Book and delivery:** the release with its digest, positions after the auction, the Fahrplan against measured power | 📈 **Timeline:** prices, the forecast fan and every model scored over 14 days |
+| <img src="site/static/img/desk-lage.en.webp" alt="The Overview: the open alarm, the connection, the sandbox scenario, the next gate and the portfolio's feed-in and stored energy."> | <img src="site/static/img/desk-anlagen.en.webp" alt="The Assets view: two pools and a searchable table of batteries, heat pumps, EV chargers and PV systems with their status."> |
+| 🧭 **Overview:** what matters now, readable in five seconds | 🔋 **Assets:** 400 assets, searchable by id, MaLo, SR-ID or TR-ID |
 
-## Workspace
+## ✨ What it does
+
+| | | |
+|---|---|---|
+| 📋 | **Portfolio as code** | Owners, pools, technical units and assets in `portfolio.toml` and `assets.csv`, checked down to every MaLo check digit |
+| 📡 | **Telemetry** | Simulated in the sandbox, or read from SunSpec and IEC 60870-5-104 devices, read-only, with a quality on every value |
+| 🚨 | **Alarms** | One alarm per cause (ISA-18.2), acknowledged on a hash-chained journal, handed over between shifts, paged as signed CloudEvents |
+| 🔮 | **Forecast** | Day-ahead price quantiles, scored against published prices, with a place for your own model |
+| 🧮 | **Plan** | Scenarios and a storage optimiser with a risk knob: a schedule, water values and protective orders per battery pool |
+| 📒 | **Book** | Pre-trade checks, a release a person makes, a kill switch, positions and the Fahrplan |
+| ⚡ | **Delivery** | The Fahrplan against measured power, the running quarter projected, and what to trade back |
+| 💬 | **Explanations** | *Warum?* on every order from its facts; *Nachrechnen* recomputes any release from its journal record |
+| 🤝 | **Flexibility market** | UFTP 3.1 requests become offers built from the units behind a congestion point; every settlement is recomputed before it is accepted |
+| 🔌 | **Interfaces** | REST with OpenAPI 3.1, CloudEvents with published schemas, Standard Webhooks, read-only MCP tools, W3C Trace Context |
+| 🔒 | **Data protection** | Personal data declared on every event; `erasure@1` acted on and confirmed truthfully |
+
+## 🏗️ Workspace
 
 | Component | Purpose |
 |---|---|
@@ -72,10 +98,10 @@ daemon, `just ci` runs every check, `just install` puts the `flexpool` command o
 | [desk](desk) | The operator desk (React, TypeScript), served by flexpoold |
 | [xtask](xtask) | The repository guards `just ci` runs |
 
-The domain crates read no clock, do no I/O and spawn no task. Money and energy are exact
+🎯 The domain crates read no clock, do no I/O and spawn no task. Money and energy are exact
 decimals, and business time is the Europe/Berlin quarter hour.
 
-## Part of the Open Utility Stack
+## 🌐 Part of the Open Utility Stack
 
 flexpool fills the aggregator role in the
 [Open Utility Stack](https://hupe1980.github.io/open-utility-stack/). It follows the stack's
@@ -84,9 +110,12 @@ conventions for events, contracts and autonomy, so its counterparts, like
 system that follows them too. [`platform.toml`](platform.toml) declares what it emits and
 consumes.
 
-## Contributing and security
+## 🤝 Contributing and security
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) for AI coding agents,
-[SECURITY.md](SECURITY.md) and the [threat model](THREAT_MODEL.md).
+- 🛠️ [CONTRIBUTING.md](CONTRIBUTING.md): build, test and the repository guards
+- 🤖 [AGENTS.md](AGENTS.md): the rules for AI coding agents
+- 🛡️ [SECURITY.md](SECURITY.md) and the [threat model](THREAT_MODEL.md)
+
+## 📄 License
 
 Licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

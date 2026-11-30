@@ -69,6 +69,8 @@ flexpool portfolio summary portfolio/demo    # pools, kinds, MW, MWh
 flexpool portfolio demo /tmp/pf --assets 5000 --seed 7
 ```
 
+{{ <screenshot view="anlagen" alt="Assets: the two pools with their power and energy, and a searchable table of batteries, heat pumps, EV chargers and PV systems with the status of their latest value." lang="en" /> }}
+
 ## Serve it
 
 Set `portfolio.dir` (or `FLEXPOOL_PORTFOLIO_DIR`). The API gains

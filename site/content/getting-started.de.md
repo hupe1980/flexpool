@@ -9,7 +9,7 @@ description = "flexpoold in drei Minuten mit Docker starten, danach aus dem Quel
 git clone https://github.com/hupe1980/flexpool && cd flexpool
 docker compose up -d --wait
 curl -s localhost:8080/healthz
-# {"status":"ok","version":"0.2.0","service":"flexpoold"}
+# {"status":"ok","version":"0.2.1","service":"flexpoold"}
 ```
 
 Der Dienst lauscht nur auf `127.0.0.1:8080`. Jede Antwort trägt eine `x-request-id`; jeder Fehler
@@ -23,6 +23,8 @@ docker compose down
 ```
 
 Der Demo-Stack spielt einen Markttag auf einer Testuhr nach — siehe [Sandbox und Szenarien](@/sandbox.de.md).
+
+{{ <screenshot view="lage" alt="Lage: die offene Meldung, die Verbindung zu flexpoold, das Sandbox-Szenario, das nächste Gate mit Restzeit und Einspeisung, Bezug und gespeicherte Energie des Portfolios." dark={true} lang="de" /> }}
 
 ## Aus dem Quellcode
 
