@@ -6,6 +6,46 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
+### Added
+
+- *Flexibilität* in the desk (`g f`): each grid operator request as a conversation — request,
+  draft, sent, order, settlement — with the requested band against the offer per quarter hour,
+  the share that fits and why, a send dialog that states what is committed, the verdict with
+  the differing quarter hour marked, and the erasures that wait for a person.
+- A sandbox grid operator: a scenario's `[dso]` table asks for a band at `request_at`, orders
+  what a person sends and settles from measured power after delivery (`dispute_isp` shows a
+  dispute). It signs with a per-process secret through the same inbound checks, in scenario
+  mode only. The demo has one; `flexpool scenario check` shows it and checks its congestion
+  point.
+- Request revisions: a higher revision for the same operator, congestion point and day
+  replaces the draft; a sent offer stays bound to its revision; a lower or equal one is
+  refused. Requests show `open`, `expired` or `superseded`; offers `withdrawn`, and `sent_at`.
+- `list_erasures` as an MCP read tool.
+
+### Changed
+
+- A requested band has one direction (`flex-request@1`, UFTP § 3.8.2); a band across zero is
+  refused with the ISP named. The profile examples follow the umbrella's fixes, and the
+  settlement example reproduces its digest without a workaround.
+- The offer split weighs each battery's stored energy, so a small store beside a large inverter
+  no longer caps the pool; a quarter hour whose share falls short of the band is left out, and
+  the finished offer is checked against the bands.
+- An erased unit leaves open drafts at once: each is built again from the other batteries or
+  withdrawn.
+- The market reads the test clock in the sandbox, and keeps the newest 500 entries of each
+  kind and 10 000 event ids.
+- `ems-core` and `ems-drv` 0.11; one `metering` version.
+
+### Fixed
+
+- The offer builder skipped the storage search when the batteries aggregated exactly and then
+  offered nothing.
+- The OpenAPI document described flexibility orders with the plan's order schema, and erasure
+  outcomes with the events' outcome schema; they now have their own (`FlexOrderView`,
+  `ErasureOutcome`, and `Flex*View` for the other market views).
+
 ## [0.2.1] - 2026-11-30
 
 ### Documentation
@@ -258,7 +298,8 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/hupe1980/flexpool/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/hupe1980/flexpool/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/hupe1980/flexpool/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/hupe1980/flexpool/releases/tag/v0.1.0
