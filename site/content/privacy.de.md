@@ -51,12 +51,14 @@ seine eigenen.
 
 ### Was passiert
 
-1. **Sofort:** Jede gefundene Einheit verlässt die Flexibilitätsangebote. Sie wird für neue
-   Geschäfte nicht mehr verarbeitet.
+1. **Sofort:** Jede gefundene Einheit verlässt die Flexibilitätsangebote: Ein offener Entwurf,
+   der sie bewegte, wird aus den übrigen Speichern neu gebaut oder zurückgezogen, wenn ohne sie
+   nichts passt. Sie wird für neue Geschäfte nicht mehr verarbeitet.
 2. **Solange die Einheit im Portfolio steht:** Es wird nichts bestätigt. Das Portfolio ist
    eine geprüfte Datei; ein Mensch entfernt die Zeile der Anlage aus der `assets.csv` (und
    jede Scheibe davon aus der `portfolio.toml`) und startet flexpoold neu.
-   `GET /api/v1/erasures` zeigt, was wartet und welche Zeilen zu entfernen sind. Mit
+   `GET /api/v1/erasures` und der Kopf von *Flexibilität* zeigen, was wartet und welche
+   Zeilen zu entfernen sind. Mit
    `erasure.pending_file` überdauert die Löschung diesen Neustart und wird beim nächsten
    Start beantwortet.
 3. **Ist die Einheit fort:** flexpool sendet eine `erasure@1#/$defs/Confirmation`, die stimmt:

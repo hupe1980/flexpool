@@ -1,6 +1,6 @@
 +++
 title = "Desk"
-description = "Die Arbeitsfläche der Leitwarte: Lage und Zeitstrahl, ruhig im Normalfall, auf Deutsch und Englisch."
+description = "Die Arbeitsfläche der Leitwarte: Lage, Zeitstrahl, Plan, Buch, Flexibilität, Anlagen, Meldungen, Übergabe und Integrationen – ruhig im Normalfall, laut bei Abweichung, auf Deutsch und Englisch."
 +++
 
 `flexpoold` liefert die Desk unter `/` aus, wenn `desk.dir` auf eine gebaute Desk zeigt — das
@@ -42,6 +42,16 @@ Die Vorhandelsprüfungen des gewählten Plans, die Freigabe mit Prüfsumme, der 
 auf jeder Ansicht, solange angehalten) und nach der Auktion die Positionen je Pool und der Fahrplan als
 CSV; während der Lieferung der Fahrplan gegen das, was die Batterien geliefert haben
 ([Lieferung](@/delivery.de.md)). Siehe [Buch](@/book.de.md).
+
+## Flexibilität
+
+Anfragen von Netzbetreibern, je eine Karte: die Anfrage, der Angebotsentwurf mit dem Anteil,
+der passt, und warum, das erbetene Band gegen das Angebot je Viertelstunde, *Angebot senden …*
+mit einem Dialog, der sagt, was zugesagt wird, der Abruf und das Urteil über die Abrechnung mit
+der abweichenden Viertelstunde markiert. Löschungen, die auf einen Menschen warten, stehen oben.
+Siehe [Flexibilitätsmarkt](@/flexibility.de.md).
+
+{{ <screenshot view="flex" alt="Flexibilität: eine Anfrage von 17:00 bis 19:00, die angebotenen 0,28 MW, das Band-Diagramm, das gesendete und abgerufene Angebot und die bei ISP 72 bestrittene Abrechnung." lang="de" /> }}
 
 ## Anlagen
 
@@ -86,7 +96,7 @@ Status und Versuchen und sendet erneut. Siehe [Telemetrie](@/telemetry.de.md).
 
 ## Tastatur
 
-<kbd>g</kbd> <kbd>l</kbd> Lage · <kbd>g</kbd> <kbd>z</kbd> Zeitstrahl · <kbd>g</kbd> <kbd>p</kbd> Plan · <kbd>g</kbd> <kbd>b</kbd> Buch · <kbd>g</kbd> <kbd>a</kbd> Anlagen · <kbd>g</kbd> <kbd>m</kbd> Meldungen · <kbd>g</kbd> <kbd>u</kbd> Übergabe · <kbd>g</kbd> <kbd>i</kbd> Integrationen ·
+<kbd>g</kbd> <kbd>l</kbd> Lage · <kbd>g</kbd> <kbd>z</kbd> Zeitstrahl · <kbd>g</kbd> <kbd>p</kbd> Plan · <kbd>g</kbd> <kbd>b</kbd> Buch · <kbd>g</kbd> <kbd>f</kbd> Flexibilität · <kbd>g</kbd> <kbd>a</kbd> Anlagen · <kbd>g</kbd> <kbd>m</kbd> Meldungen · <kbd>g</kbd> <kbd>u</kbd> Übergabe · <kbd>g</kbd> <kbd>i</kbd> Integrationen ·
 <kbd>/</kbd> Anlagen suchen · <kbd>n</kbd> nächstes Gate · <kbd>t</kbd> Darstellung ·
 <kbd>?</kbd> Übersicht. Kürzel greifen nie in Formularfeldern und lassen sich in der Übersicht
 abschalten. Ansicht, Tag, Sprache, Filter und die gewählte Anlage stehen in der URL.

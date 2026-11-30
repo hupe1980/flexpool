@@ -48,8 +48,10 @@ Every event carries:
 The rules, in the order flexpool applies them:
 
 1. **Signed.** The body must carry a valid Standard Webhooks signature by one of
-   `events.inbound_secrets`, and the request passes the daemon's authentication. Without
-   both, the answer is `401`.
+   `events.inbound_secrets`, made within five minutes, and the request passes the daemon's
+   authentication. Without both, the answer is `401`. In scenario mode the
+   [sandbox's grid operator](@/flexibility.md#try-it-in-the-sandbox) signs with a secret of
+   its own that exists only for that run.
 2. **By contract, not by sender.** An event is selected by its `dataschema` alone, compared
    exactly, fragment included. Its `type` and its sender do not matter.
 3. **Classified.** An event without `dataclassification`, or with a value flexpool does not

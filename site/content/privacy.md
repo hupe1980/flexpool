@@ -51,12 +51,13 @@ own.
 
 ### What happens
 
-1. **At once:** every matched unit leaves the flexibility offers. It is no longer processed
-   for new business.
+1. **At once:** every matched unit leaves the flexibility offers: an open draft that moved it
+   is built again from the other batteries, or withdrawn when nothing fits without it. It is
+   no longer processed for new business.
 2. **While the unit is in the portfolio:** nothing is confirmed. The portfolio is a reviewed
    file, so a person removes the asset's row from `assets.csv` (and any slice of it from
-   `portfolio.toml`) and restarts flexpoold. `GET /api/v1/erasures` lists what is waiting
-   and which rows to remove. With `erasure.pending_file` set, the erasure is kept across that
+   `portfolio.toml`) and restarts flexpoold. `GET /api/v1/erasures` and the top of
+   *Flexibilität* list what is waiting and which rows to remove. With `erasure.pending_file` set, the erasure is kept across that
    restart and answered at the next start.
 3. **Once the unit is gone:** flexpool sends an `erasure@1#/$defs/Confirmation` that is true:
 

@@ -9,7 +9,7 @@ description = "flexpoold in drei Minuten mit Docker starten, danach aus dem Quel
 git clone https://github.com/hupe1980/flexpool && cd flexpool
 docker compose up -d --wait
 curl -s localhost:8080/healthz
-# {"status":"ok","version":"0.2.1","service":"flexpoold"}
+# {"status":"ok","version":"0.3.0","service":"flexpoold"}
 ```
 
 Der Dienst lauscht nur auf `127.0.0.1:8080`. Jede Antwort trägt eine `x-request-id`; jeder Fehler

@@ -1,6 +1,6 @@
 +++
 title = "Desk"
-description = "The operator's surface: Lage, Zeitstrahl, Anlagen, Meldungen, Übergabe and Integrationen — calm by default, loud on exception, in German and English."
+description = "The operator's surface: Lage, Zeitstrahl, Plan, Buch, Flexibilität, Anlagen, Meldungen, Übergabe and Integrationen — calm by default, loud on exception, in German and English."
 +++
 
 `flexpoold` serves the desk at `/` when `desk.dir` names a built desk — the container image does this
@@ -45,6 +45,16 @@ it earned against perfect foresight. See [Plan](@/plan.md).
 The pre-trade checks of the chosen plan, the release with its digest, the kill switch (a red banner on
 every view while halted) and, after the auction, positions per pool and the Fahrplan as CSV; during delivery the Fahrplan
 against what the batteries delivered ([Delivery](@/delivery.md)). See [Book](@/book.md).
+
+## Flexibilität
+
+Requests from grid operators, one card each: the request, the draft offer with the share that
+fits and why, the requested band against the offer per quarter hour, *Send offer …* with a
+dialog that states what is committed, the order, and the verdict on the settlement with the
+differing quarter hour marked. Erasures that wait for a person are listed on top. See
+[Flexibility market](@/flexibility.md).
+
+{{ <screenshot view="flex" alt="Flexibility: a request from 17:00 to 19:00, the offered 0.28 MW, the band chart, the offer sent and ordered, and the settlement disputed at ISP 72." lang="en" /> }}
 
 ## Anlagen
 
@@ -93,6 +103,7 @@ connection, and the scenario's faults are its messages. See [Telemetry](@/teleme
 | <kbd>g</kbd> <kbd>z</kbd> | Zeitstrahl |
 | <kbd>g</kbd> <kbd>p</kbd> | Plan |
 | <kbd>g</kbd> <kbd>b</kbd> | Buch |
+| <kbd>g</kbd> <kbd>f</kbd> | Flexibilität |
 | <kbd>g</kbd> <kbd>a</kbd> | Anlagen |
 | <kbd>g</kbd> <kbd>m</kbd> | Meldungen |
 | <kbd>g</kbd> <kbd>u</kbd> | Übergabe |

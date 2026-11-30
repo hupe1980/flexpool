@@ -49,8 +49,10 @@ Jedes Ereignis trägt:
 Die Regeln, in der Reihenfolge, in der flexpool sie anwendet:
 
 1. **Signiert.** Der Body muss eine gültige Standard-Webhooks-Signatur durch eines der
-   `events.inbound_secrets` tragen, und die Anfrage besteht die Authentifizierung des
-   Daemons. Fehlt eines davon, lautet die Antwort `401`.
+   `events.inbound_secrets` tragen, höchstens fünf Minuten alt, und die Anfrage besteht die
+   Authentifizierung des Daemons. Fehlt eines davon, lautet die Antwort `401`. Im
+   Szenariomodus signiert der [Netzbetreiber der Sandbox](@/flexibility.de.md#in-der-sandbox-ausprobieren)
+   mit einem eigenen Geheimnis, das nur für diesen Lauf existiert.
 2. **Nach Vertrag, nicht nach Absender.** Ein Ereignis wird allein über sein `dataschema`
    ausgewählt, exakt verglichen, Fragment eingeschlossen. Sein `type` und sein Absender
    spielen keine Rolle.

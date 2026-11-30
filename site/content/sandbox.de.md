@@ -84,6 +84,13 @@ Sind Gebote freigegeben und ausgeführt, folgen die Sandbox-Batterien dem gehand
 eine Anlage des Portfolios nennt; sonst startet flexpoold nicht. Das Demo-Szenario enthält diese
 beiden Störungen.
 
+## Ein Netzbetreiber
+
+Ein `[dso]`-Block lässt das Szenario einen Netzbetreiber spielen, der den Pool um Flexibilität
+bittet, abruft, was Sie senden, und nach der Lieferung abrechnet; siehe
+[Flexibilitätsmarkt](@/flexibility.de.md#in-der-sandbox-ausprobieren). `scenario check` prüft,
+dass hinter seinem Engpasspunkt ein Speicher sitzt.
+
 ## Sicherheit
 
 Die Sandbox-Routen gibt es nur mit gesetztem `sandbox.scenario`; jede Antwort trägt

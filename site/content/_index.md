@@ -10,7 +10,7 @@ demo_anchor = "with-docker-three-minutes"
 terminal_label = "Running the demo"
 terminal = """<span class="c">$</span> docker compose up -d --wait
 <span class="c">$</span> curl -s localhost:8080/healthz
-{"status":"ok","version":"0.2.1","service":"flexpoold"}
+{"status":"ok","version":"0.3.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run scenarios/demo.toml
 day       2025-10-02
 events
@@ -108,10 +108,10 @@ text = "Day-ahead prices on one Berlin-time axis, the forecast fan beneath them,
 alt = "The Timeline view: the day's prices as a step line inside the forecast's 50 % and 80 % bands, the gates as markers, and a table scoring three forecast models."
 
 [[extra.shots]]
-view = "anlagen"
-title = "Assets"
-text = "400 assets in two pools, searchable by id, MaLo, SR-ID or TR-ID, each with the quality of its latest value."
-alt = "The Assets view: pools on the left with their power and energy, and a table of batteries, heat pumps, EV chargers and PV systems with their current status."
+view = "flex"
+title = "Flexibility"
+text = "A grid operator's request answered from the batteries behind the congestion point, sent by a person, and the settlement recomputed before it counts."
+alt = "The Flexibility view: a request for 0.2 to 0.6 MW less consumption, the offered 0.28 MW against the band, the offer sent and ordered, and the settlement disputed at ISP 72."
 
 +++
 

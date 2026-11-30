@@ -106,6 +106,13 @@ Once orders are released and filled, the sandbox batteries follow the traded sch
 names an asset of the portfolio; flexpoold refuses to start otherwise. The demo scenario carries
 these two faults.
 
+## A grid operator
+
+A `[dso]` table lets the scenario play a grid operator that asks the pool for flexibility,
+orders what you send and settles after delivery; see
+[Flexibility market](@/flexibility.md#try-it-in-the-sandbox). `scenario check` confirms that a
+battery sits behind its congestion point.
+
 ## Safety
 
 The sandbox routes exist only when `sandbox.scenario` is set, every response carries

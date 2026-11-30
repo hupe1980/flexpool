@@ -20,6 +20,15 @@ normal day has 96, the spring day 92, the autumn day 100. Power is in whole watt
 **positive means consumption**: an offer of −250 000 W is 250 kW less consumption (or more
 feed-in) at the congestion point.
 
+## In the desk
+
+*Flexibilität* (`g f`) shows each request as a conversation: request, draft, sent, order,
+settlement. Each card has the requested band against the offered deviation per quarter hour,
+the share that fits and why, and the verdict on the settlement with the differing quarter
+hour marked.
+
+{{ <screenshot view="flex" alt="Flexibility: a request for 0.2 to 0.6 MW less consumption from 17:00 to 19:00, the offered 0.28 MW (47 % of what was asked, the batteries hold no more), the band chart, the offer sent and ordered, and the settlement disputed at ISP 72." dark={true} lang="en" /> }}
+
 ## Where the units are
 
 Each asset that takes part names the congestion point it sits behind, as a UFTP entity
@@ -46,13 +55,15 @@ offer at once, deterministically, and keeps it as a **draft**:
 2. **Headroom.** The envelopes are summed into the pool's envelope (`flexibility::pool::aggregate`),
    and its headroom says how far the pool may move from its plan in each ISP.
 3. **Target.** In each ISP the request marks `requested`, the offer takes the deviation inside
-   the requested band and inside the headroom, as far from zero as both allow. ISPs marked
-   `available` are not offered.
+   the requested band and inside the headroom, as far from zero as both allow. A requested
+   band has one direction (UFTP § 3.8.2); a band across zero is refused with the ISP named.
+   ISPs marked `available` are not offered.
 4. **Split.** The pool deviation is split across the batteries in proportion to their
-   headroom, and the split is proven with `flexibility::pool::check_split`. A sum of
-   batteries is only an outer bound: a split can run one empty. When it would, flexpool
-   offers the largest share of the deviation that fits, in 64ths, found by bisection, in
-   whole kilowatts rounded toward zero. An offer never promises more than fits.
+   headroom, each capped by the power its stored energy sustains over the offered quarter
+   hours, and the split is proven with `flexibility::pool::check_split`. When the batteries
+   hold too little, flexpool offers the largest share that fits, in 64ths, in whole kilowatts
+   rounded toward zero. A quarter hour whose share falls short of the band is left out, never
+   offered short, and the finished offer is checked against the bands.
 5. **Price.** The offered energy at `flex.price_eur_per_mwh`, rounded once to the cent.
 
 The offer names its baseline as `dprognosis@1`: the pool's plan, recorded with the offer,
@@ -71,7 +82,10 @@ An offer commits a price, so it is a person's decision, not an agent's:
 curl -s -X POST localhost:8080/api/v1/flex/offers/<message-id>/send
 ```
 
-flexpoold refuses to send an offer twice or after it expired. The offer leaves through
+flexpoold refuses to send an offer twice, after its request expired, or once a higher
+revision replaced the request. A revision is the same operator's request for the same
+congestion point and day: its draft replaces the old one, an offer already sent stays bound to
+the revision it answered, and a revision that is not higher is refused. The offer leaves through
 `events.webhooks` as `flex-offer@1`, signed with Standard Webhooks. It carries the
 request's chain as `correlationid` and `causationid`, and the trace that started the
 chain as `traceparent`.
@@ -105,6 +119,26 @@ digest is SHA-256 over the RFC 8785 canonical JSON of the document without its
 curl -s localhost:8080/api/v1/flex/settlements
 ```
 
+## Try it in the sandbox
+
+A scenario can play the grid operator. The demo has one:
+
+```toml
+[dso]
+congestion_point = "ea1.2026-11.netz-nord.example:cp-hh-nord"
+request_at       = "2025-10-01T16:00:00+02:00"
+isps             = [69, 76]      # 17:00–19:00
+min_kw           = -600          # 200 to 600 kW less consumption
+max_kw           = -200
+dispute_isp      = 72            # settle this quarter hour differently
+```
+
+At `request_at` the request arrives; once you send the offer, the operator orders it; an hour
+after the last ordered quarter hour it settles from measured power. Its events are signed with
+a secret that exists only in scenario mode and go through the same checks as a real
+operator's. The sandbox does not steer the batteries to the offer (flexpool only reads
+devices), so the settlement shows the whole offer as deficiency.
+
 ## Settings
 
 | Key | Default | Meaning |
@@ -115,4 +149,4 @@ curl -s localhost:8080/api/v1/flex/settlements
 | `events.webhooks`, `events.webhook_secret` | — | Where offers go, and the secret that signs them |
 | `events.inbound_secrets` | — | Secrets that may sign events sent to flexpool |
 
-State is held in memory: a restart forgets drafts and verdicts.
+State is held in memory, the newest 500 of each kind: a restart forgets drafts and verdicts.

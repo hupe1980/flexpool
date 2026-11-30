@@ -21,6 +21,15 @@ normaler Tag hat 96, der Frühjahrstag 92, der Herbsttag 100. Leistung steht in 
 und **positiv heißt Verbrauch**: Ein Angebot von −250 000 W sind 250 kW weniger Verbrauch
 (oder mehr Einspeisung) am Engpasspunkt.
 
+## Im Desk
+
+*Flexibilität* (`g f`) zeigt jede Anfrage als Gespräch: Anfrage, Entwurf, gesendet, Abruf,
+Abrechnung. Jede Karte zeigt das erbetene Band gegen die angebotene Abweichung je
+Viertelstunde, den Anteil, der passt, und warum, und das Urteil über die Abrechnung mit der
+abweichenden Viertelstunde markiert.
+
+{{ <screenshot view="flex" alt="Flexibilität: eine Anfrage über 0,2 bis 0,6 MW weniger Verbrauch von 17:00 bis 19:00, die angebotenen 0,28 MW (47 % des Erbetenen, mehr halten die Speicher nicht), das Band-Diagramm, das gesendete und abgerufene Angebot und die bei ISP 72 bestrittene Abrechnung." lang="de" /> }}
+
 ## Wo die Einheiten sitzen
 
 Jede Anlage, die teilnimmt, nennt den Engpasspunkt, hinter dem sie sitzt, als
@@ -49,13 +58,15 @@ baut das Angebot sofort und deterministisch und hält es als **Entwurf**:
    Plan abweichen darf.
 3. **Ziel.** In jedem ISP, den die Anfrage als `requested` markiert, nimmt das Angebot die
    Abweichung innerhalb des angefragten Bands und des Spielraums, so weit von null, wie
-   beides erlaubt. Als `available` markierte ISPs werden nicht angeboten.
+   beides erlaubt. Ein erbetenes Band hat eine Richtung (UFTP § 3.8.2); ein Band über null
+   hinweg wird mit dem ISP abgelehnt. Als `available` markierte ISPs werden nicht angeboten.
 4. **Aufteilung.** Die Abweichung des Pools wird im Verhältnis ihres Spielraums auf die
-   Speicher verteilt und mit `flexibility::pool::check_split` bewiesen. Eine Summe von
-   Speichern ist nur eine äußere Schranke: Eine Aufteilung kann einen davon leerlaufen lassen.
-   Dann bietet flexpool den größten Anteil der Abweichung an, der passt, in 64steln per
-   Bisektion gesucht, in ganzen Kilowatt zur Null hin gerundet. Ein Angebot verspricht nie
-   mehr, als passt.
+   Speicher verteilt, jeder begrenzt auf die Leistung, die seine gespeicherte Energie über die
+   angebotenen Viertelstunden hält, und mit `flexibility::pool::check_split` bewiesen. Halten
+   die Speicher zu wenig, bietet flexpool den größten Anteil an, der passt, in 64steln, in
+   ganzen Kilowatt zur Null hin gerundet. Eine Viertelstunde, deren Anteil das Band nicht
+   erreicht, fällt weg, statt zu knapp angeboten zu werden; das fertige Angebot wird gegen die
+   Bänder geprüft.
 5. **Preis.** Die angebotene Energie zu `flex.price_eur_per_mwh`, einmal auf den Cent gerundet.
 
 Das Angebot nennt als Baseline `dprognosis@1`: Der Plan des Pools wird mit dem Angebot
@@ -74,7 +85,11 @@ Ein Angebot sagt einen Preis zu; das entscheidet ein Mensch, kein Agent:
 curl -s -X POST localhost:8080/api/v1/flex/offers/<message-id>/send
 ```
 
-flexpoold versendet ein Angebot nicht zweimal und nicht nach seinem Ablauf. Es geht über
+flexpoold versendet ein Angebot nicht zweimal, nicht nach Ablauf seiner Anfrage und nicht,
+wenn eine höhere Revision die Anfrage ersetzt hat. Eine Revision ist die Anfrage desselben
+Netzbetreibers für denselben Engpasspunkt und Tag: Ihr Entwurf ersetzt den alten, ein schon
+gesendetes Angebot bleibt an die Revision gebunden, die es beantwortet, und eine Revision, die
+nicht höher ist, wird abgelehnt. Es geht über
 `events.webhooks` als `flex-offer@1` hinaus, signiert nach Standard Webhooks. Es trägt die
 Kette der Anfrage als `correlationid` und `causationid` und die Spur, die die Kette begann,
 als `traceparent`.
@@ -109,6 +124,27 @@ ohne sein `settlement_digest`.
 curl -s localhost:8080/api/v1/flex/settlements
 ```
 
+## In der Sandbox ausprobieren
+
+Ein Szenario kann den Netzbetreiber spielen. Die Demo hat einen:
+
+```toml
+[dso]
+congestion_point = "ea1.2026-11.netz-nord.example:cp-hh-nord"
+request_at       = "2025-10-01T16:00:00+02:00"
+isps             = [69, 76]      # 17:00–19:00
+min_kw           = -600          # 200 bis 600 kW weniger Verbrauch
+max_kw           = -200
+dispute_isp      = 72            # diese Viertelstunde anders abrechnen
+```
+
+Zu `request_at` kommt die Anfrage; sobald Sie das Angebot senden, ruft der Netzbetreiber es
+ab; eine Stunde nach der letzten abgerufenen Viertelstunde rechnet er aus gemessener Leistung
+ab. Seine Ereignisse sind mit einem Geheimnis signiert, das nur im Szenariomodus existiert,
+und durchlaufen dieselben Prüfungen wie die eines echten Netzbetreibers. Die Sandbox steuert
+die Speicher nicht auf das Angebot (flexpool liest Geräte nur), deshalb zeigt die Abrechnung
+das ganze Angebot als Fehlmenge.
+
 ## Einstellungen
 
 | Schlüssel | Standard | Bedeutung |
@@ -119,4 +155,5 @@ curl -s localhost:8080/api/v1/flex/settlements
 | `events.webhooks`, `events.webhook_secret` | — | Wohin Angebote gehen, und das Geheimnis, das sie signiert |
 | `events.inbound_secrets` | — | Geheimnisse, die an flexpool gesendete Ereignisse signieren dürfen |
 
-Der Zustand liegt im Speicher: Ein Neustart vergisst Entwürfe und Ergebnisse.
+Der Zustand liegt im Speicher, die jüngsten 500 je Art: Ein Neustart vergisst Entwürfe und
+Ergebnisse.

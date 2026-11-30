@@ -59,8 +59,8 @@ nothing reaches a market until a person releases it. In German and English, ligh
 |---|---|
 | <img src="site/static/img/desk-buch.en.webp" alt="The Book view during delivery: 68 released orders with their digest, positions per pool, and a battery trip in Pool Nord with buy proposals for the next hour."> | <img src="site/static/img/desk-zeitstrahl.en.webp" alt="The Timeline view: the day's prices inside the forecast's 50 % and 80 % bands, the gates as markers, and a table scoring three forecast models."> |
 | 📒 **Book and delivery:** the release with its digest, positions after the auction, the Fahrplan against measured power | 📈 **Timeline:** prices, the forecast fan and every model scored over 14 days |
-| <img src="site/static/img/desk-lage.en.webp" alt="The Overview: the open alarm, the connection, the sandbox scenario, the next gate and the portfolio's feed-in and stored energy."> | <img src="site/static/img/desk-anlagen.en.webp" alt="The Assets view: two pools and a searchable table of batteries, heat pumps, EV chargers and PV systems with their status."> |
-| 🧭 **Overview:** what matters now, readable in five seconds | 🔋 **Assets:** 400 assets, searchable by id, MaLo, SR-ID or TR-ID |
+| <img src="site/static/img/desk-flex.en.webp" alt="The Flexibility view: a grid operator's request, the offered 0.28 MW against the requested band, the offer sent and ordered, and the settlement disputed at ISP 72."> | <img src="site/static/img/desk-lage.en.webp" alt="The Overview: the open alarm, the connection, the sandbox scenario, the next gate and the portfolio's feed-in and stored energy."> |
+| 🤝 **Flexibility:** a grid operator's request answered, sent by a person, the settlement recomputed | 🧭 **Overview:** what matters now, readable in five seconds |
 
 ## ✨ What it does
 

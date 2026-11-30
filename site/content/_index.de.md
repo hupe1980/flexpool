@@ -10,7 +10,7 @@ demo_anchor = "mit-docker-drei-minuten"
 terminal_label = "Die Demo starten"
 terminal = """<span class="c">$</span> docker compose up -d --wait
 <span class="c">$</span> curl -s localhost:8080/healthz
-{"status":"ok","version":"0.2.1","service":"flexpoold"}
+{"status":"ok","version":"0.3.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run scenarios/demo.toml
 day       2025-10-02
 events
@@ -108,10 +108,10 @@ text = "Day-Ahead-Preise auf einer Achse in Berliner Zeit, darunter der Prognose
 alt = "Die Zeitstrahl-Ansicht: die Preise des Tages als Stufenlinie in den 50- und 80-%-Bändern der Prognose, die Gates als Marker und eine Tabelle, die drei Prognosemodelle bewertet."
 
 [[extra.shots]]
-view = "anlagen"
-title = "Anlagen"
-text = "400 Anlagen in zwei Pools, durchsuchbar nach Id, MaLo, SR-ID oder TR-ID, jede mit der Qualität ihres letzten Werts."
-alt = "Die Anlagen-Ansicht: links die Pools mit Leistung und Energie, rechts eine Tabelle aus Speichern, Wärmepumpen, Ladepunkten und PV-Anlagen mit ihrem aktuellen Status."
+view = "flex"
+title = "Flexibilität"
+text = "Die Anfrage eines Netzbetreibers, beantwortet aus den Speichern hinter dem Engpasspunkt, von einem Menschen gesendet, und die Abrechnung nachgerechnet, bevor sie zählt."
+alt = "Die Flexibilität-Ansicht: eine Anfrage über 0,2 bis 0,6 MW weniger Verbrauch, die angebotenen 0,28 MW gegen das Band, das gesendete und abgerufene Angebot und die bei ISP 72 bestrittene Abrechnung."
 
 +++
 

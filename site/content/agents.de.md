@@ -1,6 +1,6 @@
 +++
 title = "Agenten und MCP"
-description = "flexpools Model-Context-Protocol-Endpunkt: fünfzehn nur lesende Werkzeuge, in der API-Beschreibung deklariert, die die Fragen der Leitwarte beantworten und nie handeln, anbieten oder ein Gerät steuern."
+description = "flexpools Model-Context-Protocol-Endpunkt: sechzehn nur lesende Werkzeuge, in der API-Beschreibung deklariert, die die Fragen der Leitwarte beantworten und nie handeln, anbieten oder ein Gerät steuern."
 +++
 
 Ein KI-Assistent kann die Fragen einer Bedienerin über flexpool beantworten, etwa „welche
@@ -35,6 +35,7 @@ Endpunkt antwortet. Eine zweite Implementierung, die davon abweichen könnte, gi
 | Plan | `get_day_ahead_plan`, `explain_plan_step`, `get_price_forecast` |
 | Buch | `get_book`, `get_delivery` |
 | Flexibilitätsmarkt | `list_flex_requests`, `list_flex_offers`, `list_flex_orders`, `list_flex_settlements` |
+| Datenschutz | `list_erasures` |
 
 ## Lesen, nie handeln
 
