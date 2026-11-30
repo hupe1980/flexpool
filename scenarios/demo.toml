@@ -32,3 +32,14 @@ asset = "bess-kiel-1"
 kind  = "tripped"
 from  = "2025-10-02T18:45:00+02:00"
 to    = "2025-10-02T19:30:00+02:00"
+
+# The grid operator in the north asks the homes' batteries for less consumption in the evening
+# peak of the delivery day. Answer it in Flexibilität; it orders what you send and settles after
+# delivery, counting ISP 72 differently so the dispute can be seen.
+[dso]
+congestion_point = "ea1.2026-11.netz-nord.example:cp-hh-nord"
+request_at       = "2025-10-01T16:00:00+02:00"
+isps             = [69, 76]                  # 17:00–19:00
+min_kw           = -600
+max_kw           = -200
+dispute_isp      = 72

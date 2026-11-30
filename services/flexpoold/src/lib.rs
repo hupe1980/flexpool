@@ -21,6 +21,7 @@ pub mod plan;
 pub mod portfolio;
 pub mod profiles;
 pub mod sandbox;
+pub mod sandbox_dso;
 pub mod telemetry;
 
 use axum::Json;
@@ -48,7 +49,7 @@ pub struct Health {
     #[schema(example = "ok")]
     pub status: &'static str,
     /// Daemon version.
-    #[schema(example = "0.2.1")]
+    #[schema(example = "0.3.0")]
     pub version: &'static str,
     /// Service name.
     #[schema(example = "flexpoold")]
@@ -485,6 +486,9 @@ pub type MarketParts = (
     Option<Arc<pager::Pager>>,
 );
 
+/// The UFTP domain flexpool offers under in the sandbox when `flex.domain` is empty.
+pub const SANDBOX_DOMAIN: &str = "aggregator.sandbox.example";
+
 /// The flexibility market and the erasure service over `portfolio`, as configured, with the
 /// outbox their events leave through (to run with [`pager::Pager::run`]).
 ///
@@ -534,7 +538,10 @@ pub fn market_parts(
         .collect();
     let market = market::Market::new(
         market::Settings {
-            domain: r.text("flex.domain"),
+            // The sandbox offers under an example domain unless one is configured.
+            domain: Some(r.text("flex.domain"))
+                .filter(|d| !d.is_empty() || !sandbox)
+                .unwrap_or_else(|| SANDBOX_DOMAIN.into()),
             price_per_mwh: r.text("flex.price_eur_per_mwh").parse().unwrap_or_default(),
             min_activation_factor: r
                 .text("flex.min_activation_factor")
@@ -547,6 +554,7 @@ pub fn market_parts(
         outbox.clone(),
         inbound,
         Some(Arc::clone(&erasures)),
+        sandbox,
     );
     erasures.resume(&|ids| market.offered(ids));
     Ok((market, erasures, outbox))

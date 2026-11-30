@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT OR Apache-2.0"
     },
-    "version": "0.2.1"
+    "version": "0.3.0"
   },
   "paths": {
     "/api/v1/alarms": {
@@ -877,6 +877,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "list_erasures"
         }
       }
     },
@@ -971,7 +975,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/OfferView"
+                    "$ref": "#/components/schemas/FlexOfferView"
                   }
                 }
               }
@@ -1008,7 +1012,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OfferView"
+                  "$ref": "#/components/schemas/FlexOfferView"
                 }
               }
             }
@@ -1024,7 +1028,7 @@
             }
           },
           "409": {
-            "description": "Already sent, expired, or nowhere to send",
+            "description": "Already sent, withdrawn, expired, superseded, or nowhere to send",
             "content": {
               "application/json": {
                 "schema": {
@@ -1051,7 +1055,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/OrderView"
+                    "$ref": "#/components/schemas/FlexOrderView"
                   }
                 }
               }
@@ -1079,7 +1083,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/RequestView"
+                    "$ref": "#/components/schemas/FlexRequestView"
                   }
                 }
               }
@@ -1107,7 +1111,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SettlementView"
+                    "$ref": "#/components/schemas/FlexSettlementView"
                   }
                 }
               }
@@ -2702,7 +2706,7 @@
             "type": "string"
           },
           "outcome": {
-            "$ref": "#/components/schemas/Outcome"
+            "$ref": "#/components/schemas/ErasureOutcome"
           },
           "retained": {
             "type": [
@@ -3143,6 +3147,16 @@
         "type": "object",
         "description": "An empty JSON body (`{}`), for actions without parameters."
       },
+      "ErasureOutcome": {
+        "type": "string",
+        "description": "The consumer's answer.",
+        "enum": [
+          "erased",
+          "anonymised",
+          "none-held",
+          "retained"
+        ]
+      },
       "ErasureView": {
         "type": "object",
         "description": "Where one erasure stands.",
@@ -3237,6 +3251,250 @@
               "null"
             ],
             "description": "Rule or data id, if any."
+          }
+        }
+      },
+      "FlexOfferView": {
+        "type": "object",
+        "description": "An offer and how it was built.",
+        "required": [
+          "message_id",
+          "request",
+          "status",
+          "share",
+          "split",
+          "document"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "The offer's UFTP message id, also its event id."
+          },
+          "request": {
+            "type": "string",
+            "description": "The request it answers."
+          },
+          "status": {
+            "$ref": "#/components/schemas/OfferStatus",
+            "description": "`draft`, `sent` or `withdrawn`."
+          },
+          "sent_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who sent it."
+          },
+          "sent_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was sent."
+          },
+          "share": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The share of the wanted deviation offered, in 64ths (64: all of it)."
+          },
+          "split": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareView"
+            },
+            "description": "How the offer splits across the batteries, proven by `flexibility::pool::check_split`."
+          },
+          "document": {
+            "type": "object",
+            "description": "The `flex-offer@1` document."
+          }
+        }
+      },
+      "FlexOrderView": {
+        "type": "object",
+        "description": "A received order.",
+        "required": [
+          "client_reference",
+          "activation_factor",
+          "event_id",
+          "source",
+          "received_at",
+          "document"
+        ],
+        "properties": {
+          "client_reference": {
+            "type": "string",
+            "description": "UFTP's OrderReference."
+          },
+          "flex_offer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The offer it orders."
+          },
+          "option_reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The option."
+          },
+          "activation_factor": {
+            "type": "string",
+            "description": "The share ordered."
+          },
+          "event_id": {
+            "type": "string",
+            "description": "The CloudEvent it came in."
+          },
+          "source": {
+            "type": "string",
+            "description": "Its source."
+          },
+          "received_at": {
+            "type": "string",
+            "description": "When flexpool received it."
+          },
+          "document": {
+            "type": "object",
+            "description": "The `flex-order@1` document."
+          }
+        }
+      },
+      "FlexRequestView": {
+        "type": "object",
+        "description": "A received flexibility request.",
+        "required": [
+          "message_id",
+          "congestion_point",
+          "date",
+          "zone",
+          "sender",
+          "expiration",
+          "event_id",
+          "source",
+          "correlation_id",
+          "received_at",
+          "status",
+          "revision",
+          "document"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "The request's UFTP message id."
+          },
+          "congestion_point": {
+            "type": "string",
+            "description": "The congestion point."
+          },
+          "date": {
+            "type": "string",
+            "description": "The day, `YYYY-MM-DD`, and its zone."
+          },
+          "zone": {
+            "type": "string",
+            "description": "The zone."
+          },
+          "sender": {
+            "type": "string",
+            "description": "The grid operator's UFTP domain."
+          },
+          "expiration": {
+            "type": "string",
+            "description": "Until when it holds."
+          },
+          "event_id": {
+            "type": "string",
+            "description": "The CloudEvent it came in."
+          },
+          "source": {
+            "type": "string",
+            "description": "The CloudEvent's source."
+          },
+          "correlation_id": {
+            "type": "string",
+            "description": "The chain it belongs to (CE-7)."
+          },
+          "traceparent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The trace that started the chain (CE-8), if the event carried one."
+          },
+          "received_at": {
+            "type": "string",
+            "description": "When flexpool received it."
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus",
+            "description": "`open`, `expired` or `superseded`."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The revision, from 1.",
+            "minimum": 0
+          },
+          "superseded_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The request that replaced it."
+          },
+          "offer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The offer drafted for it."
+          },
+          "no_offer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why no offer was drafted."
+          },
+          "document": {
+            "type": "object",
+            "description": "The `flex-request@1` document."
+          }
+        }
+      },
+      "FlexSettlementView": {
+        "type": "object",
+        "description": "A received settlement and flexpool's verdict.",
+        "required": [
+          "event_id",
+          "source",
+          "client_reference",
+          "received_at",
+          "verdict"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "description": "`<market.message_id>/<client_reference>`."
+          },
+          "source": {
+            "type": "string",
+            "description": "Its source."
+          },
+          "client_reference": {
+            "type": "string",
+            "description": "The order it settles."
+          },
+          "received_at": {
+            "type": "string",
+            "description": "When flexpool received it."
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict",
+            "description": "Agreed, disputed (naming the first difference) or held."
           }
         }
       },
@@ -3464,7 +3722,7 @@
           "version": {
             "type": "string",
             "description": "Daemon version.",
-            "example": "0.2.1"
+            "example": "0.3.0"
           },
           "service": {
             "type": "string",
@@ -3824,57 +4082,9 @@
         "description": "Where an offer stands.",
         "enum": [
           "draft",
-          "sent"
+          "sent",
+          "withdrawn"
         ]
-      },
-      "OfferView": {
-        "type": "object",
-        "description": "An offer and how it was built.",
-        "required": [
-          "message_id",
-          "request",
-          "status",
-          "share",
-          "split",
-          "document"
-        ],
-        "properties": {
-          "message_id": {
-            "type": "string",
-            "description": "The offer's UFTP message id, also its event id."
-          },
-          "request": {
-            "type": "string",
-            "description": "The request it answers."
-          },
-          "status": {
-            "$ref": "#/components/schemas/OfferStatus",
-            "description": "`draft` or `sent`."
-          },
-          "sent_by": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Who sent it."
-          },
-          "share": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The share of the wanted deviation offered, in 64ths (64: all of it)."
-          },
-          "split": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ShareView"
-            },
-            "description": "How the offer splits across the batteries, proven by `flexibility::pool::check_split`."
-          },
-          "document": {
-            "type": "object",
-            "description": "The `flex-offer@1` document."
-          }
-        }
       },
       "OrderView": {
         "type": "object",
@@ -5079,89 +5289,14 @@
           }
         }
       },
-      "RequestView": {
-        "type": "object",
-        "description": "A received flexibility request.",
-        "required": [
-          "message_id",
-          "congestion_point",
-          "date",
-          "zone",
-          "sender",
-          "expiration",
-          "event_id",
-          "source",
-          "correlation_id",
-          "received_at",
-          "document"
-        ],
-        "properties": {
-          "message_id": {
-            "type": "string",
-            "description": "The request's UFTP message id."
-          },
-          "congestion_point": {
-            "type": "string",
-            "description": "The congestion point."
-          },
-          "date": {
-            "type": "string",
-            "description": "The day, `YYYY-MM-DD`, and its zone."
-          },
-          "zone": {
-            "type": "string",
-            "description": "The zone."
-          },
-          "sender": {
-            "type": "string",
-            "description": "The grid operator's UFTP domain."
-          },
-          "expiration": {
-            "type": "string",
-            "description": "Until when it holds."
-          },
-          "event_id": {
-            "type": "string",
-            "description": "The CloudEvent it came in."
-          },
-          "source": {
-            "type": "string",
-            "description": "The CloudEvent's source."
-          },
-          "correlation_id": {
-            "type": "string",
-            "description": "The chain it belongs to (CE-7)."
-          },
-          "traceparent": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The trace that started the chain (CE-8), if the event carried one."
-          },
-          "received_at": {
-            "type": "string",
-            "description": "When flexpool received it."
-          },
-          "offer": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The offer drafted for it."
-          },
-          "no_offer": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why no offer was drafted."
-          },
-          "document": {
-            "type": "object",
-            "description": "The `flex-request@1` document."
-          }
-        }
+      "RequestStatus": {
+        "type": "string",
+        "description": "Where a request stands.",
+        "enum": [
+          "open",
+          "expired",
+          "superseded"
+        ]
       },
       "ReserveGroupView": {
         "type": "object",
@@ -5341,39 +5476,6 @@
             "format": "int32",
             "description": "Cost per MWh discharged, €/MWh.",
             "minimum": 0
-          }
-        }
-      },
-      "SettlementView": {
-        "type": "object",
-        "description": "A received settlement and flexpool's verdict.",
-        "required": [
-          "event_id",
-          "source",
-          "client_reference",
-          "received_at",
-          "verdict"
-        ],
-        "properties": {
-          "event_id": {
-            "type": "string",
-            "description": "`<market.message_id>/<client_reference>`."
-          },
-          "source": {
-            "type": "string",
-            "description": "Its source."
-          },
-          "client_reference": {
-            "type": "string",
-            "description": "The order it settles."
-          },
-          "received_at": {
-            "type": "string",
-            "description": "When flexpool received it."
-          },
-          "verdict": {
-            "$ref": "#/components/schemas/Verdict",
-            "description": "Agreed, disputed (naming the first difference) or held."
           }
         }
       },

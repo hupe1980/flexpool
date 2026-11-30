@@ -10,11 +10,14 @@
 //! 3. In each ISP the request marks `requested`, the offer takes the deviation in the
 //!    request's band, within the headroom, farthest from zero. ISPs the request leaves
 //!    `available`, or where band and headroom do not meet, are not offered.
-//! 4. The pool deviation is split across the batteries in proportion to their headroom and
-//!    the split is proven with [`pool::check_split`]. Storage makes the aggregate an outer
+//! 4. The pool deviation is split across the batteries in proportion to their headroom, each
+//!    capped by what its stored energy sustains over the offered ISPs, and the split is proven
+//!    with [`pool::check_split`]. Storage makes the aggregate an outer
 //!    approximation: when a battery would run empty or full, the offer is the largest share
 //!    of the wanted deviation (in 64ths, found by bisection) whose split fits. Offered powers
-//!    are whole kilowatts, rounded toward zero, so an offer never promises more than fits.
+//!    are whole kilowatts, rounded toward zero, so an offer never promises more than fits; an
+//!    ISP whose share falls short of its band's nearer bound is left out, never offered short.
+//!    The finished offer is checked against the request's bands as `flexibility` reads them.
 //! 5. The price is the offered energy at the configured rate, rounded once to the cent.
 //!
 //! The pool's plan is idle until the planner hands over per-unit schedules: a battery that
@@ -22,7 +25,7 @@
 //! the D-Prognosis the settlement is checked against.
 
 use flexibility::jiff::Timestamp;
-use flexibility::pool::{self, Aggregate};
+use flexibility::pool;
 use flexibility::{
     Deviation, Disposition, Energy, EnergyEnvelope, Envelope, Grid, Level, Limit, Power,
     Provenance, Schedule, Series, Window,
@@ -227,7 +230,8 @@ pub fn build(
         .collect::<std::result::Result<_, _>>()
         .map_err(flex)?;
 
-    let mut wanted: Vec<(u32, i64)> = Vec::new();
+    // Per requested ISP: the deviation to offer and the band it must stay in.
+    let mut wanted: Vec<Wanted> = Vec::new();
     let mut any_requested = false;
     for (isp, band) in bands.bands().iter() {
         let Some(band) = band.filter(|b| b.disposition == Disposition::Requested) else {
@@ -237,8 +241,9 @@ pub fn build(
         let Some(h) = pool_room.get(isp) else {
             continue;
         };
-        if let Some(d) = target(band.min.watts(), band.max.watts(), h.down, h.up) {
-            wanted.push((isp, d));
+        let (min, max) = (band.min.watts(), band.max.watts());
+        if let Some(d) = target(min, max, h.down, h.up) {
+            wanted.push(Wanted { isp, d, min, max });
         }
     }
     if !any_requested {
@@ -248,13 +253,15 @@ pub fn build(
         return Ok(Err(Nothing::NoHeadroom));
     }
 
-    let exact = matches!(aggregate, Aggregate::Exact(_));
-    let attempt = |share: i64| -> Result<Attempt> {
-        let offered = scaled(&wanted, share);
+    // A share of every wanted deviation, kept to its band or not: storage shrinks monotonically
+    // with the share, the band's nearer bound does not, so the search ignores the bands and
+    // the found share is held to them once.
+    let attempt = |share: i64, banded: bool| -> Result<Attempt> {
+        let offered = scaled(&wanted, share, banded);
         if offered.is_empty() {
             return Ok(None);
         }
-        let per_unit = split_units(&offered, &room, &grid);
+        let per_unit = split_units(&offered, &room, units, &grid);
         let plans: Vec<Schedule> = per_unit
             .iter()
             .map(|v| {
@@ -274,26 +281,45 @@ pub fn build(
         let fits = pool::check_split(&pool_plan, &pairs).map_err(flex)?.fits();
         Ok(fits.then_some((offered, per_unit)))
     };
-    // The whole wanted deviation, or the largest share of it whose split fits. Power bounds
-    // alone are exact, so a misfit there means no share helps; levels shrink monotonically.
-    let mut found = attempt(SHARES)?.map(|f| (SHARES, f));
-    if found.is_none() && !exact {
+    // The whole wanted deviation, or the largest share of it whose split fits. The target
+    // comes from power headroom alone, so storage can still run out even when the aggregate is
+    // exact; levels shrink monotonically with the share.
+    let mut share = attempt(SHARES, false)?.map(|_| SHARES);
+    if share.is_none() {
         let (mut lo, mut hi) = (0, SHARES);
         while hi - lo > 1 {
             let mid = (lo + hi) / 2;
-            match attempt(mid)? {
-                Some(f) => {
-                    lo = mid;
-                    found = Some((mid, f));
-                }
-                None => hi = mid,
+            if attempt(mid, false)?.is_some() {
+                lo = mid;
+                share = Some(mid);
+            } else {
+                hi = mid;
             }
         }
     }
-    let Some((share, (offered, per_unit))) = found else {
+    let Some((share, (offered, per_unit))) = share
+        .map(|s| attempt(s, true).map(|f| f.map(|f| (s, f))))
+        .transpose()?
+        .flatten()
+    else {
         return Ok(Err(Nothing::NoSplit));
     };
     let offer = offer(request, &grid, &offered, terms, now)?;
+    let profile =
+        flexibility::uftp::profile(&offer.header, &offer.options[0].isps).map_err(flex)?;
+    // An ISP the offer leaves out is a misfit to `check` but allowed in UFTP: only an offered
+    // deviation outside its band is wrong.
+    let outside = bands
+        .check(&profile)
+        .map_err(flex)?
+        .iter()
+        .any(|m| m.offered.watts() != 0);
+    if outside {
+        return Err(Error::new(
+            "offer",
+            "the built offer leaves a requested band; this is a bug in the offer builder",
+        ));
+    }
     let numbers: Vec<u32> = grid.numbers().collect();
     Ok(Ok(Built {
         offer,
@@ -312,33 +338,55 @@ pub fn build(
     }))
 }
 
-/// `wanted` × `share` / [`SHARES`], toward zero to whole kilowatts; ISPs that round to zero go.
-fn scaled(wanted: &[(u32, i64)], share: i64) -> Vec<(u32, i64)> {
+/// One requested ISP: the deviation `d` to offer, inside the band `min..=max`.
+#[derive(Clone, Copy)]
+struct Wanted {
+    isp: u32,
+    d: i64,
+    min: i64,
+    max: i64,
+}
+
+/// `wanted` × `share` / [`SHARES`], toward zero to whole kilowatts; an ISP that rounds to zero
+/// goes, and with `banded` one that falls out of its band.
+fn scaled(wanted: &[Wanted], share: i64, banded: bool) -> Vec<(u32, i64)> {
     wanted
         .iter()
-        .map(|&(isp, d)| {
-            let w = i128::from(d) * i128::from(share) / i128::from(SHARES);
-            (isp, i64::try_from(w / 1000 * 1000).unwrap_or(0))
+        .filter_map(|w| {
+            let p = i128::from(w.d) * i128::from(share) / i128::from(SHARES);
+            let p = i64::try_from(p / 1000 * 1000).unwrap_or(0);
+            (p != 0 && (!banded || (w.min..=w.max).contains(&p))).then_some((w.isp, p))
         })
-        .filter(|(_, d)| *d != 0)
         .collect()
 }
 
 /// Each unit's part of `offered`, per ISP of `grid`, in proportion to its headroom that way.
+///
+/// A battery's room is its power headroom, capped by the power its stored energy (half full,
+/// either way) sustains over every offered ISP: a small store next to a large inverter takes a
+/// smaller part, so no battery runs empty long before the others.
 fn split_units(
     offered: &[(u32, i64)],
     room: &[Series<flexibility::Headroom>],
+    units: &[Unit],
     grid: &Grid,
 ) -> Vec<Vec<i64>> {
+    let seconds =
+        i64::try_from(offered.len()).unwrap_or(i64::MAX) * i64::from(grid.isp().minutes()) * 60;
+    let sustained: Vec<i64> = units
+        .iter()
+        .map(|u| (u.energy_ws / 2) / seconds.max(1))
+        .collect();
     let mut per_unit = vec![vec![0_i64; grid.count() as usize]; room.len()];
     for &(isp, d) in offered {
         let i = (isp - grid.first()) as usize;
         let rooms: Vec<i64> = room
             .iter()
-            .map(|r| {
+            .zip(&sustained)
+            .map(|(r, cap)| {
                 r.get(isp).map_or(0, |h| {
                     let side = if d < 0 { h.down } else { h.up };
-                    side.map_or(0, |s| s.watts().abs())
+                    side.map_or(0, |s| s.watts().abs()).min(*cap)
                 })
             })
             .collect();

@@ -13,6 +13,13 @@
 //! kind  = "offline"                       # or "stuck"
 //! from  = "2025-10-02T12:00:00+02:00"
 //! to    = "2025-10-02T13:00:00+02:00"
+//! [dso]                                   # optional: a grid operator asks the pool for flexibility
+//! congestion_point = "ea1.2026-11.netz-nord.example:cp-hh-nord"
+//! request_at       = "2025-10-01T16:00:00+02:00"
+//! isps             = [69, 76]             # first and last quarter of the delivery day, from 1
+//! min_kw           = -400                 # the requested band, one direction
+//! max_kw           = -100
+//! dispute_isp      = 72                   # optional: the operator settles this quarter differently
 //! ```
 //!
 //! Whether a fault's asset exists is checked against the portfolio by the caller.
@@ -62,6 +69,26 @@ pub struct Scenario {
     pub end: OffsetDateTime,
     /// Planned disturbances of assets, in file order.
     pub faults: Vec<Fault>,
+    /// A grid operator that asks for flexibility, orders and settles on the test clock.
+    pub dso: Option<Dso>,
+}
+
+/// A simulated grid operator: one request for a band of deviation behind a congestion point.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dso {
+    /// The congestion point, a UFTP entity address (`ea1.…:…`).
+    pub congestion_point: String,
+    /// When the request arrives.
+    pub request_at: OffsetDateTime,
+    /// First and last quarter of the delivery day it asks for, from 1.
+    pub isps: (u32, u32),
+    /// The requested band in kW of deviation, one direction: both ≤ 0 (less consumption) or
+    /// both ≥ 0 (more).
+    pub min_kw: i64,
+    /// See `min_kw`.
+    pub max_kw: i64,
+    /// A quarter the operator settles differently, to show a dispute.
+    pub dispute_isp: Option<u32>,
 }
 
 /// One problem with a scenario file.
@@ -81,6 +108,17 @@ struct Raw {
     market: Option<RawMarket>,
     clock: Option<RawClock>,
     fault: Option<Vec<RawFault>>,
+    dso: Option<RawDso>,
+}
+
+#[derive(Deserialize)]
+struct RawDso {
+    congestion_point: Option<String>,
+    request_at: Option<String>,
+    isps: Option<Vec<i64>>,
+    min_kw: Option<i64>,
+    max_kw: Option<i64>,
+    dispute_isp: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -106,9 +144,20 @@ struct RawClock {
 }
 
 const KNOWN: &[(&str, &[&str])] = &[
-    ("", &["name", "day", "market", "clock", "fault"]),
+    ("", &["name", "day", "market", "clock", "fault", "dso"]),
     ("market", &["source", "seed", "file", "history_days"]),
     ("clock", &["start", "end"]),
+    (
+        "dso",
+        &[
+            "congestion_point",
+            "request_at",
+            "isps",
+            "min_kw",
+            "max_kw",
+            "dispute_isp",
+        ],
+    ),
 ];
 
 /// Every key the format does not know, reported alongside the other problems.
@@ -200,6 +249,67 @@ fn faults(raw: Vec<RawFault>, problems: &mut Vec<ScenarioProblem>) -> Vec<Fault>
         }
     }
     out
+}
+
+fn dso(raw: RawDso, quarters: u16, problems: &mut Vec<ScenarioProblem>) -> Option<Dso> {
+    let before = problems.len();
+    let cp = raw.congestion_point.unwrap_or_default();
+    if !(cp.starts_with("ea1.") && cp.contains(':')) {
+        problems.push(problem(
+            "dso.congestion_point",
+            format!("{cp:?} is not a UFTP entity address like ea1.2026-11.netz.example:cp-1"),
+        ));
+    }
+    let request_at = match raw.request_at {
+        Some(s) => instant("dso.request_at", &s, problems),
+        None => {
+            problems.push(problem("dso.request_at", "required"));
+            None
+        }
+    };
+    let n = i64::from(quarters);
+    let isps = match raw.isps.as_deref() {
+        Some(&[a, b]) if 1 <= a && a <= b && b <= n => {
+            Some((u32::try_from(a).ok()?, u32::try_from(b).ok()?))
+        }
+        _ => {
+            problems.push(problem(
+                "dso.isps",
+                format!("[first, last] within 1–{n}, first ≤ last"),
+            ));
+            None
+        }
+    };
+    let (min_kw, max_kw) = (raw.min_kw.unwrap_or(0), raw.max_kw.unwrap_or(0));
+    if raw.min_kw.is_none() || raw.max_kw.is_none() {
+        problems.push(problem("dso", "min_kw and max_kw are required"));
+    } else if min_kw > max_kw || (min_kw < 0 && max_kw > 0) || (min_kw == 0 && max_kw == 0) {
+        problems.push(problem(
+            "dso.max_kw",
+            "the band needs min_kw ≤ max_kw on one side of zero (UFTP: a requested deviation has one direction)",
+        ));
+    }
+    let dispute_isp = match (raw.dispute_isp, isps) {
+        (None, _) => None,
+        (Some(d), Some((a, b))) if (i64::from(a)..=i64::from(b)).contains(&d) => {
+            u32::try_from(d).ok()
+        }
+        (Some(_), _) => {
+            problems.push(problem("dso.dispute_isp", "must lie within dso.isps"));
+            None
+        }
+    };
+    let (Some(request_at), Some(isps), true) = (request_at, isps, problems.len() == before) else {
+        return None;
+    };
+    Some(Dso {
+        congestion_point: cp,
+        request_at,
+        isps,
+        min_kw,
+        max_kw,
+        dispute_isp,
+    })
 }
 
 /// The data file a scenario names, read best-effort so its problems can be reported even when
@@ -370,11 +480,20 @@ impl Scenario {
         let (Some(business), Some(market)) = (business, market) else {
             return Err(problems);
         };
+        let dso = raw.dso.and_then(|d| dso(d, business.len(), &mut problems));
         // Default start: 10:00 Berlin on the day before delivery = 2 h before the day-ahead gate.
         let start = start.unwrap_or_else(|| business.start() - time::Duration::hours(14));
         let end = end.unwrap_or_else(|| business.end());
         if end <= start {
             problems.push(problem("clock.end", "must be after clock.start"));
+        }
+        if let Some(d) = &dso
+            && !(start..end).contains(&d.request_at)
+        {
+            problems.push(problem(
+                "dso.request_at",
+                "must lie within the clock's range",
+            ));
         }
         if !problems.is_empty() {
             return Err(problems);
@@ -386,6 +505,7 @@ impl Scenario {
             start,
             end,
             faults,
+            dso,
         })
     }
 }

@@ -121,6 +121,7 @@ impl Erasure {
 /// The consumer's answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "kebab-case")]
+#[schema(as = ErasureOutcome)]
 #[allow(missing_docs, reason = "the profile's own enumeration")]
 pub enum Outcome {
     Erased,

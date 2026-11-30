@@ -17,7 +17,7 @@
   "option_reference": "opt-1",
   "activation_factor": "1",
   "baseline": {
-    "method": "mbma@1"
+    "method": "dprognosis@1"
   },
   "price": {
     "currency": "EUR",

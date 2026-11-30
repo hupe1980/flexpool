@@ -2384,6 +2384,13 @@ mod alarms_api {
                 "FLEXPOOL_EVENTS_SOURCE",
                 "https://estate.example/tenants/swm/flexpool",
             )
+            // 013-flex-market/SR-013: the market's secrets are redacted too.
+            .env("FLEXPOOL_EVENTS_WEBHOOKS", "https://dso.example/hook")
+            .env("FLEXPOOL_EVENTS_WEBHOOK_SECRET", SECRET)
+            .env(
+                "FLEXPOOL_EVENTS_INBOUND_SECRETS",
+                "whsec_QmFkU2VjcmV0Rm9yVGhpc1Rlc3RPbmx5MDA=",
+            )
             .env_remove("FLEXPOOL_CONFIG")
             .output()
             .unwrap();
@@ -2394,7 +2401,9 @@ mod alarms_api {
         );
         let text = String::from_utf8_lossy(&out.stdout);
         assert!(
-            !text.contains("MfKQ9r8G") && text.contains("‹redacted›"),
+            !text.contains("MfKQ9r8G")
+                && !text.contains("QmFkU2Vj")
+                && text.matches("‹redacted›").count() >= 3,
             "{text}"
         );
     }
@@ -4410,18 +4419,26 @@ mod market_api {
 
     /// POSTs `body`, signed with `SECRET` unless `signed` is false.
     async fn post_events(addr: SocketAddr, body: &str, signed: bool) -> (u16, String) {
-        let mut head = String::new();
-        if signed {
-            let id = "msg_1";
-            let ts = time::OffsetDateTime::now_utc().unix_timestamp();
-            let sig = standardwebhooks::Webhook::new(SECRET)
-                .unwrap()
-                .sign(id, ts, body.as_bytes())
-                .unwrap();
-            head = format!(
-                "webhook-id: {id}\r\nwebhook-timestamp: {ts}\r\nwebhook-signature: {sig}\r\n"
-            );
-        }
+        let ts = time::OffsetDateTime::now_utc().unix_timestamp();
+        let head = if signed {
+            sign(SECRET, ts, body)
+        } else {
+            String::new()
+        };
+        post_raw(addr, body, &head).await
+    }
+
+    /// Standard Webhooks headers for `body`, signed with `secret` at `ts`.
+    fn sign(secret: &str, ts: i64, body: &str) -> String {
+        let id = "msg_1";
+        let sig = standardwebhooks::Webhook::new(secret)
+            .unwrap()
+            .sign(id, ts, body.as_bytes())
+            .unwrap();
+        format!("webhook-id: {id}\r\nwebhook-timestamp: {ts}\r\nwebhook-signature: {sig}\r\n")
+    }
+
+    async fn post_raw(addr: SocketAddr, body: &str, head: &str) -> (u16, String) {
         let mut s = TcpStream::connect(addr).await.unwrap();
         s.write_all(
             format!(
@@ -4481,6 +4498,7 @@ mod market_api {
         json_body(&text)
     }
 
+    /// 013-flex-market/SR-002 (a repeat is a duplicate), SR-011 (sent_by, sent_at).
     #[tokio::test]
     async fn a_request_becomes_an_offer_a_person_sends_then_order_settlement_and_erasure() {
         let (hook, got) = receiver().await;
@@ -4538,6 +4556,12 @@ mod market_api {
         )
         .await;
         assert_eq!(status, 200, "{text}");
+        let sent_view = json_body(&text);
+        assert_eq!(sent_view["status"], "sent");
+        assert!(
+            sent_view["sent_by"].is_string() && sent_view["sent_at"].is_string(),
+            "{sent_view}"
+        );
         let (status, _) = request(
             d.addr,
             "POST",
@@ -4653,12 +4677,37 @@ mod market_api {
         assert!(text.contains(&format!("remove {asset}")), "{text}");
         let erasures = get_json(d.addr, "/api/v1/erasures").await;
         assert_eq!(erasures[0]["status"], "action-required");
+        // A revision replaces the request for this congestion point and day.
         let mut req2 = flex_request();
         req2["market"]["message_id"] = json!("3f2b8c1e-4d5a-4b6c-9e7f-0a1b2c3d4e60");
-        post_events(
+        req2["revision"] = json!(2);
+        let (status, text) = post_events(
             d.addr,
             &event(
                 "req-2",
+                "urn:open-utility-stack:flex-request:1",
+                "internal",
+                req2.clone(),
+            )
+            .to_string(),
+            true,
+        )
+        .await;
+        assert_eq!(status, 200, "{text}");
+        let requests = get_json(d.addr, "/api/v1/flex/requests").await;
+        let first = requests
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["message_id"] != "3f2b8c1e-4d5a-4b6c-9e7f-0a1b2c3d4e60")
+            .unwrap();
+        assert_eq!(first["status"], "superseded");
+        // The same revision again, in another event: a subordinate sequence.
+        req2["market"]["message_id"] = json!("3f2b8c1e-4d5a-4b6c-9e7f-0a1b2c3d4e61");
+        let (status, text) = post_events(
+            d.addr,
+            &event(
+                "req-3",
                 "urn:open-utility-stack:flex-request:1",
                 "internal",
                 req2,
@@ -4667,6 +4716,8 @@ mod market_api {
             true,
         )
         .await;
+        assert_eq!(status, 400, "{text}");
+        assert!(text.contains("subordinate"), "{text}");
         let offers = get_json(d.addr, "/api/v1/flex/offers").await;
         let second = offers
             .as_array()
@@ -4682,6 +4733,246 @@ mod market_api {
                 .all(|s| s["asset"] != asset),
             "the erased unit is not offered"
         );
+    }
+
+    /// 013-flex-market/SR-001: only a valid signature by a configured secret, made within
+    /// the tolerance over exactly this body, proves the sender; a correct digest proves nothing.
+    #[tokio::test]
+    async fn a_signature_is_the_only_proof_of_origin() {
+        let (hook, _got) = receiver().await;
+        let d = start(&hook).await;
+        let body = event(
+            "req-sig",
+            "urn:open-utility-stack:flex-request:1",
+            "internal",
+            flex_request(),
+        )
+        .to_string();
+        let now = time::OffsetDateTime::now_utc().unix_timestamp();
+        let other = "whsec_QmFkU2VjcmV0Rm9yVGhpc1Rlc3RPbmx5MDA=";
+        assert_eq!(
+            post_raw(d.addr, &body, &sign(other, now, &body)).await.0,
+            401,
+            "unknown secret"
+        );
+        let grown = format!("{body} ");
+        assert_eq!(
+            post_raw(d.addr, &grown, &sign(SECRET, now, &body)).await.0,
+            401,
+            "a byte added after signing"
+        );
+        assert_eq!(
+            post_raw(d.addr, &body, &sign(SECRET, now - 600, &body))
+                .await
+                .0,
+            401,
+            "a stale timestamp"
+        );
+        let mut settlement = event(
+            "s-1/x",
+            "urn:open-utility-stack:flex-settlement:1",
+            "confidential",
+            fixture("flex-settlement@1"),
+        );
+        settlement["data"]["settlement_digest"] =
+            json!("sha256:d562cf9b2746a1e4ce52762045a20b46a865556708f0f0586f5c9972c22ae151");
+        assert_eq!(
+            post_events(d.addr, &settlement.to_string(), false).await.0,
+            401,
+            "a digest is no signature"
+        );
+        assert!(
+            get_json(d.addr, "/api/v1/flex/requests")
+                .await
+                .as_array()
+                .unwrap()
+                .is_empty(),
+            "nothing stored"
+        );
+        assert_eq!(
+            post_events(d.addr, &body, true).await.0,
+            200,
+            "the configured secret, now"
+        );
+    }
+
+    /// 013-flex-market/SR-008: an erased unit leaves an open draft at once: the draft is built
+    /// again from the remaining batteries and the old one withdrawn.
+    #[tokio::test]
+    async fn an_erasure_rebuilds_an_open_draft() {
+        let (hook, _got) = receiver().await;
+        let d = start(&hook).await;
+        let body = event(
+            "req-er",
+            "urn:open-utility-stack:flex-request:1",
+            "internal",
+            flex_request(),
+        )
+        .to_string();
+        assert_eq!(post_events(d.addr, &body, true).await.0, 200);
+        let old = get_json(d.addr, "/api/v1/flex/offers").await[0].clone();
+        let asset = old["split"][0]["asset"].as_str().unwrap().to_owned();
+        let malo = demo()
+            .assets()
+            .find(|a| a.id.as_str() == asset)
+            .unwrap()
+            .malo
+            .clone()
+            .unwrap();
+        let mut er = event(
+            "er-draft",
+            "urn:open-utility-stack:erasure:1",
+            "confidential",
+            json!({"profile": "erasure@1", "subject": {"kind": "party", "id": "p-9", "scheme": "esales"},
+                "also_known_as": [{"kind": "metering-point", "id": malo}], "basis": "request", "erased_at": "2026-11-29T09:30:00Z"}),
+        );
+        er["dataregulation"] = json!("GDPR");
+        er["datacategory"] = json!("standard");
+        let (status, text) = post_events(d.addr, &er.to_string(), true).await;
+        assert_eq!(status, 200, "{text}");
+        let offers = get_json(d.addr, "/api/v1/flex/offers").await;
+        let offers = offers.as_array().unwrap();
+        let request = get_json(d.addr, "/api/v1/flex/requests").await[0].clone();
+        // The other homes carry the same offer: its id covers the content, not the split.
+        if request["offer"] != old["message_id"] {
+            let withdrawn = offers
+                .iter()
+                .find(|o| o["message_id"] == old["message_id"])
+                .unwrap();
+            assert_eq!(withdrawn["status"], "withdrawn");
+        }
+        let new = offers
+            .iter()
+            .find(|o| o["message_id"] == request["offer"])
+            .unwrap();
+        assert_eq!(new["status"], "draft");
+        assert!(
+            new["split"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|s| s["asset"] != asset.as_str()),
+            "{new}"
+        );
+    }
+
+    /// 013-flex-market/SR-005 and SR-007: a remote caller without a token reads nothing of
+    /// the market, the erasures or MCP, and cannot send an offer.
+    #[tokio::test]
+    async fn remote_callers_need_a_token() {
+        let (hook, got) = receiver().await;
+        let d = start(&hook).await;
+        let body = event(
+            "req-remote",
+            "urn:open-utility-stack:flex-request:1",
+            "internal",
+            flex_request(),
+        )
+        .to_string();
+        assert_eq!(post_events(d.addr, &body, true).await.0, 200);
+        let id = get_json(d.addr, "/api/v1/flex/offers").await[0]["message_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let remote = |method: &str, path: String, body: &str| {
+            format!(
+                "{method} {path} HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: 203.0.113.9\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        };
+        for raw in [
+            remote("GET", "/api/v1/flex/offers".into(), ""),
+            remote("GET", "/api/v1/erasures".into(), ""),
+            remote(
+                "POST",
+                "/mcp".into(),
+                r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
+            ),
+            remote("POST", format!("/api/v1/flex/offers/{id}/send"), "{}"),
+        ] {
+            let mut s = TcpStream::connect(d.addr).await.unwrap();
+            s.write_all(raw.as_bytes()).await.unwrap();
+            let mut out = Vec::new();
+            let _ = s.read_to_end(&mut out).await;
+            let text = String::from_utf8_lossy(&out);
+            assert!(text.starts_with("HTTP/1.1 401"), "{raw}: {text}");
+        }
+        assert_eq!(
+            get_json(d.addr, "/api/v1/flex/offers").await[0]["status"],
+            "draft"
+        );
+        assert!(got.lock().unwrap().is_empty(), "nothing was sent");
+    }
+
+    /// 013-flex-market/SR-009: a body over the limit is refused before it is read.
+    #[tokio::test]
+    async fn an_oversized_event_body_is_refused() {
+        let (hook, _got) = receiver().await;
+        let d = start(&hook).await;
+        let body = format!("[{}]", "0,".repeat(1024 * 1024) + "0");
+        let head = sign(
+            SECRET,
+            time::OffsetDateTime::now_utc().unix_timestamp(),
+            &body,
+        );
+        let mut s = TcpStream::connect(d.addr).await.unwrap();
+        // The daemon answers before the body is read and may close while it is still sent.
+        let _ = s
+            .write_all(
+                format!(
+                    "POST /api/v1/events HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/cloudevents+json\r\n{head}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .as_bytes(),
+            )
+            .await;
+        let mut out = Vec::new();
+        let _ = s.read_to_end(&mut out).await;
+        let text = String::from_utf8_lossy(&out);
+        assert!(text.starts_with("HTTP/1.1 413"), "{text}");
+        assert!(
+            get_json(d.addr, "/api/v1/flex/requests")
+                .await
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    /// A draft whose request expired cannot be sent.
+    #[tokio::test]
+    async fn an_expired_request_cannot_be_answered() {
+        let (hook, _got) = receiver().await;
+        let d = start(&hook).await;
+        let mut r = flex_request();
+        let soon = (time::OffsetDateTime::now_utc() + time::Duration::seconds(1))
+            .replace_nanosecond(0)
+            .unwrap()
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap();
+        r["expiration"] = json!(soon);
+        let body = event(
+            "req-exp",
+            "urn:open-utility-stack:flex-request:1",
+            "internal",
+            r,
+        )
+        .to_string();
+        assert_eq!(post_events(d.addr, &body, true).await.0, 200);
+        let offers = get_json(d.addr, "/api/v1/flex/offers").await;
+        let id = offers[0]["message_id"].as_str().unwrap().to_owned();
+        tokio::time::sleep(Duration::from_millis(2100)).await;
+        let requests = get_json(d.addr, "/api/v1/flex/requests").await;
+        assert_eq!(requests[0]["status"], "expired");
+        let (status, text) = request(
+            d.addr,
+            "POST",
+            &format!("/api/v1/flex/offers/{id}/send"),
+            b"",
+        )
+        .await;
+        assert_eq!(status, 409, "{text}");
+        assert!(text.contains("expired"), "{text}");
     }
 
     async fn mcp(addr: SocketAddr, message: &Value) -> (u16, String) {
@@ -4710,6 +5001,7 @@ mod market_api {
 
     /// AUT-1: the MCP tools are exactly the declared read operations, and a call answers what
     /// the REST endpoint answers.
+    /// 013-flex-market/SR-005: no tool sends, releases or halts; every tool reads.
     #[tokio::test]
     async fn mcp_serves_the_declared_read_tools_only() {
         let (hook, _) = receiver().await;
@@ -4746,7 +5038,9 @@ mod market_api {
         );
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert!(
-            names.contains(&"get_portfolio") && names.contains(&"list_flex_offers"),
+            names.contains(&"get_portfolio")
+                && names.contains(&"list_flex_offers")
+                && names.contains(&"list_erasures"),
             "{names:?}"
         );
         assert!(
@@ -4783,5 +5077,138 @@ mod market_api {
         );
         let (_, text) = mcp(d.addr, &json!({"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "get_asset", "arguments": {"id": "x", "evil": 1}}})).await;
         assert_eq!(json_body(&text)["error"]["code"], -32602);
+    }
+}
+
+/// 013-flex-market US3: the demo's grid operator plays the whole loop on the test clock,
+/// through the signed inbound path, in the real daemon.
+mod sandbox_dso {
+    use super::*;
+    use serde_json::Value;
+
+    const DEMO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../portfolio/demo");
+    const SCENARIO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/demo.toml");
+
+    struct Daemon(std::process::Child, SocketAddr);
+    impl Drop for Daemon {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+        }
+    }
+
+    async fn daemon() -> Daemon {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let addr: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
+        let child = std::process::Command::new(env!("CARGO_BIN_EXE_flexpoold"))
+            .env("FLEXPOOL_HTTP_LISTEN", addr.to_string())
+            .env("FLEXPOOL_SANDBOX_SCENARIO", SCENARIO)
+            .env("FLEXPOOL_PORTFOLIO_DIR", DEMO)
+            .env("FLEXPOOL_LOG_LEVEL", "warn")
+            .env_remove("FLEXPOOL_CONFIG")
+            .spawn()
+            .unwrap();
+        let d = Daemon(child, addr);
+        for _ in 0..100 {
+            if TcpStream::connect(addr).await.is_ok()
+                && request(addr, "GET", "/healthz", b"").await.0 == 200
+            {
+                return d;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("flexpoold did not start");
+    }
+
+    async fn get(addr: SocketAddr, path: &str) -> Value {
+        let (status, text) = request(addr, "GET", path, b"").await;
+        assert_eq!(status, 200, "{path}: {text}");
+        json_body(&text)
+    }
+
+    /// Waits up to 8 s (the loop runs every 2 s) for `path` to list something.
+    async fn first(addr: SocketAddr, path: &str) -> Value {
+        for _ in 0..80 {
+            let v = get(addr, path).await;
+            if let Some(x) = v.as_array().and_then(|a| a.first()) {
+                return x.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("{path} stayed empty");
+    }
+
+    async fn advance(addr: SocketAddr, to: &str) {
+        let body = format!(r#"{{"to":"{to}"}}"#);
+        let (status, text) = request_json(addr, "/api/v1/sandbox/clock/advance", &body).await;
+        assert_eq!(status, 200, "{text}");
+    }
+
+    async fn request_json(addr: SocketAddr, path: &str, body: &str) -> (u16, String) {
+        let mut s = TcpStream::connect(addr).await.unwrap();
+        s.write_all(
+            format!("POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                .as_bytes(),
+        )
+        .await
+        .unwrap();
+        let mut out = Vec::new();
+        let _ = s.read_to_end(&mut out).await;
+        let text = String::from_utf8_lossy(&out).into_owned();
+        (
+            text.split(' ')
+                .nth(1)
+                .and_then(|c| c.parse().ok())
+                .unwrap_or(0),
+            text,
+        )
+    }
+
+    #[tokio::test]
+    async fn request_offer_order_and_a_disputed_settlement() {
+        let d = daemon().await;
+        assert!(
+            get(d.1, "/api/v1/flex/requests")
+                .await
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        advance(d.1, "2025-10-01T16:00:00+02:00").await;
+        let req = first(d.1, "/api/v1/flex/requests").await;
+        assert_eq!(req["sender"], "dso.sandbox.example");
+        assert_eq!(req["status"], "open");
+        let offer = first(d.1, "/api/v1/flex/offers").await;
+        assert_eq!(offer["status"], "draft");
+        let power = offer["document"]["options"][0]["isps"][0]["power"]
+            .as_i64()
+            .unwrap();
+        assert!(
+            (-600_000..=-200_000).contains(&power),
+            "inside the band: {power}"
+        );
+        assert!(
+            offer["share"].as_i64().unwrap() < 64,
+            "the homes hold too little for 600 kW"
+        );
+
+        let id = offer["message_id"].as_str().unwrap();
+        let (status, text) =
+            request(d.1, "POST", &format!("/api/v1/flex/offers/{id}/send"), b"").await;
+        assert_eq!(status, 200, "{text}");
+        let order = first(d.1, "/api/v1/flex/orders").await;
+        assert_eq!(order["flex_offer"], id);
+
+        advance(d.1, "2025-10-02T20:15:00+02:00").await;
+        let s = first(d.1, "/api/v1/flex/settlements").await;
+        assert_eq!(s["verdict"]["verdict"], "disputed", "{s}");
+        assert_eq!(
+            (s["verdict"]["isp"].as_u64(), s["verdict"]["field"].as_str()),
+            (Some(72), Some("power_deficiency")),
+            "{s}"
+        );
     }
 }

@@ -357,7 +357,8 @@ impl Erasures {
 
 /// Erasures received since the start and where each stands.
 #[utoipa::path(get, path = "/api/v1/erasures", tag = "erasure",
-    responses((status = 200, description = "Every erasure", body = [ErasureView])))]
+    responses((status = 200, description = "Every erasure", body = [ErasureView])),
+    extensions(("x-mcp" = json!({"tool": "list_erasures", "level": "read"}))))]
 async fn list(State(e): State<Arc<Erasures>>) -> Json<Vec<ErasureView>> {
     Json(e.records())
 }
@@ -410,6 +411,7 @@ mod tests {
         }
     }
 
+    /// 013-flex-market/SR-008: no confirmation while the unit is held; a true one after.
     #[test]
     fn a_unit_in_the_portfolio_is_excluded_and_waits_for_a_person() {
         let dir = tempfile::tempdir().unwrap();
@@ -451,6 +453,7 @@ mod tests {
         );
     }
 
+    /// 013-flex-market/SR-008: a unit seen in an offer is retained for settlement.
     #[test]
     fn a_unit_id_seen_in_an_offer_is_retained_for_settlement() {
         let dir = tempfile::tempdir().unwrap();

@@ -144,13 +144,14 @@ pub fn load_scenario(path: &Path) -> Result<Replay, Vec<String>> {
     Replay::new(scenario, rules, data.as_deref()).map_err(|e| vec![e.to_string()])
 }
 
-/// A scenario's faults that name an asset the portfolio does not hold.
+/// What a scenario names that the portfolio lacks: a fault's asset, or a battery behind the
+/// grid operator's congestion point.
 #[must_use]
 pub fn fault_problems(scenario: &Scenario, portfolio: Option<&Portfolio>) -> Vec<String> {
     let Some(portfolio) = portfolio else {
         return Vec::new();
     };
-    scenario
+    let mut out: Vec<String> = scenario
         .faults
         .iter()
         .enumerate()
@@ -162,7 +163,19 @@ pub fn fault_problems(scenario: &Scenario, portfolio: Option<&Portfolio>) -> Vec
                 f.asset
             )
         })
-        .collect()
+        .collect();
+    if let Some(d) = &scenario.dso
+        && !portfolio.assets().any(|a| {
+            a.kind == flexpool_portfolio::AssetKind::Battery
+                && a.congestion_point.as_deref() == Some(d.congestion_point.as_str())
+        })
+    {
+        out.push(format!(
+            "dso.congestion_point: no battery in the portfolio sits behind {}",
+            d.congestion_point
+        ));
+    }
+    out
 }
 
 /// Checks an alarm journal's hash chain without starting anything; the number of records.

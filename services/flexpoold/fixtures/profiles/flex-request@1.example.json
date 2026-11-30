@@ -25,8 +25,8 @@
       "start": 69,
       "duration": 5,
       "disposition": "requested",
-      "min_power": 0,
-      "max_power": 8000000
+      "min_power": -8000000,
+      "max_power": -2000000
     },
     {
       "start": 74,

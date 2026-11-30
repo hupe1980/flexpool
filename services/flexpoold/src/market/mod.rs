@@ -65,11 +65,33 @@ pub enum OfferStatus {
     Draft,
     /// Sent to the grid operator.
     Sent,
+    /// Taken back before sending: its request was superseded, or nothing fits without an
+    /// erased unit.
+    Withdrawn,
 }
+
+/// Where a request stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum RequestStatus {
+    /// Valid: its draft can be sent.
+    Open,
+    /// Past its expiration.
+    Expired,
+    /// A higher revision replaced it.
+    Superseded,
+}
+
+/// The most entries of each kind the market keeps; the oldest closed go first (SR-009).
+pub const MAX_ENTRIES: usize = 500;
+/// The most `source` + `id` pairs remembered for deduplication.
+pub const MAX_SEEN: usize = 10_000;
 
 #[derive(Debug, Clone)]
 struct RequestRecord {
+    seq: u64,
     doc: FlexRequest,
+    superseded_by: Option<String>,
     event_id: String,
     source: String,
     correlation_id: String,
@@ -81,12 +103,14 @@ struct RequestRecord {
 
 #[derive(Debug, Clone)]
 struct OfferRecord {
+    seq: u64,
     request: String,
     doc: FlexOffer,
     event: Value,
     trace: Option<Trace>,
     status: OfferStatus,
     sent_by: Option<String>,
+    sent_at: Option<String>,
     prognosis: Vec<(u32, i64)>,
     split: Vec<(String, Vec<(u32, i64)>)>,
     share: i64,
@@ -94,6 +118,7 @@ struct OfferRecord {
 
 #[derive(Debug, Clone)]
 struct OrderRecord {
+    seq: u64,
     doc: FlexOrder,
     event_id: String,
     source: String,
@@ -111,7 +136,9 @@ struct SettlementRecord {
 
 #[derive(Debug, Default)]
 struct MarketState {
+    next: u64,
     seen: HashSet<(String, String)>,
+    seen_order: std::collections::VecDeque<(String, String)>,
     requests: BTreeMap<String, RequestRecord>,
     offers: BTreeMap<String, OfferRecord>,
     orders: BTreeMap<String, OrderRecord>,
@@ -126,6 +153,9 @@ pub struct Market {
     outbox: Option<Arc<Pager>>,
     inbound: Vec<standardwebhooks::Webhook>,
     erasure: Option<Arc<crate::erasure::Erasures>>,
+    sandbox: bool,
+    /// The sandbox DSO's secret: it signs with it, the endpoint verifies it (SR-012).
+    sandbox_key: Option<standardwebhooks::Webhook>,
     state: Mutex<MarketState>,
 }
 
@@ -142,8 +172,71 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn now() -> Timestamp {
-    Timestamp::from_second(Timestamp::now().as_second()).unwrap_or(Timestamp::UNIX_EPOCH)
+/// A D-Prognosis: whole watts per ISP.
+pub type Prognosis = Vec<(u32, i64)>;
+/// An order of ours, its D-Prognosis and the measured power per ISP it covers.
+pub type SettlementInput = (FlexOrder, Prognosis, Vec<(u32, Option<i64>)>);
+
+/// A fresh `whsec_` secret for the sandbox DSO; never written anywhere.
+fn sandbox_key() -> Option<standardwebhooks::Webhook> {
+    use base64::Engine as _;
+    let mut bytes = [0_u8; 32];
+    getrandom::fill(&mut bytes).ok()?;
+    let secret = base64::engine::general_purpose::STANDARD.encode(bytes);
+    standardwebhooks::Webhook::new(&format!("whsec_{secret}")).ok()
+}
+
+impl MarketState {
+    fn seq(&mut self) -> u64 {
+        self.next += 1;
+        self.next
+    }
+
+    fn remember(&mut self, key: (String, String)) {
+        if self.seen.insert(key.clone()) {
+            self.seen_order.push_back(key);
+        }
+        while self.seen_order.len() > MAX_SEEN {
+            if let Some(old) = self.seen_order.pop_front() {
+                self.seen.remove(&old);
+            }
+        }
+    }
+
+    /// Drops the oldest closed entries of each kind beyond [`MAX_ENTRIES`]; a draft and its
+    /// request stay while they are open.
+    fn prune(&mut self) {
+        fn oldest<K: Clone + Ord, V>(
+            map: &std::collections::BTreeMap<K, V>,
+            seq: impl Fn(&V) -> u64,
+            closed: impl Fn(&V) -> bool,
+        ) -> Vec<K> {
+            let excess = map.len().saturating_sub(MAX_ENTRIES);
+            let mut c: Vec<(u64, K)> = map
+                .iter()
+                .filter(|(_, v)| closed(v))
+                .map(|(k, v)| (seq(v), k.clone()))
+                .collect();
+            c.sort();
+            c.into_iter().take(excess).map(|(_, k)| k).collect()
+        }
+        for k in oldest(&self.offers, |o| o.seq, |o| o.status != OfferStatus::Draft) {
+            self.offers.remove(&k);
+        }
+        let offers = &self.offers;
+        for k in oldest(
+            &self.requests,
+            |r| r.seq,
+            |r| r.offer.as_ref().is_none_or(|o| !offers.contains_key(o)),
+        ) {
+            self.requests.remove(&k);
+        }
+        for k in oldest(&self.orders, |o| o.seq, |_| true) {
+            self.orders.remove(&k);
+        }
+        let excess = self.settlements.len().saturating_sub(MAX_ENTRIES);
+        self.settlements.drain(..excess);
+    }
 }
 
 /// What happened to one inbound event.
@@ -192,6 +285,7 @@ impl Market {
         outbox: Option<Arc<Pager>>,
         inbound: Vec<standardwebhooks::Webhook>,
         erasure: Option<Arc<crate::erasure::Erasures>>,
+        sandbox: bool,
     ) -> Arc<Self> {
         Arc::new(Self {
             settings,
@@ -200,8 +294,115 @@ impl Market {
             outbox,
             inbound,
             erasure,
+            sandbox,
+            sandbox_key: sandbox.then(sandbox_key).flatten(),
             state: Mutex::new(MarketState::default()),
         })
+    }
+
+    /// Delivers `event` as the sandbox DSO: signed with the per-process sandbox secret and
+    /// verified on the same path as any grid operator's.
+    ///
+    /// # Errors
+    /// Outside the sandbox, or what [`Self::receive_signed`] refuses.
+    pub fn deliver_as_sandbox_dso(&self, event: &Value) -> Result<Outcomes, ClientError> {
+        let Some(key) = &self.sandbox_key else {
+            return Err(ClientError::new(
+                ErrorCode::Conflict,
+                "the sandbox DSO exists only in scenario mode",
+            ));
+        };
+        let body = serde_json::to_vec(event).unwrap_or_default();
+        let id = event.get("id").and_then(Value::as_str).unwrap_or("sandbox");
+        let ts = Timestamp::now().as_second();
+        let sig = key
+            .sign(id, ts, &body)
+            .map_err(|e| ClientError::new(ErrorCode::Internal, e.to_string()))?;
+        let mut headers = HeaderMap::new();
+        for (k, v) in [
+            ("webhook-id", id.to_owned()),
+            ("webhook-timestamp", ts.to_string()),
+            ("webhook-signature", sig),
+        ] {
+            if let Ok(v) = v.parse() {
+                headers.insert(k, v);
+            }
+        }
+        self.receive_signed(&headers, &body)
+    }
+
+    /// Our UFTP domain.
+    #[must_use]
+    pub fn domain(&self) -> &str {
+        &self.settings.domain
+    }
+
+    /// The offers sent, as `flex-offer@1` documents.
+    #[must_use]
+    pub fn sent_offers(&self) -> Vec<FlexOffer> {
+        lock(&self.state)
+            .offers
+            .values()
+            .filter(|o| o.status == OfferStatus::Sent)
+            .map(|o| o.doc.clone())
+            .collect()
+    }
+
+    /// For each received order of ours: the order, the D-Prognosis kept with its offer and the
+    /// measured power per ISP it covers — what an honest grid operator settles from.
+    #[must_use]
+    pub fn settlement_inputs(&self) -> Vec<SettlementInput> {
+        let orders: Vec<(FlexOrder, Option<Prognosis>)> = {
+            let st = lock(&self.state);
+            st.orders
+                .values()
+                .map(|o| {
+                    let base = o
+                        .doc
+                        .flex_offer
+                        .as_ref()
+                        .and_then(|id| st.offers.get(id))
+                        .map(|r| r.prognosis.clone());
+                    (o.doc.clone(), base)
+                })
+                .collect()
+        };
+        orders
+            .into_iter()
+            .filter_map(|(order, base)| {
+                let wire = flex::wire_order(&order, self.now()).ok()?;
+                let covered: HashSet<u32> = wire
+                    .isps
+                    .iter()
+                    .flat_map(|i| i.span.start()..=i.span.end())
+                    .collect();
+                let base = base?
+                    .into_iter()
+                    .filter(|(n, _)| covered.contains(n))
+                    .collect();
+                let actual = self
+                    .measured(&wire)
+                    .into_iter()
+                    .filter(|(n, _)| covered.contains(n))
+                    .collect();
+                Some((order, base, actual))
+            })
+            .collect()
+    }
+
+    /// The market's time, Unix seconds (the test clock in the sandbox).
+    #[must_use]
+    pub fn now_seconds(&self) -> i64 {
+        self.now().as_second()
+    }
+
+    /// The market's time: the test clock in the sandbox, the wall clock otherwise.
+    fn now(&self) -> Timestamp {
+        let s = self
+            .telemetry
+            .as_ref()
+            .map_or_else(|| Timestamp::now().as_second(), |t| t.now());
+        Timestamp::from_second(s).unwrap_or(Timestamp::UNIX_EPOCH)
     }
 
     /// The batteries behind `congestion_point`, as the offer builder takes them.
@@ -297,7 +498,39 @@ impl Market {
 
     /// Verifies Standard Webhooks headers for `body` against any configured secret.
     fn signed(&self, headers: &HeaderMap, body: &[u8]) -> bool {
-        self.inbound.iter().any(|w| w.verify(body, headers).is_ok())
+        self.inbound
+            .iter()
+            .chain(&self.sandbox_key)
+            .any(|w| w.verify(body, headers).is_ok())
+    }
+
+    /// What `POST /api/v1/events` does: verify the signature, then accept the events. The
+    /// sandbox DSO delivers through here too, signed with its own secret (SR-012).
+    ///
+    /// # Errors
+    /// No valid signature, a body that is not JSON, or every event refused.
+    pub fn receive_signed(
+        &self,
+        headers: &HeaderMap,
+        body: &[u8],
+    ) -> Result<Outcomes, ClientError> {
+        if !self.signed(headers, body) {
+            return Err(ClientError::new(
+                ErrorCode::Unauthorized,
+                "the events carry no valid Standard Webhooks signature (G8)",
+            ));
+        }
+        match self.receive(body) {
+            Ok(o) if !o.events.is_empty() && o.events.iter().all(|e| e.outcome == "refused") => {
+                let reasons: Vec<String> = o.events.iter().map(|e| e.detail.clone()).collect();
+                Err(ClientError::new(
+                    ErrorCode::InvalidRequest,
+                    reasons.join("; "),
+                ))
+            }
+            Ok(o) => Ok(o),
+            Err(e) => Err(ClientError::new(ErrorCode::InvalidRequest, e)),
+        }
     }
 
     /// Accepts the events in `body` (one structured event or a batch array).
@@ -359,7 +592,13 @@ impl Market {
         };
         match result {
             Ok(detail) => {
-                lock(&self.state).seen.insert(key);
+                if inbound.dataschema == consumed::ERASURE {
+                    self.rebuild_drafts();
+                }
+                let mut st = lock(&self.state);
+                st.remember(key);
+                st.prune();
+                drop(st);
                 Outcome::accepted(&inbound.id, detail)
             }
             Err(e) => Outcome::refused(Some(&inbound.id), e),
@@ -369,11 +608,34 @@ impl Market {
     fn on_request(&self, inbound: &Inbound) -> Result<String, String> {
         let doc =
             flex::read_request(inbound.data.clone()).map_err(|e| format!("flex-request@1 {e}"))?;
-        let at = now();
-        let wire = flex::wire_request(&doc, at).map_err(|e| format!("flex-request@1 {e}"))?;
+        let at = self.now();
+        flex::wire_request(&doc, at).map_err(|e| format!("flex-request@1 {e}"))?;
         let id = doc.market.message_id.clone();
+        // A request is the DSO's for one congestion point and day; a revision replaces it
+        // (UFTP: a lower or equal revision is a subordinate sequence).
+        let same = |r: &RequestRecord| {
+            r.superseded_by.is_none()
+                && r.doc.market.sender == doc.market.sender
+                && r.doc.market.congestion_point == doc.market.congestion_point
+                && r.doc.market.period.date == doc.market.period.date
+        };
+        let prior = lock(&self.state)
+            .requests
+            .iter()
+            .find(|(_, r)| same(r))
+            .map(|(k, r)| (k.clone(), r.doc.revision));
+        if let Some((_, revision)) = &prior
+            && *revision >= doc.revision
+        {
+            return Err(format!(
+                "flex-request@1 revision: {} is not above revision {revision} already received for this congestion point and day (subordinate sequence)",
+                doc.revision
+            ));
+        }
         let cause = inbound.cause();
         let mut record = RequestRecord {
+            seq: 0,
+            superseded_by: None,
             doc: doc.clone(),
             event_id: inbound.id.clone(),
             source: inbound.source.clone(),
@@ -383,76 +645,152 @@ impl Market {
             offer: None,
             nothing: None,
         };
+        let detail = match self.draft(&id, &doc, cause, inbound.trace, at)? {
+            Ok((offer_id, units)) => {
+                record.offer = Some(offer_id.clone());
+                format!("offer {offer_id} drafted from {units} batteries; a person sends it")
+            }
+            Err(nothing) => {
+                let detail = format!("no offer: {nothing}");
+                record.nothing = Some(nothing);
+                detail
+            }
+        };
+        let mut st = lock(&self.state);
+        if let Some((old, _)) = prior {
+            let old_offer = st.requests.get_mut(&old).and_then(|r| {
+                r.superseded_by = Some(id.clone());
+                r.offer.clone()
+            });
+            if let Some(o) = old_offer.and_then(|o| st.offers.get_mut(&o))
+                && o.status == OfferStatus::Draft
+            {
+                o.status = OfferStatus::Withdrawn;
+            }
+        }
+        record.seq = st.seq();
+        st.requests.insert(id, record);
+        Ok(detail)
+    }
+
+    /// Drafts the offer for request `id` from the batteries behind its congestion point and
+    /// stores it: `Ok(Ok((offer, batteries)))`, or `Ok(Err(why))` when there is none.
+    fn draft(
+        &self,
+        id: &str,
+        doc: &FlexRequest,
+        cause: events::Cause<'_>,
+        trace: Option<Trace>,
+        at: Timestamp,
+    ) -> Result<Result<(String, usize), String>, String> {
+        if self.settings.domain.is_empty() {
+            return Ok(Err(
+                "flex.domain is not configured: flexpool has no UFTP domain to offer from".into(),
+            ));
+        }
+        let wire = flex::wire_request(doc, at).map_err(|e| format!("flex-request@1 {e}"))?;
         let terms = offer::Terms {
             domain: self.settings.domain.clone(),
             price_per_mwh: self.settings.price_per_mwh,
             min_activation_factor: self.settings.min_activation_factor,
         };
         let units = self.units(&doc.market.congestion_point);
-        let built = if self.settings.domain.is_empty() {
-            Ok(Err(None))
-        } else {
-            offer::build(&wire, &units, &terms, at).map(|r| r.map_err(Some))
+        let built =
+            match offer::build(&wire, &units, &terms, at).map_err(|e| format!("offer: {e}"))? {
+                Ok(built) => built,
+                Err(nothing) => return Ok(Err(nothing.reason().into())),
+            };
+        let offer_doc =
+            flex::offer_document(&built.offer).map_err(|e| format!("flex-offer@1 {e}"))?;
+        let offer_id = offer_doc.market.message_id.clone();
+        let event = events::envelope(events::Event {
+            name: events::FLEX_OFFER_SENT,
+            id: &offer_id,
+            source: &self.settings.source,
+            subject: &offer_doc.market.congestion_point,
+            time: &built.offer.header.meta.timestamp.to_string(),
+            data: serde_json::to_value(&offer_doc).map_err(|e| e.to_string())?,
+            cause: Some(cause),
+            trace: Some(trace.unwrap_or_default()),
+            in_home: false,
+        })?;
+        let mut st = lock(&self.state);
+        let seq = st.seq();
+        st.offers.insert(
+            offer_id.clone(),
+            OfferRecord {
+                seq,
+                request: id.to_owned(),
+                doc: offer_doc,
+                trace: event
+                    .get("traceparent")
+                    .and_then(Value::as_str)
+                    .and_then(Trace::parse),
+                event,
+                status: OfferStatus::Draft,
+                sent_by: None,
+                sent_at: None,
+                prognosis: built.prognosis,
+                split: built.split,
+                share: built.share,
+            },
+        );
+        Ok(Ok((offer_id, units.len())))
+    }
+
+    /// An erased unit leaves every draft at once: each draft that moved one is built again
+    /// from the remaining batteries, or withdrawn when nothing fits without it (SR-008).
+    fn rebuild_drafts(&self) {
+        let Some(erasure) = &self.erasure else {
+            return;
         };
-        let detail = match built.map_err(|e| format!("offer: {e}"))? {
-            Err(None) => {
-                record.nothing = Some(
-                    "flex.domain is not configured: flexpool has no UFTP domain to offer from"
-                        .into(),
-                );
-                "no offer: flex.domain is not configured".into()
+        let stale: Vec<(String, String)> = lock(&self.state)
+            .offers
+            .iter()
+            .filter(|(_, o)| o.status == OfferStatus::Draft)
+            .filter(|(_, o)| {
+                o.split
+                    .iter()
+                    .any(|(a, v)| erasure.excluded(a) && v.iter().any(|(_, w)| *w != 0))
+            })
+            .map(|(k, o)| (k.clone(), o.request.clone()))
+            .collect();
+        for (offer_id, request_id) in stale {
+            let Some(r) = lock(&self.state).requests.get(&request_id).cloned() else {
+                continue;
+            };
+            let cause = events::Cause {
+                correlation_id: &r.correlation_id,
+                causation_id: &r.event_id,
+            };
+            let at = self.now();
+            let outcome = self.draft(&request_id, &r.doc, cause, r.trace, at);
+            let mut st = lock(&self.state);
+            // The id covers the offer's content, not its split: an equal offer from the
+            // remaining batteries replaced the record and stays a draft.
+            let same = matches!(&outcome, Ok(Ok((new, _))) if *new == offer_id);
+            if !same && let Some(o) = st.offers.get_mut(&offer_id) {
+                o.status = OfferStatus::Withdrawn;
             }
-            Err(Some(nothing)) => {
-                record.nothing = Some(nothing.reason().into());
-                format!("no offer: {}", nothing.reason())
+            if let Some(req) = st.requests.get_mut(&request_id) {
+                match outcome {
+                    Ok(Ok((new, _))) => {
+                        req.offer = Some(new);
+                        req.nothing = None;
+                    }
+                    Ok(Err(why)) | Err(why) => {
+                        req.offer = None;
+                        req.nothing = Some(format!("an erased unit left the draft: {why}"));
+                    }
+                }
             }
-            Ok(built) => {
-                let offer_doc =
-                    flex::offer_document(&built.offer).map_err(|e| format!("flex-offer@1 {e}"))?;
-                let offer_id = offer_doc.market.message_id.clone();
-                let event = events::envelope(events::Event {
-                    name: events::FLEX_OFFER_SENT,
-                    id: &offer_id,
-                    source: &self.settings.source,
-                    subject: &offer_doc.market.congestion_point,
-                    time: &built.offer.header.meta.timestamp.to_string(),
-                    data: serde_json::to_value(&offer_doc).map_err(|e| e.to_string())?,
-                    cause: Some(cause),
-                    trace: Some(inbound.trace.unwrap_or_default()),
-                    in_home: false,
-                })?;
-                record.offer = Some(offer_id.clone());
-                lock(&self.state).offers.insert(
-                    offer_id.clone(),
-                    OfferRecord {
-                        request: id.clone(),
-                        doc: offer_doc,
-                        trace: event
-                            .get("traceparent")
-                            .and_then(Value::as_str)
-                            .and_then(Trace::parse),
-                        event,
-                        status: OfferStatus::Draft,
-                        sent_by: None,
-                        prognosis: built.prognosis,
-                        split: built.split,
-                        share: built.share,
-                    },
-                );
-                format!(
-                    "offer {offer_id} drafted from {} batteries; a person sends it",
-                    units.len()
-                )
-            }
-        };
-        lock(&self.state).requests.insert(id, record);
-        Ok(detail)
+        }
     }
 
     fn on_order(&self, inbound: &Inbound) -> Result<String, String> {
         let doc =
             flex::read_order(inbound.data.clone()).map_err(|e| format!("flex-order@1 {e}"))?;
-        flex::wire_order(&doc, now()).map_err(|e| format!("flex-order@1 {e}"))?;
+        flex::wire_order(&doc, self.now()).map_err(|e| format!("flex-order@1 {e}"))?;
         let mut st = lock(&self.state);
         let ours = doc.flex_offer.as_ref().and_then(|id| st.offers.get(id));
         let note = match (ours, &doc.option_reference) {
@@ -482,13 +820,15 @@ impl Market {
             ));
         }
         let reference = doc.client_reference.clone();
+        let seq = st.seq();
         st.orders.insert(
             reference.clone(),
             OrderRecord {
+                seq,
                 doc,
                 event_id: inbound.id.clone(),
                 source: inbound.source.clone(),
-                received_at: now().to_string(),
+                received_at: self.now().to_string(),
             },
         );
         Ok(format!("order {reference}: {note}"))
@@ -519,7 +859,7 @@ impl Market {
                 doc.client_reference
             ));
         };
-        let wire = flex::wire_order(&order, now()).map_err(|e| format!("flex-order@1 {e}"))?;
+        let wire = flex::wire_order(&order, self.now()).map_err(|e| format!("flex-order@1 {e}"))?;
         let covered: HashSet<u32> = wire
             .isps
             .iter()
@@ -545,7 +885,7 @@ impl Market {
             event_id: inbound.id.clone(),
             source: inbound.source.clone(),
             client_reference: doc.client_reference,
-            received_at: now().to_string(),
+            received_at: self.now().to_string(),
             verdict,
         });
         Ok(detail)
@@ -555,20 +895,37 @@ impl Market {
     ///
     /// # Errors
     /// No such offer, one already sent, an expired one, or nowhere to send it.
-    pub fn send(&self, id: &str, by: &str) -> Result<OfferView, ClientError> {
-        let Some(outbox) = &self.outbox else {
+    pub fn send(&self, id: &str, by: &str) -> Result<FlexOfferView, ClientError> {
+        // In the sandbox the scenario's DSO takes the offer from here; nothing leaves.
+        if self.outbox.is_none() && !self.sandbox {
             return Err(ClientError::new(
                 ErrorCode::Conflict,
                 "no events.webhooks are configured: there is nowhere to send an offer",
             ));
-        };
+        }
+        let now = self.now();
         let mut st = lock(&self.state);
+        let request = st.offers.get(id).map(|o| o.request.clone());
+        if let Some(r) = request.and_then(|r| st.requests.get(&r))
+            && let Some(newer) = &r.superseded_by
+        {
+            return Err(ClientError::new(
+                ErrorCode::Conflict,
+                format!("the request was replaced by revision {newer}; send its draft instead"),
+            ));
+        }
         let Some(o) = st.offers.get_mut(id) else {
             return Err(ClientError::new(
                 ErrorCode::NotFound,
                 format!("no offer {id}"),
             ));
         };
+        if o.status == OfferStatus::Withdrawn {
+            return Err(ClientError::new(
+                ErrorCode::Conflict,
+                format!("offer {id} was withdrawn"),
+            ));
+        }
         if o.status == OfferStatus::Sent {
             return Err(ClientError::new(
                 ErrorCode::Conflict,
@@ -581,57 +938,61 @@ impl Market {
         if o.doc
             .expiration
             .parse::<Timestamp>()
-            .is_ok_and(|e| e <= now())
+            .is_ok_and(|e| e <= now)
         {
             return Err(ClientError::new(
                 ErrorCode::Conflict,
                 format!("offer {id} expired at {}", o.doc.expiration),
             ));
         }
-        outbox.enqueue(&o.event, o.trace);
+        if let Some(outbox) = &self.outbox {
+            outbox.enqueue(&o.event, o.trace);
+        }
         o.status = OfferStatus::Sent;
         o.sent_by = Some(by.to_owned());
+        o.sent_at = Some(now.to_string());
         tracing::info!(offer = id, by, "flex offer sent");
-        Ok(OfferView::from((id, &*o)))
+        Ok(FlexOfferView::from((id, &*o)))
     }
 
     /// Every request, newest message id last.
     #[must_use]
-    pub fn requests(&self) -> Vec<RequestView> {
+    pub fn requests(&self) -> Vec<FlexRequestView> {
+        let now = self.now();
         lock(&self.state)
             .requests
             .iter()
-            .map(|(id, r)| RequestView::from((id.as_str(), r)))
+            .map(|(id, r)| FlexRequestView::from((id.as_str(), r, now)))
             .collect()
     }
 
     /// Every offer.
     #[must_use]
-    pub fn offers(&self) -> Vec<OfferView> {
+    pub fn offers(&self) -> Vec<FlexOfferView> {
         lock(&self.state)
             .offers
             .iter()
-            .map(|(id, o)| OfferView::from((id.as_str(), o)))
+            .map(|(id, o)| FlexOfferView::from((id.as_str(), o)))
             .collect()
     }
 
     /// Every order.
     #[must_use]
-    pub fn orders(&self) -> Vec<OrderView> {
+    pub fn orders(&self) -> Vec<FlexOrderView> {
         lock(&self.state)
             .orders
             .values()
-            .map(OrderView::from)
+            .map(FlexOrderView::from)
             .collect()
     }
 
     /// Every settlement and its verdict.
     #[must_use]
-    pub fn settlements(&self) -> Vec<SettlementView> {
+    pub fn settlements(&self) -> Vec<FlexSettlementView> {
         lock(&self.state)
             .settlements
             .iter()
-            .map(SettlementView::from)
+            .map(FlexSettlementView::from)
             .collect()
     }
 
@@ -659,7 +1020,7 @@ impl Market {
 
 /// A received flexibility request.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct RequestView {
+pub struct FlexRequestView {
     /// The request's UFTP message id.
     pub message_id: String,
     /// The congestion point.
@@ -682,6 +1043,12 @@ pub struct RequestView {
     pub traceparent: Option<String>,
     /// When flexpool received it.
     pub received_at: String,
+    /// `open`, `expired` or `superseded`.
+    pub status: RequestStatus,
+    /// The revision, from 1.
+    pub revision: u64,
+    /// The request that replaced it.
+    pub superseded_by: Option<String>,
     /// The offer drafted for it.
     pub offer: Option<String>,
     /// Why no offer was drafted.
@@ -691,9 +1058,24 @@ pub struct RequestView {
     pub document: Value,
 }
 
-impl From<(&str, &RequestRecord)> for RequestView {
-    fn from((id, r): (&str, &RequestRecord)) -> Self {
+impl From<(&str, &RequestRecord, Timestamp)> for FlexRequestView {
+    fn from((id, r, now): (&str, &RequestRecord, Timestamp)) -> Self {
+        let status = if r.superseded_by.is_some() {
+            RequestStatus::Superseded
+        } else if r
+            .doc
+            .expiration
+            .parse::<Timestamp>()
+            .is_ok_and(|e| e <= now)
+        {
+            RequestStatus::Expired
+        } else {
+            RequestStatus::Open
+        };
         Self {
+            status,
+            revision: r.doc.revision,
+            superseded_by: r.superseded_by.clone(),
             message_id: id.to_owned(),
             congestion_point: r.doc.market.congestion_point.clone(),
             date: r.doc.market.period.date.clone(),
@@ -732,15 +1114,17 @@ pub struct IspPower {
 
 /// An offer and how it was built.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct OfferView {
+pub struct FlexOfferView {
     /// The offer's UFTP message id, also its event id.
     pub message_id: String,
     /// The request it answers.
     pub request: String,
-    /// `draft` or `sent`.
+    /// `draft`, `sent` or `withdrawn`.
     pub status: OfferStatus,
     /// Who sent it.
     pub sent_by: Option<String>,
+    /// When it was sent.
+    pub sent_at: Option<String>,
     /// The share of the wanted deviation offered, in 64ths (64: all of it).
     pub share: i64,
     /// How the offer splits across the batteries, proven by `flexibility::pool::check_split`.
@@ -750,13 +1134,14 @@ pub struct OfferView {
     pub document: Value,
 }
 
-impl From<(&str, &OfferRecord)> for OfferView {
+impl From<(&str, &OfferRecord)> for FlexOfferView {
     fn from((id, o): (&str, &OfferRecord)) -> Self {
         Self {
             message_id: id.to_owned(),
             request: o.request.clone(),
             status: o.status,
             sent_by: o.sent_by.clone(),
+            sent_at: o.sent_at.clone(),
             share: o.share,
             split: o
                 .split
@@ -778,7 +1163,7 @@ impl From<(&str, &OfferRecord)> for OfferView {
 
 /// A received order.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct OrderView {
+pub struct FlexOrderView {
     /// UFTP's OrderReference.
     pub client_reference: String,
     /// The offer it orders.
@@ -798,7 +1183,7 @@ pub struct OrderView {
     pub document: Value,
 }
 
-impl From<&OrderRecord> for OrderView {
+impl From<&OrderRecord> for FlexOrderView {
     fn from(o: &OrderRecord) -> Self {
         Self {
             client_reference: o.doc.client_reference.clone(),
@@ -815,7 +1200,7 @@ impl From<&OrderRecord> for OrderView {
 
 /// A received settlement and flexpool's verdict.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct SettlementView {
+pub struct FlexSettlementView {
     /// `<market.message_id>/<client_reference>`.
     pub event_id: String,
     /// Its source.
@@ -828,7 +1213,7 @@ pub struct SettlementView {
     pub verdict: Verdict,
 }
 
-impl From<&SettlementRecord> for SettlementView {
+impl From<&SettlementRecord> for FlexSettlementView {
     fn from(s: &SettlementRecord) -> Self {
         Self {
             event_id: s.event_id.clone(),
@@ -848,36 +1233,25 @@ impl From<&SettlementRecord> for SettlementView {
               (status = 400, description = "Not JSON, or every event was refused", body = crate::ProblemSchema),
               (status = 401, description = "Missing or invalid Standard Webhooks signature", body = crate::ProblemSchema)))]
 async fn receive(State(m): State<Arc<Market>>, headers: HeaderMap, body: Bytes) -> Response {
-    if !m.signed(&headers, &body) {
-        return ClientError::new(
-            ErrorCode::Unauthorized,
-            "the events carry no valid Standard Webhooks signature (G8)",
-        )
-        .into_response();
-    }
-    match m.receive(&body) {
-        Ok(o) if !o.events.is_empty() && o.events.iter().all(|e| e.outcome == "refused") => {
-            let reasons: Vec<String> = o.events.iter().map(|e| e.detail.clone()).collect();
-            ClientError::new(ErrorCode::InvalidRequest, reasons.join("; ")).into_response()
-        }
+    match m.receive_signed(&headers, &body) {
         Ok(o) => Json(o).into_response(),
-        Err(e) => ClientError::new(ErrorCode::InvalidRequest, e).into_response(),
+        Err(e) => e.into_response(),
     }
 }
 
 /// Received flexibility requests and what flexpool offered for each.
 #[utoipa::path(get, path = "/api/v1/flex/requests", tag = "flex",
-    responses((status = 200, description = "Every request", body = [RequestView])),
+    responses((status = 200, description = "Every request", body = [FlexRequestView])),
     extensions(("x-mcp" = json!({"tool": "list_flex_requests", "level": "read"}))))]
-async fn requests(State(m): State<Arc<Market>>) -> Json<Vec<RequestView>> {
+async fn requests(State(m): State<Arc<Market>>) -> Json<Vec<FlexRequestView>> {
     Json(m.requests())
 }
 
 /// Offers, drafted and sent, with their split across the batteries.
 #[utoipa::path(get, path = "/api/v1/flex/offers", tag = "flex",
-    responses((status = 200, description = "Every offer", body = [OfferView])),
+    responses((status = 200, description = "Every offer", body = [FlexOfferView])),
     extensions(("x-mcp" = json!({"tool": "list_flex_offers", "level": "read"}))))]
-async fn offers(State(m): State<Arc<Market>>) -> Json<Vec<OfferView>> {
+async fn offers(State(m): State<Arc<Market>>) -> Json<Vec<FlexOfferView>> {
     Json(m.offers())
 }
 
@@ -885,9 +1259,9 @@ async fn offers(State(m): State<Arc<Market>>) -> Json<Vec<OfferView>> {
 /// (AUT-3), so it has no MCP tool.
 #[utoipa::path(post, path = "/api/v1/flex/offers/{id}/send", tag = "flex",
     params(("id" = String, Path, description = "The offer's message id")),
-    responses((status = 200, description = "Sent", body = OfferView),
+    responses((status = 200, description = "Sent", body = FlexOfferView),
               (status = 404, description = "No such offer", body = crate::ProblemSchema),
-              (status = 409, description = "Already sent, expired, or nowhere to send", body = crate::ProblemSchema)))]
+              (status = 409, description = "Already sent, withdrawn, expired, superseded, or nowhere to send", body = crate::ProblemSchema)))]
 async fn send(
     State(m): State<Arc<Market>>,
     identity: Option<Extension<Identity>>,
@@ -902,17 +1276,17 @@ async fn send(
 
 /// Orders the grid operator placed.
 #[utoipa::path(get, path = "/api/v1/flex/orders", tag = "flex",
-    responses((status = 200, description = "Every order", body = [OrderView])),
+    responses((status = 200, description = "Every order", body = [FlexOrderView])),
     extensions(("x-mcp" = json!({"tool": "list_flex_orders", "level": "read"}))))]
-async fn orders(State(m): State<Arc<Market>>) -> Json<Vec<OrderView>> {
+async fn orders(State(m): State<Arc<Market>>) -> Json<Vec<FlexOrderView>> {
     Json(m.orders())
 }
 
 /// Settlements and flexpool's verdict on each: agreed, disputed or held.
 #[utoipa::path(get, path = "/api/v1/flex/settlements", tag = "flex",
-    responses((status = 200, description = "Every settlement", body = [SettlementView])),
+    responses((status = 200, description = "Every settlement", body = [FlexSettlementView])),
     extensions(("x-mcp" = json!({"tool": "list_flex_settlements", "level": "read"}))))]
-async fn settlements(State(m): State<Arc<Market>>) -> Json<Vec<SettlementView>> {
+async fn settlements(State(m): State<Arc<Market>>) -> Json<Vec<FlexSettlementView>> {
     Json(m.settlements())
 }
 
@@ -941,8 +1315,84 @@ pub fn routes(market: Arc<Market>) -> Router {
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(receive, requests, offers, send, orders, settlements, deliveries),
-    components(schemas(Outcomes, Outcome, RequestView, OfferView, OfferStatus, ShareView, IspPower, OrderView, SettlementView, Verdict)),
+    components(schemas(Outcomes, Outcome, FlexRequestView, RequestStatus, FlexOfferView, OfferStatus, ShareView, IspPower, FlexOrderView, FlexSettlementView, Verdict)),
     tags((name = "events", description = "Inbound CloudEvents, signed (G8), selected by dataschema (G2)"),
          (name = "flex", description = "The local flexibility market, aggregator side (UFTP 3.1 profiles)"))
 )]
 pub struct MarketDoc;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 013-flex-market/SR-009: the state is bounded; the oldest closed entries go first and an
+    /// open draft stays.
+    #[test]
+    fn the_state_keeps_the_newest_and_every_open_draft() -> Result<(), serde_json::Error> {
+        let mut st = MarketState::default();
+        let order: FlexOrder = serde_json::from_str(include_str!(
+            "../../fixtures/profiles/flex-order@1.example.json"
+        ))?;
+        for i in 0..MAX_ENTRIES + 20 {
+            let seq = st.seq();
+            let mut doc = order.clone();
+            doc.client_reference = format!("o-{i}");
+            st.orders.insert(
+                doc.client_reference.clone(),
+                OrderRecord {
+                    seq,
+                    doc,
+                    event_id: format!("e-{i}"),
+                    source: "s".into(),
+                    received_at: String::new(),
+                },
+            );
+        }
+        for i in 0..MAX_SEEN + 5 {
+            st.remember(("s".into(), format!("e-{i}")));
+        }
+        st.prune();
+        assert_eq!(st.orders.len(), MAX_ENTRIES);
+        assert!(
+            !st.orders.contains_key("o-0")
+                && st.orders.contains_key(&format!("o-{}", MAX_ENTRIES + 19))
+        );
+        assert_eq!(st.seen.len(), MAX_SEEN);
+        assert!(!st.seen.contains(&("s".into(), "e-0".into())));
+        Ok(())
+    }
+
+    /// 013-flex-market/SR-012: outside scenario mode there is no sandbox secret, so nothing
+    /// can be delivered as the sandbox's grid operator.
+    #[test]
+    fn the_sandbox_dso_exists_only_in_scenario_mode() {
+        let settings = || Settings {
+            domain: "agr.example".into(),
+            price_per_mwh: Decimal::ONE,
+            min_activation_factor: Decimal::ONE,
+            source: "urn:test".into(),
+        };
+        let event = serde_json::json!({"id": "x"});
+        let live = Market::new(
+            settings(),
+            Arc::default(),
+            None,
+            None,
+            Vec::new(),
+            None,
+            false,
+        );
+        assert!(live.deliver_as_sandbox_dso(&event).is_err());
+        assert!(live.sandbox_key.is_none());
+        let sandbox = Market::new(
+            settings(),
+            Arc::default(),
+            None,
+            None,
+            Vec::new(),
+            None,
+            true,
+        );
+        assert!(sandbox.sandbox_key.is_some());
+    }
+}

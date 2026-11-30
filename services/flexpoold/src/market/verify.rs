@@ -136,6 +136,35 @@ fn method(baseline: Option<&Baseline>) -> Option<&str> {
     }
 }
 
+/// The settlement an honest grid operator sends for `order`: § 2.6 over `baseline` and
+/// `actual`, with `penalty` from the contract and its digest set. The sandbox DSO sends it;
+/// [`verify`] recomputes the same document.
+///
+/// # Errors
+/// An order or input that does not map, or an ISP without a value.
+pub fn honest(
+    order: &FlexOrder,
+    message_id: &str,
+    baseline: &[(u32, i64)],
+    actual: &[(u32, i64)],
+    penalty: &str,
+) -> Result<FlexSettlement> {
+    let at = flexibility::jiff::Timestamp::UNIX_EPOCH;
+    let wire = flex::wire_order(order, at)?;
+    let ours = settle_with(&wire, baseline, actual, &order.market.recipient)?;
+    let meta = uftp::Metadata::new(
+        flex::parse("market.sender", &order.market.sender)?,
+        flex::parse("market.recipient", &order.market.recipient)?,
+        at,
+        flex::parse("market.message_id", message_id)?,
+    );
+    let currency: uftp::Currency = flex::parse("price.currency", &order.price.currency)?;
+    let penalty: uftp::Amount = flex::parse("penalty", penalty)?;
+    let mut doc = flex::settle(&meta, currency, &wire, &ours, penalty)?;
+    doc.settlement_digest = Some(flex::digest(&doc)?);
+    Ok(doc)
+}
+
 /// The verdict on `received`, which settles `order`, from our `inputs`.
 ///
 /// # Errors
@@ -357,6 +386,7 @@ mod tests {
     }
 
     #[test]
+    /// 013-flex-market/SR-006: a differing settlement is disputed at its first ISP and field.
     fn a_different_meter_value_is_a_dispute_naming_its_isp() {
         let mut metered = METERED;
         metered[2] = 8_500_000;
@@ -399,8 +429,10 @@ mod tests {
     }
 
     #[test]
+    /// 013-flex-market/SR-006: what cannot be recomputed is held, never accepted.
     fn what_cannot_be_recomputed_is_held_never_accepted() {
-        // The example order names mbma@1; the settlement uses dprognosis@1.
+        // An order on mbma@1 settled on dprognosis@1 is disputed; one settled on mbma@1 is held,
+        // since flexpool keeps no MBMA baseline to recompute it from.
         let mut mbma = order();
         mbma.baseline = Some(Baseline::Method("mbma@1".into()));
         let Verdict::Disputed { field, .. } = verify(&received(), &mbma, &inputs(METERED)).unwrap()

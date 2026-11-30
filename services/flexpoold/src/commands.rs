@@ -245,6 +245,13 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
                 if let Some(o) = outbox {
                     tokio::spawn(o.run());
                 }
+                // The scenario's grid operator, in scenario mode only (SR-012).
+                if let Some(dso) = sandbox
+                    .as_ref()
+                    .and_then(|s| crate::sandbox_dso::SandboxDso::new(&s.scenario(), std::sync::Arc::clone(&m)))
+                {
+                    tokio::spawn(crate::sandbox_dso::run(dso));
+                }
                 (Some(m), Some(e))
             }
             Ok(None) => (None, None),

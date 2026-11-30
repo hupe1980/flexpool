@@ -343,3 +343,59 @@ fn faults_are_parsed_and_every_mistake_in_them_is_reported() {
         );
     }
 }
+
+const DSO_BASE: &str =
+    "name = \"x\"\nday = \"2025-10-02\"\n[market]\nsource = \"synthetic\"\nseed = 7\n";
+
+#[test]
+fn a_scenario_plays_a_grid_operator() {
+    let s = Scenario::parse(&format!(
+        "{DSO_BASE}[dso]\ncongestion_point = \"ea1.2026-11.netz-nord.example:cp-hh-nord\"\nrequest_at = \"2025-10-01T16:00:00+02:00\"\nisps = [69, 76]\nmin_kw = -400\nmax_kw = -100\ndispute_isp = 72\n"
+    ))
+    .unwrap();
+    let dso = s.dso.unwrap();
+    assert_eq!(
+        (dso.isps, dso.min_kw, dso.max_kw, dso.dispute_isp),
+        ((69, 76), -400, -100, Some(72))
+    );
+    assert!(Scenario::parse(DSO_BASE).unwrap().dso.is_none(), "optional");
+}
+
+#[test]
+fn a_grid_operator_band_has_one_direction_and_fits_the_day() {
+    let bad = |table: &str| {
+        Scenario::parse(&format!("{DSO_BASE}[dso]\n{table}"))
+            .unwrap_err()
+            .into_iter()
+            .map(|p| p.location)
+            .collect::<Vec<_>>()
+    };
+    let ok = "congestion_point = \"ea1.2026-11.n.example:cp\"\nrequest_at = \"2025-10-01T16:00:00+02:00\"\n";
+    assert!(
+        bad(&format!(
+            "{ok}isps = [69, 76]\nmin_kw = -100\nmax_kw = 100\n"
+        ))
+        .contains(&"dso.max_kw".to_owned()),
+        "across zero"
+    );
+    assert!(
+        bad(&format!("{ok}isps = [69, 97]\nmin_kw = -100\nmax_kw = 0\n"))
+            .contains(&"dso.isps".to_owned()),
+        "beyond the day"
+    );
+    assert!(
+        bad(&format!(
+            "{ok}isps = [69, 76]\nmin_kw = -100\nmax_kw = 0\ndispute_isp = 80\n"
+        ))
+        .contains(&"dso.dispute_isp".to_owned())
+    );
+    assert!(bad("congestion_point = \"cp-1\"\nrequest_at = \"2025-10-01T16:00:00+02:00\"\nisps = [1, 2]\nmin_kw = 0\nmax_kw = 10\n").contains(&"dso.congestion_point".to_owned()));
+    assert!(bad("congestion_point = \"ea1.2026-11.n.example:cp\"\nrequest_at = \"2025-09-01T16:00:00+02:00\"\nisps = [1, 2]\nmin_kw = 0\nmax_kw = 10\n").contains(&"dso.request_at".to_owned()), "outside the clock");
+    assert!(
+        bad(&format!(
+            "{ok}isps = [1, 2]\nmin_kw = 0\nmax_kw = 10\nwhen = 1\n"
+        ))
+        .contains(&"dso.when".to_owned()),
+        "unknown key"
+    );
+}

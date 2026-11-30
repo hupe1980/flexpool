@@ -388,8 +388,8 @@ fn isps(elements: &[uftp::PowerIsp]) -> Result<Vec<PowerIsp>> {
 /// A UFTP FlexRequest as `flex-request@1`.
 ///
 /// # Errors
-/// An ISP without a disposition (the profile requires one), a revision below 1, a power beyond
-/// ±2^53 or an ISP outside 1–1500.
+/// An ISP without a disposition (the profile requires one), a requested ISP whose band points
+/// both ways, a revision below 1, a power beyond ±2^53 or an ISP outside 1–1500.
 pub fn request(request: &uftp::FlexRequest) -> Result<FlexRequest> {
     let revision = u64::try_from(request.revision)
         .ok()
@@ -419,7 +419,8 @@ pub fn request(request: &uftp::FlexRequest) -> Result<FlexRequest> {
                 max_power: watts(e.max_power, || format!("isps[{i}].max_power"))?,
             })
         })
-        .collect::<Result<_>>()?;
+        .collect::<Result<Vec<_>>>()?;
+    one_direction(&isps)?;
     Ok(FlexRequest {
         profile: "flex-request@1".into(),
         market: market(&request.header, &request.header.meta),
@@ -862,7 +863,7 @@ pub fn read_offer(data: Value) -> Result<FlexOffer> {
 /// The `flex-request@1` document an event carries.
 ///
 /// # Errors
-/// Data that is not a `flex-request@1`.
+/// Data that is not a `flex-request@1`, or a requested ISP whose band points both ways.
 pub fn read_request(data: Value) -> Result<FlexRequest> {
     let doc: FlexRequest =
         serde_json::from_value(data).map_err(|e| Error::new("data", e.to_string()))?;
@@ -872,7 +873,25 @@ pub fn read_request(data: Value) -> Result<FlexRequest> {
             format!("{:?} is not flex-request@1", doc.profile),
         ));
     }
+    one_direction(&doc.isps)?;
     Ok(doc)
+}
+
+/// A requested ISP asks for a deviation in one direction (UFTP 3.1 § 3.8.2): `max_power` ≤ 0,
+/// less consumption, or `min_power` ≥ 0, more. A band across zero is refused, never guessed.
+fn one_direction(isps: &[RequestIsp]) -> Result<()> {
+    for (i, e) in isps.iter().enumerate() {
+        if e.disposition == Disposition::Requested && e.min_power < 0 && e.max_power > 0 {
+            return Err(Error::new(
+                format!("isps[{i}]"),
+                format!(
+                    "a requested band of {} to {} W points both ways; the profile asks for one direction",
+                    e.min_power, e.max_power
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The `flex-settlement@1` document an event carries.

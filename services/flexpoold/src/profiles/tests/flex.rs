@@ -43,10 +43,7 @@ fn at() -> Result<Timestamp> {
 /// UFTP 3.1 § 2.6's example, settled by `flexibility` from our side: 2 MW ordered down from
 /// a 10 MW D-Prognosis, actual 7–11 MW, 36.00 EUR penalty by the contract.
 pub(crate) fn our_settlement() -> Result<flex::FlexSettlement> {
-    let mut order = flex::read_order(serde_json::from_str(&fixture("flex-order@1")?)?)?;
-    // The example order names mbma@1 while its settlement names dprognosis@1; `flexibility`
-    // refuses to settle an order on another method than it names, so the order names none.
-    order.baseline = None;
+    let order = flex::read_order(serde_json::from_str(&fixture("flex-order@1")?)?)?;
     let order = flex::wire_order(&order, at()?)?;
     let ordered = flexibility::uftp::ordered(&order, Rounding::HalfAwayFromZero)?;
     let grid = ordered.grid().clone();
@@ -105,7 +102,7 @@ fn received_documents_map_back_to_the_wire_and_again() -> Result {
     assert_eq!(pretty(&flex::request(&wire)?)?, fixture("flex-request@1")?);
 
     let doc = flex::read_order(serde_json::from_str(&fixture("flex-order@1")?)?)?;
-    assert_eq!(doc.baseline, Some(Baseline::Method("mbma@1".into())));
+    assert_eq!(doc.baseline, Some(Baseline::Method("dprognosis@1".into())));
     let wire = flex::wire_order(&doc, at()?)?;
     assert_eq!(pretty(&flex::order(&wire)?)?, fixture("flex-order@1")?);
     assert_eq!(
@@ -151,13 +148,13 @@ pub(crate) fn units() -> Vec<Unit> {
     vec![
         Unit {
             id: "bess-a".into(),
-            rated_w: 1_000_000,
-            energy_ws: 2_000_000 * 3600,
+            rated_w: 2_000_000,
+            energy_ws: 4_000_000 * 3600,
         },
         Unit {
             id: "bess-b".into(),
-            rated_w: 500_000,
-            energy_ws: 1_000_000 * 3600,
+            rated_w: 1_000_000,
+            energy_ws: 2_000_000 * 3600,
         },
     ]
 }
@@ -170,6 +167,7 @@ pub(crate) fn terms() -> Terms {
     }
 }
 
+/// 013-flex-market/SR-004: the offer stays inside its band and the split adds up.
 #[test]
 fn an_offer_answers_the_request_inside_its_bands() -> Result {
     let doc = flex::read_request(serde_json::from_str(&fixture("flex-request@1")?)?)?;
@@ -189,21 +187,22 @@ fn an_offer_answers_the_request_inside_its_bands() -> Result {
     let [option] = doc.options.as_slice() else {
         return Err("one option".into());
     };
-    // The request asks for 0 to +8 MW more consumption in ISPs 69–73. The pool has 1.5 MW
-    // but, half full, room for only 1.5 MWh: 51/64 of 1.5 MW for 1.25 h is the most that fits.
+    // The request asks for 2 to 8 MW less consumption in ISPs 69–73. The pool can feed in
+    // 3 MW but, half full, holds only 3 MWh: 51/64 of 3 MW for 1.25 h is the most that fits,
+    // and 2.39 MW is still inside the band.
     assert_eq!(built.share, 51);
     assert_eq!(
         option.isps,
         [flex::PowerIsp {
             start: 69,
             duration: 5,
-            power: 1_195_000
+            power: -2_390_000
         }]
     );
-    // 1.195 MW × 1.25 h = 1.49375 MWh at 120 EUR/MWh = 179.25 EUR.
+    // 2.39 MW × 1.25 h = 2.9875 MWh at 120 EUR/MWh = 358.50 EUR.
     assert_eq!(
         (option.price.value.as_str(), option.price.scale),
-        ("179.25", 2)
+        ("358.50", 2)
     );
     assert_eq!(option.min_activation_factor, "0.5");
     // The split adds up and every battery stays within its range.
@@ -214,7 +213,7 @@ fn an_offer_answers_the_request_inside_its_bands() -> Result {
             .filter_map(|(_, v)| v.iter().find(|(n, _)| *n == isp))
             .map(|(_, w)| w)
             .sum();
-        assert_eq!(sum, 1_195_000, "ISP {isp}");
+        assert_eq!(sum, -2_390_000, "ISP {isp}");
     }
     // The offer fits the request's bands, as `flexibility` reads them.
     let bands = flexibility::uftp::request(&request)?;
@@ -255,6 +254,38 @@ fn a_battery_that_would_run_empty_offers_the_share_that_fits() -> Result {
     Ok(())
 }
 
+/// 013-flex-market/SR-003: a requested band across zero is refused, naming the ISP.
+#[test]
+fn a_requested_band_has_one_direction() -> Result {
+    let mut data: Value = serde_json::from_str(&fixture("flex-request@1")?)?;
+    data["isps"][1]["max_power"] = 2_000_000.into();
+    assert_eq!(refused(flex::read_request(data.clone()))?, "isps[1]");
+    let mut wire = flex::wire_request(
+        &flex::read_request(serde_json::from_str(&fixture("flex-request@1")?)?)?,
+        at()?,
+    )?;
+    let isp = wire.isps.get_mut(1).ok_or("no ISP")?;
+    isp.max_power = 2_000_000;
+    assert_eq!(refused(flex::request(&wire))?, "isps[1]");
+    Ok(())
+}
+
+/// 013-flex-market/SR-004: a share short of the band is not offered.
+#[test]
+fn a_share_below_the_band_is_not_offered() -> Result {
+    let doc = flex::read_request(serde_json::from_str(&fixture("flex-request@1")?)?)?;
+    let request = flex::wire_request(&doc, at()?)?;
+    // 2 MW, half full with 1 MWh: at most 0.8 MW for 1.25 h, short of the 2 MW the DSO needs.
+    let short = vec![Unit {
+        id: "bess".into(),
+        rated_w: 2_000_000,
+        energy_ws: 2_000_000 * 3600,
+    }];
+    let built = offer::build(&request, &short, &terms(), at()?)?;
+    assert_eq!(built.err(), Some(offer::Nothing::NoSplit));
+    Ok(())
+}
+
 #[test]
 fn a_request_isp_keeps_its_disposition() -> Result {
     let doc = flex::read_request(serde_json::from_str(&fixture("flex-request@1")?)?)?;
@@ -286,7 +317,12 @@ fn emitted_offers_pass_the_umbrella_checker() -> Result {
     let request = flex::wire_request(&doc, at()?)?;
     let dir = tempfile::tempdir()?;
     let mut files = Vec::new();
-    for (name, units) in [("full", units()), ("small", vec![units().remove(1)])] {
+    let large = vec![Unit {
+        id: "bess-large".into(),
+        rated_w: 10_000_000,
+        energy_ws: 40_000_000 * 3600,
+    }];
+    for (name, units) in [("full", units()), ("large", large)] {
         let built = offer::build(&request, &units, &terms(), at()?)?.map_err(|n| n.reason())?;
         let path = dir.path().join(format!("{name}.json"));
         std::fs::write(

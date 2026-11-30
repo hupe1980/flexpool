@@ -73,7 +73,7 @@ purity:
 guards:
     cargo xtask check-all
 
-# 📦 Licences, advisories, sources (SR-005)
+# 📦 Licences, advisories, sources (workspace/SR-005)
 deny:
     cargo deny --locked check
 

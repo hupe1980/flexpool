@@ -414,6 +414,7 @@ mod tests {
     }
 
     #[test]
+    /// 013-flex-market/SR-007: an event about a unit in a home is confidential, GDPR.
     fn an_alarm_about_a_unit_in_a_home_is_personal_data() {
         let mut e = event(ALARM_RAISED);
         e.in_home = true;
