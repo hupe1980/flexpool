@@ -48,7 +48,7 @@ pub struct Health {
     #[schema(example = "ok")]
     pub status: &'static str,
     /// Daemon version.
-    #[schema(example = "0.2.0")]
+    #[schema(example = "0.2.1")]
     pub version: &'static str,
     /// Service name.
     #[schema(example = "flexpoold")]

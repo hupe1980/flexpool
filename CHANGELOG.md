@@ -6,6 +6,20 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-30
+
+### Documentation
+
+- Screenshots of the desk in the README, on the landing page and in the documentation, in English
+  and German, light and dark. `just screenshots` takes them again from the demo.
+- The README is reorganised around a quick start, the desk and the workspace.
+- The documentation describes what flexpool does, without a list of plans.
+
+### Fixed
+
+- The release workflow attaches only the binary archives, the REST contract and the checksums to
+  the GitHub release, and so reaches the step that tags the multi-architecture image.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added
@@ -244,6 +258,7 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/hupe1980/flexpool/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/hupe1980/flexpool/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/hupe1980/flexpool/releases/tag/v0.1.0

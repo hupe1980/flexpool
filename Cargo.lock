@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64",
  "clap",
@@ -607,7 +607,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-adapters"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ems-core",
  "ems-drv",
@@ -623,7 +623,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-alarms"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "flexpool-rules",
  "serde",
@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "metering 0.29.1",
  "rust_decimal",
@@ -647,7 +647,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-files"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "flexpool-alarms",
  "flexpool-portfolio",
@@ -658,7 +658,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-forecast"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "flexpool-core",
  "flexpool-rules",
@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-plan"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "clarabel",
  "flexpool-core",
@@ -686,7 +686,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-portfolio"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "csv",
  "flexpool-core",
@@ -699,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-rules"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "flexpool-core",
  "rust_decimal",
@@ -711,7 +711,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-service"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "getrandom 0.4.3",
@@ -734,7 +734,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-sim"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "flexpool-core",
  "flexpool-rules",
@@ -748,7 +748,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-telemetry"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "flexpool-core",
  "flexpool-portfolio",
@@ -759,7 +759,7 @@ dependencies = [
 
 [[package]]
 name = "flexpoold"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "base64",
@@ -3104,7 +3104,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "flexpool-rules",
  "flexpool-service",
