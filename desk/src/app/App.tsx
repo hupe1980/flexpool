@@ -8,6 +8,7 @@ import { load, save } from "../state/storage.ts";
 import { useScreen, type View } from "../state/url.ts";
 import { Anlagen } from "./Anlagen.tsx";
 import { Buch } from "./Buch.tsx";
+import { Flex } from "./Flex.tsx";
 import { Integrationen } from "./Integrationen.tsx";
 import { Lage } from "./Lage.tsx";
 import { Meldungen } from "./Meldungen.tsx";
@@ -85,6 +86,7 @@ export function App() {
       zeitstrahl: "nav.zeitstrahl",
       plan: "nav.plan",
       buch: "nav.buch",
+      flex: "nav.flex",
       anlagen: "nav.anlagen",
       integrationen: "nav.integrationen",
       meldungen: "nav.meldungen",
@@ -131,6 +133,7 @@ export function App() {
           z: "zeitstrahl",
           p: "plan",
           b: "buch",
+          f: "flex",
           a: "anlagen",
           i: "integrationen",
           m: "meldungen",
@@ -206,6 +209,7 @@ export function App() {
             {nav("zeitstrahl", t["nav.zeitstrahl"])}
             {nav("plan", t["nav.plan"])}
             {nav("buch", t["nav.buch"])}
+            {nav("flex", t["nav.flex"])}
             {nav("anlagen", t["nav.anlagen"])}
             {nav("meldungen", t["nav.meldungen"], badge)}
             {nav("uebergabe", t["nav.uebergabe"])}
@@ -374,6 +378,8 @@ export function App() {
               onHaltChanged={() => void halt.refresh()}
               onOpenPlan={() => setScreen({ view: "plan" })}
             />
+          ) : screen.view === "flex" ? (
+            <Flex lang={lang} clockNow={clock.data?.now} />
           ) : screen.view === "anlagen" ? (
             <Anlagen
               lang={lang}

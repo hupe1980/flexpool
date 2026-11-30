@@ -1,0 +1,45 @@
+[
+  {
+    "client_reference": "SBX-0001",
+    "flex_offer": "2b61ebae-2051-8b0c-a9fd-3aa8f2780c47",
+    "option_reference": "opt-1",
+    "activation_factor": "1",
+    "event_id": "6b6fc051-198d-45e3-9075-f39938a68cfb",
+    "source": "urn:flexpool:sandbox:dso",
+    "received_at": "2025-10-01T14:00:00Z",
+    "document": {
+      "activation_factor": "1",
+      "baseline": {
+        "method": "dprognosis@1"
+      },
+      "client_reference": "SBX-0001",
+      "flex_offer": "2b61ebae-2051-8b0c-a9fd-3aa8f2780c47",
+      "isps": [
+        {
+          "duration": 8,
+          "power": -281000,
+          "start": 69
+        }
+      ],
+      "market": {
+        "congestion_point": "ea1.2026-11.netz-nord.example:cp-hh-nord",
+        "isp_duration": "PT15M",
+        "message_id": "6b6fc051-198d-45e3-9075-f39938a68cfb",
+        "period": {
+          "date": "2025-10-02",
+          "zone": "Europe/Berlin"
+        },
+        "recipient": "aggregator.sandbox.example",
+        "sender": "dso.sandbox.example"
+      },
+      "option_reference": "opt-1",
+      "price": {
+        "currency": "EUR",
+        "scale": 2,
+        "value": "84.30"
+      },
+      "profile": "flex-order@1",
+      "unsolicited": false
+    }
+  }
+]

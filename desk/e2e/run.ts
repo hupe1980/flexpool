@@ -536,7 +536,7 @@ try {
     await page.close();
   });
 
-  await test("Shelving needs a reason and moves the alarm to Zurückgestellt (006 US1/AC6, SR-004)", async () => {
+  await test("Shelving needs a reason and moves the alarm to Zurückgestellt (006 US1/AC6, alarms/SR-004)", async () => {
     const { page } = await openPage(browser, `${sandbox.url}/?view=meldungen`);
     const stale = page.getByRole("listitem", { name: /pv-sued-1 meldet veraltete Werte/ });
     await stale.getByRole("button", { name: "Zurückstellen" }).click();
@@ -554,7 +554,7 @@ try {
     await page.close();
   });
 
-  await test("Übergabe: notes stay text, the handover is accepted on the record (006 US3, SR-008)", async () => {
+  await test("Übergabe: notes stay text, the handover is accepted on the record (006 US3, alarms/SR-008)", async () => {
     const { page, errors } = await openPage(browser, sandbox.url);
     await page.getByRole("heading", { name: "Lage" }).waitFor();
     await page.keyboard.press("g");
@@ -579,6 +579,7 @@ try {
       "?view=buch",
       "?view=anlagen&asset=bess-kiel-1",
       "?view=integrationen",
+      "?view=flex",
     ]) {
       const context = await browser.newContext({ viewport: { width: 360, height: 740 } });
       const page = await context.newPage();
@@ -653,6 +654,87 @@ try {
       .waitFor({ timeout: 12_000 });
     expect(Date.now() - started <= 12_000, "banner too late");
     expect((await chart.getAttribute("data-quality")) === "stale", "chart still shown as live");
+    await page.close();
+  });
+  await test("Flexibilität: request, draft, a confirmed send, order and a disputed settlement (013 US1–US3)", async () => {
+    const own = await startDaemon(
+      resolve(repo, "scenarios/demo.toml"),
+      resolve(repo, "portfolio/demo"),
+    );
+    try {
+      const advance = (to: string) =>
+        fetch(`${own.url}/api/v1/sandbox/clock/advance`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ to }),
+        });
+      const { page, errors } = await openPage(browser, `${own.url}/?view=flex`);
+      await page.getByRole("heading", { name: "Noch keine Anfrage" }).waitFor({ timeout: 8000 });
+      await axe(page, "Flexibilität empty");
+      expect((await advance("2025-10-01T16:00:00+02:00")).ok, "advance to the request");
+      const send = page.getByRole("button", { name: "Angebot senden …" });
+      await send.waitFor({ timeout: 10_000 });
+      await page.getByText("mehr halten die Speicher nicht").waitFor();
+      await axe(page, "Flexibilität draft");
+      // Cancelling the dialog sends nothing (013-flex-market/SR-005).
+      await send.click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByText(/verbindlich an/).waitFor();
+      await dialog.getByRole("button", { name: "Abbrechen" }).click();
+      const offers = (await (await fetch(`${own.url}/api/v1/flex/offers`)).json()) as {
+        status: string;
+      }[];
+      expect(offers[0]?.status === "draft", "cancel sent the offer");
+      await send.click();
+      await page.getByRole("dialog").getByRole("button", { name: "Verbindlich senden" }).click();
+      await page.getByText(/Gesendet von .* um/).waitFor({ timeout: 5000 });
+      await page.getByText(/Abruf SBX-0001/).waitFor({ timeout: 10_000 });
+      expect((await advance("2025-10-02T20:15:00+02:00")).ok, "advance past delivery");
+      await page
+        .getByRole("alert")
+        .filter({ hasText: "Abrechnung bestritten: ISP 72" })
+        .waitFor({ timeout: 10_000 });
+      await axe(page, "Flexibilität disputed");
+      expect(errors.length === 0, `console: ${errors.join(" | ")}`);
+      await page.close();
+    } finally {
+      own.proc.kill();
+    }
+  });
+
+  await test("Flexibilität renders a counterparty's text as text (013-flex-market/SR-010)", async () => {
+    const { page, errors } = await openPage(browser, "about:blank");
+    const evil = "<img src=x onerror=window.__pwned=1>";
+    await page.route("**/api/v1/flex/requests", (r) =>
+      r.fulfill({
+        json: [
+          {
+            message_id: "m-1",
+            congestion_point: evil,
+            date: "2025-10-02",
+            zone: "Europe/Berlin",
+            sender: evil,
+            expiration: "2025-10-01T20:00:00Z",
+            event_id: "e",
+            source: "s",
+            correlation_id: "c",
+            received_at: "2025-10-01T14:00:00Z",
+            status: "open",
+            revision: 1,
+            no_offer: evil,
+            document: { isps: [] },
+          },
+        ],
+      }),
+    );
+    await page.goto(`${sandbox.url}/?view=flex`);
+    await page.getByText(`von ${evil}`).waitFor({ timeout: 8000 });
+    expect((await page.locator("img[src='x']").count()) === 0, "markup was rendered");
+    expect(
+      (await page.evaluate(() => (window as { __pwned?: number }).__pwned)) === undefined,
+      "script ran",
+    );
+    expect(errors.length === 0, `console: ${errors.join(" | ")}`);
     await page.close();
   });
 } finally {

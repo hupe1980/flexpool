@@ -246,7 +246,7 @@ export type Confirmation = {
   erasure: string;
   consumer: string;
   done_at: string;
-  outcome: Outcome;
+  outcome: ErasureOutcome;
   retained?: Retained[] | null;
 };
 
@@ -405,6 +405,9 @@ export type Empty = {
 
 };
 
+/** The consumer's answer. */
+export type ErasureOutcome = "erased" | "anonymised" | "none-held" | "retained";
+
 /** Where one erasure stands. */
 export type ErasureView = {
   /** The erasure event's id. */
@@ -438,6 +441,104 @@ export type EventView = {
   kind: string;
   /** Rule or data id, if any. */
   id?: string | null;
+};
+
+/** An offer and how it was built. */
+export type FlexOfferView = {
+  /** The offer's UFTP message id, also its event id. */
+  message_id: string;
+  /** The request it answers. */
+  request: string;
+  /** `draft`, `sent` or `withdrawn`. */
+  status: OfferStatus;
+  /** Who sent it. */
+  sent_by?: string | null;
+  /** When it was sent. */
+  sent_at?: string | null;
+  /** The share of the wanted deviation offered, in 64ths (64: all of it). */
+  share: number;
+  /** How the offer splits across the batteries, proven by `flexibility::pool::check_split`. */
+  split: ShareView[];
+  /** The `flex-offer@1` document. */
+  document: {
+
+};
+};
+
+/** A received order. */
+export type FlexOrderView = {
+  /** UFTP's OrderReference. */
+  client_reference: string;
+  /** The offer it orders. */
+  flex_offer?: string | null;
+  /** The option. */
+  option_reference?: string | null;
+  /** The share ordered. */
+  activation_factor: string;
+  /** The CloudEvent it came in. */
+  event_id: string;
+  /** Its source. */
+  source: string;
+  /** When flexpool received it. */
+  received_at: string;
+  /** The `flex-order@1` document. */
+  document: {
+
+};
+};
+
+/** A received flexibility request. */
+export type FlexRequestView = {
+  /** The request's UFTP message id. */
+  message_id: string;
+  /** The congestion point. */
+  congestion_point: string;
+  /** The day, `YYYY-MM-DD`, and its zone. */
+  date: string;
+  /** The zone. */
+  zone: string;
+  /** The grid operator's UFTP domain. */
+  sender: string;
+  /** Until when it holds. */
+  expiration: string;
+  /** The CloudEvent it came in. */
+  event_id: string;
+  /** The CloudEvent's source. */
+  source: string;
+  /** The chain it belongs to (CE-7). */
+  correlation_id: string;
+  /** The trace that started the chain (CE-8), if the event carried one. */
+  traceparent?: string | null;
+  /** When flexpool received it. */
+  received_at: string;
+  /** `open`, `expired` or `superseded`. */
+  status: RequestStatus;
+  /** The revision, from 1. */
+  revision: number;
+  /** The request that replaced it. */
+  superseded_by?: string | null;
+  /** The offer drafted for it. */
+  offer?: string | null;
+  /** Why no offer was drafted. */
+  no_offer?: string | null;
+  /** The `flex-request@1` document. */
+  document: {
+
+};
+};
+
+/** A received settlement and flexpool's verdict. */
+export type FlexSettlementView = {
+  /** `<market.message_id>/<client_reference>`. */
+  event_id: string;
+  /** Its source. */
+  source: string;
+  /** The order it settles. */
+  client_reference: string;
+  /** When flexpool received it. */
+  received_at: string;
+  /** Agreed, disputed (naming the first difference) or held. */
+  verdict: Verdict;
 };
 
 /** A forecast. */
@@ -633,27 +734,7 @@ export type NoteRequest = {
 };
 
 /** Where an offer stands. */
-export type OfferStatus = "draft" | "sent";
-
-/** An offer and how it was built. */
-export type OfferView = {
-  /** The offer's UFTP message id, also its event id. */
-  message_id: string;
-  /** The request it answers. */
-  request: string;
-  /** `draft` or `sent`. */
-  status: OfferStatus;
-  /** Who sent it. */
-  sent_by?: string | null;
-  /** The share of the wanted deviation offered, in 64ths (64: all of it). */
-  share: number;
-  /** How the offer splits across the batteries, proven by `flexibility::pool::check_split`. */
-  split: ShareView[];
-  /** The `flex-offer@1` document. */
-  document: {
-
-};
-};
+export type OfferStatus = "draft" | "sent" | "withdrawn";
 
 /** A protective limit order. */
 export type OrderView = {
@@ -1082,39 +1163,8 @@ export type ReplayView = {
   differences: string[];
 };
 
-/** A received flexibility request. */
-export type RequestView = {
-  /** The request's UFTP message id. */
-  message_id: string;
-  /** The congestion point. */
-  congestion_point: string;
-  /** The day, `YYYY-MM-DD`, and its zone. */
-  date: string;
-  /** The zone. */
-  zone: string;
-  /** The grid operator's UFTP domain. */
-  sender: string;
-  /** Until when it holds. */
-  expiration: string;
-  /** The CloudEvent it came in. */
-  event_id: string;
-  /** The CloudEvent's source. */
-  source: string;
-  /** The chain it belongs to (CE-7). */
-  correlation_id: string;
-  /** The trace that started the chain (CE-8), if the event carried one. */
-  traceparent?: string | null;
-  /** When flexpool received it. */
-  received_at: string;
-  /** The offer drafted for it. */
-  offer?: string | null;
-  /** Why no offer was drafted. */
-  no_offer?: string | null;
-  /** The `flex-request@1` document. */
-  document: {
-
-};
-};
+/** Where a request stands. */
+export type RequestStatus = "open" | "expired" | "superseded";
 
 /** A reserve group in a pool. */
 export type ReserveGroupView = {
@@ -1186,20 +1236,6 @@ export type SettingsView = {
   round_trip_percent: number;
   /** Cost per MWh discharged, €/MWh. */
   cycle_cost: number;
-};
-
-/** A received settlement and flexpool's verdict. */
-export type SettlementView = {
-  /** `<market.message_id>/<client_reference>`. */
-  event_id: string;
-  /** Its source. */
-  source: string;
-  /** The order it settles. */
-  client_reference: string;
-  /** When flexpool received it. */
-  received_at: string;
-  /** Agreed, disputed (naming the first difference) or held. */
-  verdict: Verdict;
 };
 
 /** One battery's share of an offer. */

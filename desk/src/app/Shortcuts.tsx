@@ -19,6 +19,7 @@ export function Shortcuts({ onClose, enabled, onToggle }: Props) {
     [["g", "z"], t["shortcuts.zeitstrahl"]],
     [["g", "p"], t["shortcuts.plan"]],
     [["g", "b"], t["shortcuts.buch"]],
+    [["g", "f"], t["shortcuts.flex"]],
     [["g", "a"], t["shortcuts.anlagen"]],
     [["g", "m"], t["shortcuts.meldungen"]],
     [["g", "u"], t["shortcuts.uebergabe"]],

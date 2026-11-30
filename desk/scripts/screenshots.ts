@@ -25,7 +25,7 @@ const views = [
 ] as const;
 const langs = ["en", "de"] as const;
 // The hero of the README and the landing page also comes dark.
-const dark = ["lage", "plan"] as const;
+const dark = ["lage", "plan", "flex"] as const;
 
 async function freePort(): Promise<number> {
   return new Promise((ok) => {
@@ -62,6 +62,7 @@ try {
   }
   if (!up) throw new Error("flexpoold did not start");
 
+  const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const post = async (path: string, body: unknown) => {
     const r = await fetch(`${url}${path}`, {
       method: "POST",
@@ -113,10 +114,21 @@ try {
 
   // The paper orders released at the day-ahead gate (a person's click on the desk).
   await post("/api/v1/book/day-ahead/release", {});
-  // Through the auction into the delivery day: positions, the Fahrplan against measured power.
-  for (const to of ["next-gate", "next-gate", "2025-10-02T19:15:00+02:00"])
-    await post("/api/v1/sandbox/clock/advance", { to });
+  // The grid operator's request arrives; the offer is sent as a person would.
+  await post("/api/v1/sandbox/clock/advance", { to: "2025-10-01T16:00:00+02:00" });
+  await settle(4000);
+  const offers = (await (await fetch(`${url}/api/v1/flex/offers`)).json()) as {
+    message_id: string;
+  }[];
+  for (const o of offers) await post(`/api/v1/flex/offers/${o.message_id}/send`, {});
+  await settle(3000);
+  // Into the delivery day: positions, the Fahrplan against measured power.
+  await post("/api/v1/sandbox/clock/advance", { to: "2025-10-02T19:15:00+02:00" });
   await shoot(views);
+  // After delivery the grid operator settles; Flexibilität shows the dispute.
+  await post("/api/v1/sandbox/clock/advance", { to: "2025-10-02T20:15:00+02:00" });
+  await settle(4000);
+  await shoot(["flex"]);
   await browser.close();
 } finally {
   daemon.kill();

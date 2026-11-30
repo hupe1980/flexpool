@@ -1,0 +1,45 @@
+[
+  {
+    "message_id": "ce72bfdf-073c-42f0-ac5f-2f9285a44e7f",
+    "congestion_point": "ea1.2026-11.netz-nord.example:cp-hh-nord",
+    "date": "2025-10-02",
+    "zone": "Europe/Berlin",
+    "sender": "dso.sandbox.example",
+    "expiration": "2025-10-01T20:00:00Z",
+    "event_id": "ce72bfdf-073c-42f0-ac5f-2f9285a44e7f",
+    "source": "urn:flexpool:sandbox:dso",
+    "correlation_id": "ce72bfdf-073c-42f0-ac5f-2f9285a44e7f",
+    "traceparent": null,
+    "received_at": "2025-10-01T14:00:00Z",
+    "status": "expired",
+    "revision": 1,
+    "superseded_by": null,
+    "offer": "2b61ebae-2051-8b0c-a9fd-3aa8f2780c47",
+    "no_offer": null,
+    "document": {
+      "expiration": "2025-10-01T20:00:00Z",
+      "isps": [
+        {
+          "disposition": "requested",
+          "duration": 8,
+          "max_power": -200000,
+          "min_power": -600000,
+          "start": 69
+        }
+      ],
+      "market": {
+        "congestion_point": "ea1.2026-11.netz-nord.example:cp-hh-nord",
+        "isp_duration": "PT15M",
+        "message_id": "ce72bfdf-073c-42f0-ac5f-2f9285a44e7f",
+        "period": {
+          "date": "2025-10-02",
+          "zone": "Europe/Berlin"
+        },
+        "recipient": "aggregator.sandbox.example",
+        "sender": "dso.sandbox.example"
+      },
+      "profile": "flex-request@1",
+      "revision": 1
+    }
+  }
+]

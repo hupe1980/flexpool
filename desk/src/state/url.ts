@@ -12,6 +12,7 @@ export type View =
   | "integrationen"
   | "plan"
   | "buch"
+  | "flex"
   | "notfound";
 export type ScreenState = {
   view: View;
@@ -32,6 +33,7 @@ const VIEWS: View[] = [
   "zeitstrahl",
   "plan",
   "buch",
+  "flex",
   "anlagen",
   "meldungen",
   "uebergabe",

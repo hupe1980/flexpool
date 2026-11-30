@@ -1,0 +1,162 @@
+[
+  {
+    "message_id": "2b61ebae-2051-8b0c-a9fd-3aa8f2780c47",
+    "request": "ce72bfdf-073c-42f0-ac5f-2f9285a44e7f",
+    "status": "sent",
+    "sent_by": "local@127.0.0.1",
+    "sent_at": "2025-10-01T14:00:00Z",
+    "share": 30,
+    "split": [
+      {
+        "asset": "home-nord-00000-bat",
+        "isps": [
+          {
+            "isp": 69,
+            "watts": -1410
+          },
+          {
+            "isp": 70,
+            "watts": -1410
+          },
+          {
+            "isp": 71,
+            "watts": -1410
+          },
+          {
+            "isp": 72,
+            "watts": -1410
+          },
+          {
+            "isp": 73,
+            "watts": -1410
+          },
+          {
+            "isp": 74,
+            "watts": -1410
+          },
+          {
+            "isp": 75,
+            "watts": -1410
+          },
+          {
+            "isp": 76,
+            "watts": -1410
+          }
+        ]
+      },
+      {
+        "asset": "home-nord-00002-bat",
+        "isps": [
+          {
+            "isp": 69,
+            "watts": -1805
+          },
+          {
+            "isp": 70,
+            "watts": -1805
+          },
+          {
+            "isp": 71,
+            "watts": -1805
+          },
+          {
+            "isp": 72,
+            "watts": -1805
+          },
+          {
+            "isp": 73,
+            "watts": -1805
+          },
+          {
+            "isp": 74,
+            "watts": -1805
+          },
+          {
+            "isp": 75,
+            "watts": -1805
+          },
+          {
+            "isp": 76,
+            "watts": -1805
+          }
+        ]
+      },
+      {
+        "asset": "home-nord-00004-bat",
+        "isps": [
+          {
+            "isp": 69,
+            "watts": -1360
+          },
+          {
+            "isp": 70,
+            "watts": -1360
+          },
+          {
+            "isp": 71,
+            "watts": -1360
+          },
+          {
+            "isp": 72,
+            "watts": -1360
+          },
+          {
+            "isp": 73,
+            "watts": -1360
+          },
+          {
+            "isp": 74,
+            "watts": -1360
+          },
+          {
+            "isp": 75,
+            "watts": -1360
+          },
+          {
+            "isp": 76,
+            "watts": -1360
+          }
+        ]
+      }
+    ],
+    "document": {
+      "baseline": {
+        "method": "dprognosis@1"
+      },
+      "expiration": "2025-10-01T20:00:00Z",
+      "flex_request": "ce72bfdf-073c-42f0-ac5f-2f9285a44e7f",
+      "market": {
+        "congestion_point": "ea1.2026-11.netz-nord.example:cp-hh-nord",
+        "conversation_id": "ce72bfdf-073c-42f0-ac5f-2f9285a44e7f",
+        "isp_duration": "PT15M",
+        "message_id": "2b61ebae-2051-8b0c-a9fd-3aa8f2780c47",
+        "period": {
+          "date": "2025-10-02",
+          "zone": "Europe/Berlin"
+        },
+        "recipient": "dso.sandbox.example",
+        "sender": "aggregator.sandbox.example"
+      },
+      "options": [
+        {
+          "isps": [
+            {
+              "duration": 8,
+              "power": -281000,
+              "start": 69
+            }
+          ],
+          "min_activation_factor": "1",
+          "option_reference": "opt-1",
+          "price": {
+            "currency": "EUR",
+            "scale": 2,
+            "value": "84.30"
+          }
+        }
+      ],
+      "profile": "flex-offer@1",
+      "unsolicited": false
+    }
+  }
+]

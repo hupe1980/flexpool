@@ -1,0 +1,15 @@
+[
+  {
+    "event_id": "cf692b88-440e-40f4-b1d6-a26d091dd2e7/SBX-0001",
+    "source": "urn:flexpool:sandbox:dso",
+    "client_reference": "SBX-0001",
+    "received_at": "2025-10-02T18:15:00Z",
+    "verdict": {
+      "verdict": "disputed",
+      "isp": 72,
+      "field": "power_deficiency",
+      "detail": "ISP 72: power_deficiency ours 0 W, theirs 50000 W",
+      "ours": "sha256:b84fe2b609e5b4e7b40977d7fe110a137e5f9f07600fbe2d18f3023106bf09e0"
+    }
+  }
+]

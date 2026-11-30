@@ -14,6 +14,11 @@ import type {
   DeliveriesView,
   Delivery,
   DeliveryView,
+  ErasureView,
+  FlexOfferView,
+  FlexOrderView,
+  FlexRequestView,
+  FlexSettlementView,
   ForecastView,
   HaltView,
   HandoverView,
@@ -145,6 +150,14 @@ export const api = {
     call<BacktestView>(
       `/api/v1/plan/day-ahead/backtest?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}&risk=${encodeURIComponent(risk)}`,
     ),
+  flexRequests: () => call<FlexRequestView[]>("/api/v1/flex/requests"),
+  flexOffers: () => call<FlexOfferView[]>("/api/v1/flex/offers"),
+  flexOrders: () => call<FlexOrderView[]>("/api/v1/flex/orders"),
+  flexSettlements: () => call<FlexSettlementView[]>("/api/v1/flex/settlements"),
+  erasures: () => call<ErasureView[]>("/api/v1/erasures"),
+  /** A person's decision: it commits a price to the grid operator. */
+  sendOffer: (id: string) =>
+    post<FlexOfferView>(`/api/v1/flex/offers/${encodeURIComponent(id)}/send`, {}),
   dayAhead: (day: string) =>
     call<DayAheadView>(`/api/v1/market/day-ahead/prices?day=${encodeURIComponent(day)}`),
 };

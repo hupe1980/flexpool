@@ -11,6 +11,11 @@ import connections from "../../fixtures/connections.json";
 import dayAhead from "../../fixtures/day-ahead.json";
 import deliveries from "../../fixtures/deliveries.json";
 import delivery from "../../fixtures/delivery.json";
+import erasures from "../../fixtures/erasures.json";
+import flexOffers from "../../fixtures/flex-offers.json";
+import flexOrders from "../../fixtures/flex-orders.json";
+import flexRequests from "../../fixtures/flex-requests.json";
+import flexSettlements from "../../fixtures/flex-settlements.json";
 import forecast from "../../fixtures/forecast.json";
 import halt from "../../fixtures/halt.json";
 import handover from "../../fixtures/handover.json";
@@ -47,6 +52,11 @@ const recorded: Record<string, unknown> = {
   "/api/v1/book/day-ahead/delivery": delivery,
   "/api/v1/book/day-ahead/replay": replay,
   "/api/v1/plan/day-ahead/why": why,
+  "/api/v1/flex/requests": flexRequests,
+  "/api/v1/flex/offers": flexOffers,
+  "/api/v1/flex/orders": flexOrders,
+  "/api/v1/flex/settlements": flexSettlements,
+  "/api/v1/erasures": erasures,
 };
 
 export async function fixture<T>(path: string, _init?: RequestInit): Promise<Result<T>> {

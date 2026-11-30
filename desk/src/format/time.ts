@@ -59,3 +59,23 @@ export function berlinHourSplits(min: number, max: number, everyHours = 3): numb
   }
   return out;
 }
+
+/** The instant a Berlin delivery day starts, for `YYYY-MM-DD`; DST days included. */
+export function berlinMidnight(date: string): number {
+  const utcMidnight = Date.parse(`${date}T00:00:00Z`);
+  const hour = new Intl.DateTimeFormat("en-GB", {
+    timeZone: BERLIN,
+    hour: "2-digit",
+    hourCycle: "h23",
+  });
+  for (const offset of [2, 1]) {
+    const t = utcMidnight - offset * 3_600_000;
+    if (hour.format(new Date(t)) === "00") return t;
+  }
+  return utcMidnight - 3_600_000;
+}
+
+/** When ISP `isp` (from 1, `minutes` long) of a Berlin day starts, as ISO 8601. */
+export function ispStart(date: string, isp: number, minutes = 15): string {
+  return new Date(berlinMidnight(date) + (isp - 1) * minutes * 60_000).toISOString();
+}
