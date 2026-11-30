@@ -37,7 +37,7 @@ use utoipa::ToSchema;
 
 use crate::events::{self, Inbound, consumed};
 use crate::pager::Pager;
-use crate::profiles::flex::{self, FlexOffer, FlexOrder, FlexRequest};
+use crate::profiles::flex::{self, Baseline, FlexOffer, FlexOrder, FlexRequest};
 use crate::telemetry::Telemetry;
 use verify::{Inputs, Verdict};
 
@@ -111,9 +111,23 @@ struct OfferRecord {
     status: OfferStatus,
     sent_by: Option<String>,
     sent_at: Option<String>,
+    /// When it was drafted (retention counts from its year).
+    created: Timestamp,
+    /// The pool plan per ISP of the request.
     prognosis: Vec<(u32, i64)>,
+    /// The `flex-prognosis@1` sent with it: message id and revision.
+    sent_prognosis: Option<(String, u64)>,
     split: Vec<(String, Vec<(u32, i64)>)>,
     share: i64,
+}
+
+/// A `flex-prognosis@1` sent: what the grid operator settles `dprognosis@1` against.
+#[derive(Debug, Clone)]
+struct SentPrognosis {
+    seq: u64,
+    id: String,
+    revision: u64,
+    per_isp: Vec<(u32, i64)>,
 }
 
 #[derive(Debug, Clone)]
@@ -143,6 +157,8 @@ struct MarketState {
     offers: BTreeMap<String, OfferRecord>,
     orders: BTreeMap<String, OrderRecord>,
     settlements: Vec<SettlementRecord>,
+    /// Sent prognoses per congestion point, day and grid operator, in order.
+    prognoses: BTreeMap<(String, String, String), Vec<SentPrognosis>>,
 }
 
 /// The market: state, the units it offers from, and where its events go.
@@ -187,6 +203,24 @@ fn sandbox_key() -> Option<standardwebhooks::Webhook> {
 }
 
 impl MarketState {
+    /// The D-Prognosis an order settles against: the one it names, or the highest revision
+    /// sent to its grid operator for the congestion point and day before the order arrived.
+    fn baseline(&self, order: &FlexOrder, order_seq: u64) -> Option<&SentPrognosis> {
+        let m = &order.market;
+        if let Some(Baseline::DPrognosis(id)) = &order.baseline {
+            return self.prognoses.values().flatten().find(|p| &p.id == id);
+        }
+        self.prognoses
+            .get(&(
+                m.congestion_point.clone(),
+                m.period.date.clone(),
+                m.sender.clone(),
+            ))?
+            .iter()
+            .filter(|p| p.seq < order_seq)
+            .max_by_key(|p| p.revision)
+    }
+
     fn seq(&mut self) -> u64 {
         self.next += 1;
         self.next
@@ -357,12 +391,7 @@ impl Market {
             st.orders
                 .values()
                 .map(|o| {
-                    let base = o
-                        .doc
-                        .flex_offer
-                        .as_ref()
-                        .and_then(|id| st.offers.get(id))
-                        .map(|r| r.prognosis.clone());
+                    let base = st.baseline(&o.doc, o.seq).map(|p| p.per_isp.clone());
                     (o.doc.clone(), base)
                 })
                 .collect()
@@ -480,14 +509,25 @@ impl Market {
             .collect()
     }
 
-    /// The delivery days of offers whose split moved any of `assets`.
+    /// The accounting vouchers that name any of `assets`: offers an order accepted, each with
+    /// the Berlin day it was created (retention counts from that year). An offer no order
+    /// accepted is no voucher; erasure drops the unit from it.
     #[must_use]
     pub fn offered(&self, assets: &[String]) -> Vec<(String, flexibility::jiff::civil::Date)> {
+        let berlin = flexibility::jiff::tz::TimeZone::get("Europe/Berlin").ok();
         let st = lock(&self.state);
-        st.offers
+        let ordered: HashSet<&str> = st
+            .orders
             .values()
-            .flat_map(|o| {
-                let day = o.doc.market.period.date.parse().ok();
+            .filter_map(|o| o.doc.flex_offer.as_deref())
+            .collect();
+        st.offers
+            .iter()
+            .filter(|(id, _)| ordered.contains(id.as_str()))
+            .flat_map(|(_, o)| {
+                let day = berlin
+                    .as_ref()
+                    .map(|tz| o.created.to_zoned_datetime(tz.clone()).date());
                 o.split
                     .iter()
                     .filter(|(a, v)| assets.contains(a) && v.iter().any(|(_, w)| *w != 0))
@@ -730,7 +770,9 @@ impl Market {
                 status: OfferStatus::Draft,
                 sent_by: None,
                 sent_at: None,
+                created: at,
                 prognosis: built.prognosis,
+                sent_prognosis: None,
                 split: built.split,
                 share: built.share,
             },
@@ -744,6 +786,20 @@ impl Market {
         let Some(erasure) = &self.erasure else {
             return;
         };
+        // A sent offer no order accepted is no voucher: the erased unit leaves its split.
+        {
+            let mut st = lock(&self.state);
+            let ordered: HashSet<String> = st
+                .orders
+                .values()
+                .filter_map(|o| o.doc.flex_offer.clone())
+                .collect();
+            for (id, o) in &mut st.offers {
+                if o.status != OfferStatus::Draft && !ordered.contains(id) {
+                    o.split.retain(|(a, _)| !erasure.excluded(a));
+                }
+            }
+        }
         let stale: Vec<(String, String)> = lock(&self.state)
             .offers
             .iter()
@@ -845,13 +901,11 @@ impl Market {
         }
         let (order, baseline) = {
             let st = lock(&self.state);
-            let order = st.orders.get(&doc.client_reference).map(|o| o.doc.clone());
+            let order = st.orders.get(&doc.client_reference);
             let baseline = order
-                .as_ref()
-                .and_then(|o| o.flex_offer.as_ref())
-                .and_then(|id| st.offers.get(id))
-                .map(|o| o.prognosis.clone());
-            (order, baseline)
+                .and_then(|o| st.baseline(&o.doc, o.seq))
+                .map(|p| p.per_isp.clone());
+            (order.map(|o| o.doc.clone()), baseline)
         };
         let Some(order) = order else {
             return Err(format!(
@@ -945,14 +999,110 @@ impl Market {
                 format!("offer {id} expired at {}", o.doc.expiration),
             ));
         }
+        // The D-Prognosis goes first, so the grid operator has the baseline before any order.
+        let (doc, plan, trace, request) = (
+            o.doc.clone(),
+            o.prognosis.clone(),
+            o.trace,
+            o.request.clone(),
+        );
+        let cause = st
+            .requests
+            .get(&request)
+            .map(|r| (r.correlation_id.clone(), r.event_id.clone()));
+        let sent = self
+            .prognosis(&mut st, &doc, &plan, cause, trace, now)
+            .map_err(|e| ClientError::new(ErrorCode::Conflict, format!("flex-prognosis@1 {e}")))?;
+        let Some(o) = st.offers.get_mut(id) else {
+            return Err(ClientError::new(
+                ErrorCode::NotFound,
+                format!("no offer {id}"),
+            ));
+        };
         if let Some(outbox) = &self.outbox {
             outbox.enqueue(&o.event, o.trace);
         }
         o.status = OfferStatus::Sent;
         o.sent_by = Some(by.to_owned());
         o.sent_at = Some(now.to_string());
+        o.sent_prognosis = Some(sent);
         tracing::info!(offer = id, by, "flex offer sent");
         Ok(FlexOfferView::from((id, &*o)))
+    }
+
+    /// The prognosis an offer stands on: the pool plan for the whole day. A plan already sent
+    /// to this grid operator for the congestion point and day is not sent again; a changed one
+    /// goes out as the next revision.
+    fn prognosis(
+        &self,
+        st: &mut MarketState,
+        offer: &FlexOffer,
+        plan: &[(u32, i64)],
+        cause: Option<(String, String)>,
+        trace: Option<Trace>,
+        now: Timestamp,
+    ) -> Result<(String, u64), String> {
+        let m = &offer.market;
+        let day = flex::isps_of_day(&m.period, &m.isp_duration).map_err(|e| e.to_string())?;
+        let per_isp: Vec<(u32, i64)> = (1..=day)
+            .map(|n| (n, plan.iter().find(|(i, _)| *i == n).map_or(0, |(_, w)| *w)))
+            .collect();
+        let key = (
+            m.congestion_point.clone(),
+            m.period.date.clone(),
+            m.recipient.clone(),
+        );
+        let last = st.prognoses.get(&key).and_then(|v| v.last()).cloned();
+        if let Some(p) = &last
+            && p.per_isp == per_isp
+        {
+            return Ok((p.id.clone(), p.revision));
+        }
+        let revision = last.map_or(1, |p| p.revision + 1);
+        let id = offer::derived_id(&[
+            "flex-prognosis",
+            &m.congestion_point,
+            &m.period.date,
+            &m.recipient,
+            &revision.to_string(),
+        ])
+        .to_string();
+        let market = flex::Market {
+            congestion_point: m.congestion_point.clone(),
+            period: m.period.clone(),
+            isp_duration: m.isp_duration.clone(),
+            sender: m.sender.clone(),
+            recipient: m.recipient.clone(),
+            message_id: id.clone(),
+            conversation_id: None,
+        };
+        let doc =
+            flex::prognosis_document(market, revision, &per_isp).map_err(|e| e.to_string())?;
+        let event = events::envelope(events::Event {
+            name: events::FLEX_PROGNOSIS_SENT,
+            id: &id,
+            source: &self.settings.source,
+            subject: &m.congestion_point,
+            time: &now.to_string(),
+            data: serde_json::to_value(&doc).map_err(|e| e.to_string())?,
+            cause: cause.as_ref().map(|(c, e)| events::Cause {
+                correlation_id: c,
+                causation_id: e,
+            }),
+            trace: Some(trace.unwrap_or_default()),
+            in_home: false,
+        })?;
+        if let Some(outbox) = &self.outbox {
+            outbox.enqueue(&event, trace);
+        }
+        let seq = st.seq();
+        st.prognoses.entry(key).or_default().push(SentPrognosis {
+            seq,
+            id: id.clone(),
+            revision,
+            per_isp,
+        });
+        Ok((id, revision))
     }
 
     /// Every request, newest message id last.
@@ -1094,6 +1244,15 @@ impl From<(&str, &RequestRecord, Timestamp)> for FlexRequestView {
     }
 }
 
+/// A `flex-prognosis@1` flexpool sent.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PrognosisRef {
+    /// Its message id, which `baseline.d_prognosis` may name.
+    pub message_id: String,
+    /// Its revision for the congestion point and day.
+    pub revision: u64,
+}
+
 /// One battery's share of an offer.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ShareView {
@@ -1125,6 +1284,8 @@ pub struct FlexOfferView {
     pub sent_by: Option<String>,
     /// When it was sent.
     pub sent_at: Option<String>,
+    /// The `flex-prognosis@1` sent with it, the baseline its settlement measures against.
+    pub prognosis: Option<PrognosisRef>,
     /// The share of the wanted deviation offered, in 64ths (64: all of it).
     pub share: i64,
     /// How the offer splits across the batteries, proven by `flexibility::pool::check_split`.
@@ -1142,6 +1303,13 @@ impl From<(&str, &OfferRecord)> for FlexOfferView {
             status: o.status,
             sent_by: o.sent_by.clone(),
             sent_at: o.sent_at.clone(),
+            prognosis: o
+                .sent_prognosis
+                .clone()
+                .map(|(message_id, revision)| PrognosisRef {
+                    message_id,
+                    revision,
+                }),
             share: o.share,
             split: o
                 .split
@@ -1315,7 +1483,7 @@ pub fn routes(market: Arc<Market>) -> Router {
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(receive, requests, offers, send, orders, settlements, deliveries),
-    components(schemas(Outcomes, Outcome, FlexRequestView, RequestStatus, FlexOfferView, OfferStatus, ShareView, IspPower, FlexOrderView, FlexSettlementView, Verdict)),
+    components(schemas(Outcomes, Outcome, FlexRequestView, RequestStatus, FlexOfferView, OfferStatus, PrognosisRef, ShareView, IspPower, FlexOrderView, FlexSettlementView, Verdict)),
     tags((name = "events", description = "Inbound CloudEvents, signed (G8), selected by dataschema (G2)"),
          (name = "flex", description = "The local flexibility market, aggregator side (UFTP 3.1 profiles)"))
 )]
@@ -1359,6 +1527,71 @@ mod tests {
         );
         assert_eq!(st.seen.len(), MAX_SEEN);
         assert!(!st.seen.contains(&("s".into(), "e-0".into())));
+        Ok(())
+    }
+
+    /// 013-flex-market/SR-016: only an offer an order accepted is an accounting voucher, dated
+    /// by the day it was created; an offer no order accepted is none.
+    #[test]
+    fn only_an_ordered_offer_is_retained() -> Result<(), Box<dyn std::error::Error>> {
+        let market = Market::new(
+            Settings {
+                domain: "agr.example".into(),
+                price_per_mwh: Decimal::ONE,
+                min_activation_factor: Decimal::ONE,
+                source: "urn:test".into(),
+            },
+            Arc::default(),
+            None,
+            None,
+            Vec::new(),
+            None,
+            false,
+        );
+        let doc: FlexOffer = serde_json::from_str(include_str!(
+            "../../fixtures/profiles/flex-offer@1.example.json"
+        ))?;
+        let mut order: FlexOrder = serde_json::from_str(include_str!(
+            "../../fixtures/profiles/flex-order@1.example.json"
+        ))?;
+        let record = |created: &str| -> Result<OfferRecord, Box<dyn std::error::Error>> {
+            Ok(OfferRecord {
+                seq: 1,
+                request: "r".into(),
+                doc: doc.clone(),
+                event: Value::Null,
+                trace: None,
+                status: OfferStatus::Sent,
+                sent_by: None,
+                sent_at: None,
+                created: created.parse()?,
+                prognosis: Vec::new(),
+                sent_prognosis: None,
+                split: vec![("home-1-bat".into(), vec![(69, -1_000)])],
+                share: 64,
+            })
+        };
+        {
+            let mut st = lock(&market.state);
+            st.offers
+                .insert("ordered".into(), record("2026-12-31T23:30:00Z")?);
+            st.offers
+                .insert("unordered".into(), record("2026-06-01T10:00:00Z")?);
+            order.flex_offer = Some("ordered".into());
+            st.orders.insert(
+                order.client_reference.clone(),
+                OrderRecord {
+                    seq: 2,
+                    doc: order,
+                    event_id: "o".into(),
+                    source: "s".into(),
+                    received_at: String::new(),
+                },
+            );
+        }
+        let held = market.offered(&["home-1-bat".into()]);
+        // 23:30 UTC on 31 December is already 1 January in Berlin.
+        assert_eq!(held, [("home-1-bat".to_owned(), "2027-01-01".parse()?)]);
         Ok(())
     }
 

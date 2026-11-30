@@ -248,6 +248,7 @@ export type Confirmation = {
   done_at: string;
   outcome: ErasureOutcome;
   retained?: Retained[] | null;
+  expected_by?: string | null;
 };
 
 /** `GET /api/v1/connections`. */
@@ -406,7 +407,7 @@ export type Empty = {
 };
 
 /** The consumer's answer. */
-export type ErasureOutcome = "erased" | "anonymised" | "none-held" | "retained";
+export type ErasureOutcome = "erased" | "anonymised" | "none-held" | "retained" | "pending";
 
 /** Where one erasure stands. */
 export type ErasureView = {
@@ -455,6 +456,7 @@ export type FlexOfferView = {
   sent_by?: string | null;
   /** When it was sent. */
   sent_at?: string | null;
+  prognosis?: null | PrognosisRef;
   /** The share of the wanted deviation offered, in 64ths (64: all of it). */
   share: number;
   /** How the offer splits across the batteries, proven by `flexibility::pool::check_split`. */
@@ -651,7 +653,7 @@ export type JournalView = {
 };
 
 /** What a reference names. */
-export type Kind = "party" | "account" | "contract" | "lead" | "occupancy" | "job" | "metering-point" | "unit" | "other";
+export type Kind = "party" | "account" | "contract" | "lead" | "occupancy" | "job" | "metering-point" | "unit" | "device" | "other";
 
 /** The alarm system against its philosophy, last 24 h. */
 export type KpisView = {
@@ -1000,6 +1002,14 @@ export type Problem = {
   detail?: string | null;
   /** For `not-yet-known`: when the data becomes known (RFC 3339). */
   available_at?: string | null;
+};
+
+/** A `flex-prognosis@1` flexpool sent. */
+export type PrognosisRef = {
+  /** Its message id, which `baseline.d_prognosis` may name. */
+  message_id: string;
+  /** Its revision for the congestion point and day. */
+  revision: number;
 };
 
 /** A correction to trade in intraday — advice, never sent. */

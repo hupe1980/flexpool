@@ -17,6 +17,7 @@ built from that declaration: an undeclared type cannot leave.
 |---|---|---|---|
 | `de.flexpool.alarm.raised` | [`…/events/v1/de.flexpool.alarm.raised.json`](https://hupe1980.github.io/flexpool/schemas/events/v1/de.flexpool.alarm.raised.json) | `internal`; for a unit in a home `confidential`, GDPR, `standard` | the alarm id |
 | `de.flexpool.alarm.cleared` | [`…/events/v1/de.flexpool.alarm.cleared.json`](https://hupe1980.github.io/flexpool/schemas/events/v1/de.flexpool.alarm.cleared.json) | as above | the alarm id |
+| `de.flexpool.flex.prognosis.sent` | `urn:open-utility-stack:flex-prognosis:1` | `confidential` | the congestion point |
 | `de.flexpool.flex.offer.sent` | `urn:open-utility-stack:flex-offer:1` | `confidential` (prices) | the congestion point |
 | `de.flexpool.erasure.confirmed` | `urn:open-utility-stack:erasure:1#/$defs/Confirmation` | `confidential`, GDPR, `standard` | the erased person's reference |
 

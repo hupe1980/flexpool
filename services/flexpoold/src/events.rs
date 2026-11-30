@@ -8,6 +8,7 @@
 //! | Type | `dataschema` | Classification |
 //! |---|---|---|
 //! | `de.flexpool.alarm.raised`, `.cleared` | flexpool's own, `…/schemas/events/v1/<type>.json` | `internal`; about a unit in a home: `confidential`, GDPR, `standard` |
+//! | `de.flexpool.flex.prognosis.sent` | `urn:open-utility-stack:flex-prognosis:1` | `confidential` |
 //! | `de.flexpool.flex.offer.sent` | `urn:open-utility-stack:flex-offer:1` | `confidential` (prices) |
 //! | `de.flexpool.erasure.confirmed` | `urn:open-utility-stack:erasure:1#/$defs/Confirmation` | `confidential`, GDPR, `standard` |
 //!
@@ -84,6 +85,8 @@ impl EventType {
 pub const ALARM_RAISED: &str = "de.flexpool.alarm.raised";
 /// `de.flexpool.alarm.cleared`.
 pub const ALARM_CLEARED: &str = "de.flexpool.alarm.cleared";
+/// `de.flexpool.flex.prognosis.sent`.
+pub const FLEX_PROGNOSIS_SENT: &str = "de.flexpool.flex.prognosis.sent";
 /// `de.flexpool.flex.offer.sent`.
 pub const FLEX_OFFER_SENT: &str = "de.flexpool.flex.offer.sent";
 /// `de.flexpool.erasure.confirmed`.
@@ -105,7 +108,7 @@ pub mod consumed {
 
 /// Every type flexpoold may emit. Subjects and partition keys (CE-4, CE-5): an alarm's id
 /// (`<rule>/<subject>`); an offer's congestion point; an erasure's subject id.
-pub const TYPES: [EventType; 4] = [
+pub const TYPES: [EventType; 5] = [
     EventType {
         name: ALARM_RAISED,
         schema: Schema::Own,
@@ -117,6 +120,12 @@ pub const TYPES: [EventType; 4] = [
         schema: Schema::Own,
         classification: Classification::Internal,
         personal_in_home: true,
+    },
+    EventType {
+        name: FLEX_PROGNOSIS_SENT,
+        schema: Schema::Profile("urn:open-utility-stack:flex-prognosis:1"),
+        classification: Classification::Confidential,
+        personal_in_home: false,
     },
     EventType {
         name: FLEX_OFFER_SENT,

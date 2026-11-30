@@ -2716,6 +2716,12 @@
             "items": {
               "$ref": "#/components/schemas/Retained"
             }
+          },
+          "expected_by": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -3154,7 +3160,8 @@
           "erased",
           "anonymised",
           "none-held",
-          "retained"
+          "retained",
+          "pending"
         ]
       },
       "ErasureView": {
@@ -3291,6 +3298,17 @@
               "null"
             ],
             "description": "When it was sent."
+          },
+          "prognosis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PrognosisRef",
+                "description": "The `flex-prognosis@1` sent with it, the baseline its settlement measures against."
+              }
+            ]
           },
           "share": {
             "type": "integer",
@@ -3843,6 +3861,7 @@
           "job",
           "metering-point",
           "unit",
+          "device",
           "other"
         ]
       },
@@ -4838,6 +4857,26 @@
               "null"
             ],
             "description": "For `not-yet-known`: when the data becomes known (RFC 3339)."
+          }
+        }
+      },
+      "PrognosisRef": {
+        "type": "object",
+        "description": "A `flex-prognosis@1` flexpool sent.",
+        "required": [
+          "message_id",
+          "revision"
+        ],
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "Its message id, which `baseline.d_prognosis` may name."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its revision for the congestion point and day.",
+            "minimum": 0
           }
         }
       },

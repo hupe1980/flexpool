@@ -980,3 +980,111 @@ pub fn offer_document(offer: &uftp::FlexOffer) -> Result<FlexOffer> {
         options,
     })
 }
+
+/// `flex-prognosis@1`: our D-Prognosis, the power the pool is expected at one congestion point
+/// for a whole day, per ISP from 1 without a gap. The baseline a `dprognosis@1` settlement
+/// measures against.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlexPrognosis {
+    /// `flex-prognosis@1`.
+    pub profile: String,
+    /// The header context.
+    pub market: Market,
+    /// Counts up from 1 per congestion point and day.
+    pub revision: u64,
+    /// The expected power, whole watts, positive is consumption.
+    pub isps: Vec<PowerIsp>,
+}
+
+/// The ISPs of `date` in `zone`: 92, 96 or 100 quarter hours.
+///
+/// # Errors
+/// A date or zone that does not parse, or an ISP length other than `PT15M`.
+pub fn isps_of_day(period: &ZonedDate, isp_duration: &str) -> Result<u32> {
+    if isp_duration != "PT15M" {
+        return Err(Error::new(
+            "market.isp_duration",
+            format!("{isp_duration:?}: flexpool plans in 15-minute ISPs"),
+        ));
+    }
+    let date: flexibility::jiff::civil::Date = parse("market.period.date", &period.date)?;
+    let zone = flexibility::jiff::tz::TimeZone::get(&period.zone)
+        .map_err(|e| Error::new("market.period.zone", e.to_string()))?;
+    let grid = flexibility::Grid::day(date, &zone, flexibility::IspDuration::FIFTEEN_MINUTES)
+        .map_err(|e| Error::new("market.period", e.to_string()))?;
+    Ok(grid.count())
+}
+
+/// The `flex-prognosis@1` for `market` from `per_isp` (ISP, watts): every ISP of the day from 1,
+/// equal neighbours merged into one span.
+///
+/// # Errors
+/// An ISP missing, repeated or beyond the day, a power beyond ±2^53, or a day that does not
+/// parse.
+pub fn prognosis_document(
+    market: Market,
+    revision: u64,
+    per_isp: &[(u32, i64)],
+) -> Result<FlexPrognosis> {
+    let day = isps_of_day(&market.period, &market.isp_duration)?;
+    if revision < 1 {
+        return Err(Error::new("revision", "counts from 1"));
+    }
+    let mut isps: Vec<PowerIsp> = Vec::new();
+    for (i, &(isp, power)) in per_isp.iter().enumerate() {
+        if usize::try_from(isp).ok() != Some(i + 1) || isp > day {
+            return Err(Error::new(
+                format!("isps[{i}]"),
+                format!("ISP {isp}: a prognosis covers ISPs 1 to {day} in order, without a gap"),
+            ));
+        }
+        let power = watts(power, || format!("isps[{i}].power"))?;
+        match isps.last_mut() {
+            Some(last) if last.power == power => last.duration += 1,
+            _ => isps.push(PowerIsp {
+                start: isp,
+                duration: 1,
+                power,
+            }),
+        }
+    }
+    if per_isp.len() != usize::try_from(day).unwrap_or(usize::MAX) {
+        return Err(Error::new(
+            "isps",
+            format!(
+                "{} of {day} ISPs: a prognosis covers the whole day",
+                per_isp.len()
+            ),
+        ));
+    }
+    Ok(FlexPrognosis {
+        profile: "flex-prognosis@1".into(),
+        market,
+        revision,
+        isps,
+    })
+}
+
+/// A `flex-prognosis@1` document, per ISP.
+///
+/// # Errors
+/// Data that is not a `flex-prognosis@1`, or ISPs that do not cover the day from 1 without a
+/// gap.
+pub fn read_prognosis(data: Value) -> Result<(FlexPrognosis, Vec<(u32, i64)>)> {
+    let doc: FlexPrognosis =
+        serde_json::from_value(data).map_err(|e| Error::new("data", e.to_string()))?;
+    if doc.profile != "flex-prognosis@1" {
+        return Err(Error::new(
+            "profile",
+            format!("{:?} is not flex-prognosis@1", doc.profile),
+        ));
+    }
+    let per_isp: Vec<(u32, i64)> = doc
+        .isps
+        .iter()
+        .flat_map(|i| (i.start..i.start + i.duration).map(move |n| (n, i.power)))
+        .collect();
+    prognosis_document(doc.market.clone(), doc.revision, &per_isp)?;
+    Ok((doc, per_isp))
+}

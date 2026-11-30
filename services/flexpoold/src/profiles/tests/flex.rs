@@ -40,16 +40,29 @@ fn at() -> Result<Timestamp> {
     Ok("2026-11-30T10:00:00Z".parse()?)
 }
 
-/// UFTP 3.1 § 2.6's example, settled by `flexibility` from our side: 2 MW ordered down from
-/// a 10 MW D-Prognosis, actual 7–11 MW, 36.00 EUR penalty by the contract.
+/// UFTP 3.1 § 2.6's example, settled by `flexibility` from our side against the profile's
+/// `flex-prognosis@1` example (10 MW in ISPs 69–73): 2 MW ordered down, actual 7–11 MW,
+/// 36.00 EUR penalty by the contract.
 pub(crate) fn our_settlement() -> Result<flex::FlexSettlement> {
     let order = flex::read_order(serde_json::from_str(&fixture("flex-order@1")?)?)?;
     let order = flex::wire_order(&order, at()?)?;
     let ordered = flexibility::uftp::ordered(&order, Rounding::HalfAwayFromZero)?;
     let grid = ordered.grid().clone();
+    let (_, prognosis) =
+        flex::read_prognosis(serde_json::from_str(&fixture("flex-prognosis@1")?)?)?;
+    let planned = grid
+        .numbers()
+        .map(|n| {
+            prognosis
+                .iter()
+                .find(|(i, _)| *i == n)
+                .map(|(_, w)| flexibility::Power::from_watts(*w))
+                .ok_or("the prognosis covers every ordered ISP")
+        })
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     let who = Provenance::new("agr.example", "d-prognosis", grid.start());
     let base = dprognosis(
-        &Schedule::new(Series::filled(grid.clone(), mw!(10)), who),
+        &Schedule::new(Series::new(grid.clone(), planned)?, who),
         Window::new(grid.start(), grid.end())?,
     )?;
     let actual = Series::new(grid, vec![mw!(7), mw!(8), mw!(9), mw!(10), mw!(11)])?;
@@ -71,6 +84,8 @@ pub(crate) fn our_settlement() -> Result<flex::FlexSettlement> {
     )?)
 }
 
+/// 013-flex-market/SR-015: settled against the prognosis example, the settlement example
+/// reproduces the published digest.
 #[test]
 fn the_settlement_example_recomputes_to_the_catalogue_digest() -> Result {
     let mut settlement = our_settlement()?;
@@ -331,11 +346,33 @@ fn emitted_offers_pass_the_umbrella_checker() -> Result {
     }
     let settlement = dir.path().join("settlement.json");
     std::fs::write(&settlement, serde_json::to_string(&our_settlement()?)?)?;
-    for (profile, path) in files
-        .iter()
-        .map(|f| ("flex-offer@1", f))
-        .chain([("flex-settlement@1", &settlement)])
-    {
+    // 013-flex-market/SR-015: a prognosis as flexpool sends it, idle all day.
+    let example: Value = serde_json::from_str(&fixture("flex-prognosis@1")?)?;
+    let (doc, _) = flex::read_prognosis(example)?;
+    let ours =
+        flex::prognosis_document(doc.market, 2, &(1..=96).map(|n| (n, 0)).collect::<Vec<_>>())?;
+    let prognosis = dir.path().join("prognosis.json");
+    std::fs::write(&prognosis, serde_json::to_string(&ours)?)?;
+    // 013-flex-market/SR-017: a pending answer with its expected_by.
+    let erasure = crate::profiles::erasure::read(serde_json::from_str(&fixture("erasure@1")?)?)?;
+    let crate::profiles::erasure::Answer::Act(_, pending) = crate::profiles::erasure::answer(
+        &erasure,
+        "e-1",
+        &[crate::profiles::erasure::Holding::Portfolio { asset: "a".into() }],
+        "flexpool",
+        at()?,
+        flexibility::jiff::civil::Date::new(2026, 11, 30)?,
+    )?
+    else {
+        return Err("a unit in the portfolio waits for a person".into());
+    };
+    let confirmation = dir.path().join("pending.json");
+    std::fs::write(&confirmation, serde_json::to_string(&pending)?)?;
+    for (profile, path) in files.iter().map(|f| ("flex-offer@1", f)).chain([
+        ("flex-settlement@1", &settlement),
+        ("flex-prognosis@1", &prognosis),
+        ("erasure@1#Confirmation", &confirmation),
+    ]) {
         let out = Command::new("uv")
             .arg("run")
             .arg(&check)

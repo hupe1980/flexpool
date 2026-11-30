@@ -54,21 +54,25 @@ own.
 1. **At once:** every matched unit leaves the flexibility offers: an open draft that moved it
    is built again from the other batteries, or withdrawn when nothing fits without it. It is
    no longer processed for new business.
-2. **While the unit is in the portfolio:** nothing is confirmed. The portfolio is a reviewed
-   file, so a person removes the asset's row from `assets.csv` (and any slice of it from
-   `portfolio.toml`) and restarts flexpoold. `GET /api/v1/erasures` and the top of
+2. **While the unit is in the portfolio:** flexpool answers `pending` at once, with
+   `expected_by` a month on (Art. 12(3) GDPR): received, and the unit is no longer used. The
+   portfolio is a reviewed file, so a person removes the asset's row from `assets.csv` (and
+   any slice of it from `portfolio.toml`) and restarts flexpoold. `GET /api/v1/erasures` and the top of
    *Flexibilität* list what is waiting and which rows to remove. With `erasure.pending_file` set, the erasure is kept across that
    restart and answered at the next start.
-3. **Once the unit is gone:** flexpool sends an `erasure@1#/$defs/Confirmation` that is true:
+3. **Once the unit is gone:** flexpool sends the final `erasure@1#/$defs/Confirmation`, and it
+   is true:
 
 | flexpool still holds | `outcome` |
 |---|---|
-| offers that named the unit, for a delivery day less than eight years back | `retained`: settlement records under Art. 17(3)(b) GDPR with § 147 Abs. 1 Nr. 4, Abs. 3 AO, until the end of the eighth year after the last one |
+| offers an order accepted that named the unit, with their orders and settlements | `retained`: accounting vouchers under Art. 17(3)(b) GDPR with § 147 Abs. 1 Nr. 4, Abs. 3–4 AO, until 31 December eight years after the year the last one was created |
 | only alarm journal records naming the unit id | `anonymised`: the hash-chained journal is never rewritten, but nothing maps the id to anyone any more |
 | nothing | `none-held` |
 
-The confirmation goes out through `events.webhooks`, caused by the erasure event, with the
-erasure's subject as its subject.
+An offer no order accepted is no voucher: the erased unit leaves it at once. Both answers go
+out through `events.webhooks`, caused by the erasure event, with the erasure's subject as their
+subject; the `pending` one has an id of its own, so a consumer that deduplicates on `source` +
+`id` keeps the final one. References of kind `device` are accepted; flexpool holds none.
 
 ## Settings
 

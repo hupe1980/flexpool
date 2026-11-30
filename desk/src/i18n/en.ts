@@ -509,7 +509,7 @@ export const en: Catalogue = {
     "In the sandbox a scenario plays the grid operator: add a [dso] table and the request arrives on the test clock.",
   "flex.erasure.title": (n: number) => (n === 1 ? "1 erasure waiting" : `${n} erasures waiting`),
   "flex.erasure.hint":
-    "The units have already left every offer. The confirmation goes out once they are removed from the portfolio too.",
+    "The units have already left every offer, and the sender has a pending answer. The final answer goes out once they are removed from the portfolio too.",
   "flex.erasure.remove": (asset: string) => `Remove ${asset} from portfolio/assets.csv`,
   "flex.status.open": "open",
   "flex.status.expired": "expired",
@@ -559,4 +559,6 @@ export const en: Catalogue = {
   "flex.direction.down": "less consumption",
   "flex.direction.up": "more consumption",
   "flex.status.answered": "answered",
+  "flex.offer.prognosis": (n: number) => `On D-Prognosis revision ${n}, sent first.`,
+  "flex.erasure.due": (date: string) => `answer promised by ${date}`,
 };

@@ -163,6 +163,17 @@ impl Erasures {
     /// # Errors
     /// A document `erasure@1` does not allow.
     pub fn on_erasure(&self, inbound: &Inbound, offered: Offered<'_>) -> Result<String, String> {
+        self.act(inbound, offered, false)
+    }
+
+    /// `replayed`: the erasure comes back from the pending file after a restart; its `pending`
+    /// answer was sent before.
+    fn act(
+        &self,
+        inbound: &Inbound,
+        offered: Offered<'_>,
+        replayed: bool,
+    ) -> Result<String, String> {
         let doc = erasure::read(inbound.data.clone()).map_err(|e| format!("erasure@1 {e}"))?;
         // A unit no longer in the portfolio is still known by id in offers and the journal.
         let mut ids: Vec<String> = Vec::new();
@@ -212,8 +223,12 @@ impl Erasures {
             confirmation: None,
         };
         let detail = match answer {
-            Answer::Act(actions) => {
+            Answer::Act(actions, pending) => {
                 self.keep_pending(inbound);
+                if !replayed {
+                    self.confirm(inbound, &pending, false)?;
+                }
+                view.confirmation = Some(pending);
                 let assets: Vec<String> = actions
                     .iter()
                     .map(|Action::RemoveFromPortfolio { asset }| asset.clone())
@@ -229,7 +244,7 @@ impl Erasures {
                     .ok()
                     .and_then(|v| v.as_str().map(str::to_owned))
                     .unwrap_or_default();
-                self.confirm(inbound, &c)?;
+                self.confirm(inbound, &c, true)?;
                 view.status = "confirmed";
                 view.confirmation = Some(c);
                 format!("confirmed: {outcome}")
@@ -242,8 +257,16 @@ impl Erasures {
         Ok(detail)
     }
 
-    fn confirm(&self, inbound: &Inbound, c: &Confirmation) -> Result<(), String> {
-        let mut id = format!("{}/{}", inbound.id, self.settings.consumer);
+    /// Sends `c`; a `final_answer` also closes the pending erasure. The `pending` answer has an
+    /// id of its own, so consumers that deduplicate on `source` + `id` keep the final one.
+    fn confirm(
+        &self,
+        inbound: &Inbound,
+        c: &Confirmation,
+        final_answer: bool,
+    ) -> Result<(), String> {
+        let suffix = if final_answer { "" } else { "/pending" };
+        let mut id = format!("{}/{}{suffix}", inbound.id, self.settings.consumer);
         if id.chars().count() > 256 {
             let digest = Sha256::digest(inbound.id.as_bytes());
             id = format!(
@@ -253,7 +276,7 @@ impl Erasures {
                     .map(|b| format!("{b:02x}"))
                     .collect::<String>(),
                 self.settings.consumer
-            );
+            ) + suffix;
         }
         let event = events::envelope(events::Event {
             name: events::ERASURE_CONFIRMED,
@@ -269,8 +292,10 @@ impl Erasures {
         if let Some(outbox) = &self.outbox {
             outbox.enqueue(&event, inbound.trace);
         }
-        self.drop_pending(&inbound.source, &inbound.id);
-        tracing::info!(erasure = inbound.id, "erasure confirmed");
+        if final_answer {
+            self.drop_pending(&inbound.source, &inbound.id);
+        }
+        tracing::info!(erasure = inbound.id, final_answer, "erasure confirmed");
         Ok(())
     }
 
@@ -345,7 +370,7 @@ impl Erasures {
     pub fn resume(&self, offered: Offered<'_>) {
         for line in self.read_pending() {
             match events::accept(&line) {
-                Ok(inbound) => match self.on_erasure(&inbound, offered) {
+                Ok(inbound) => match self.act(&inbound, offered, true) {
                     Ok(detail) => tracing::info!(erasure = inbound.id, detail, "pending erasure"),
                     Err(e) => tracing::error!(erasure = inbound.id, error = e, "pending erasure"),
                 },

@@ -1,0 +1,32 @@
+{
+  "profile": "flex-prognosis@1",
+  "market": {
+    "congestion_point": "ea1.2026-11.dso.example:cp-17",
+    "period": {
+      "date": "2026-12-01",
+      "zone": "Europe/Berlin"
+    },
+    "isp_duration": "PT15M",
+    "sender": "agr.example",
+    "recipient": "dso.example",
+    "message_id": "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f"
+  },
+  "revision": 1,
+  "isps": [
+    {
+      "start": 1,
+      "duration": 68,
+      "power": 9000000
+    },
+    {
+      "start": 69,
+      "duration": 5,
+      "power": 10000000
+    },
+    {
+      "start": 74,
+      "duration": 23,
+      "power": 9000000
+    }
+  ]
+}

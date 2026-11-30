@@ -17,6 +17,7 @@ dieser Deklaration gebaut: Ein nicht deklarierter Typ kann flexpool nicht verlas
 |---|---|---|---|
 | `de.flexpool.alarm.raised` | [`…/events/v1/de.flexpool.alarm.raised.json`](https://hupe1980.github.io/flexpool/schemas/events/v1/de.flexpool.alarm.raised.json) | `internal`; zu einer Einheit in einem Haushalt `confidential`, GDPR, `standard` | die Meldungs-ID |
 | `de.flexpool.alarm.cleared` | [`…/events/v1/de.flexpool.alarm.cleared.json`](https://hupe1980.github.io/flexpool/schemas/events/v1/de.flexpool.alarm.cleared.json) | wie oben | die Meldungs-ID |
+| `de.flexpool.flex.prognosis.sent` | `urn:open-utility-stack:flex-prognosis:1` | `confidential` | der Engpasspunkt |
 | `de.flexpool.flex.offer.sent` | `urn:open-utility-stack:flex-offer:1` | `confidential` (Preise) | der Engpasspunkt |
 | `de.flexpool.erasure.confirmed` | `urn:open-utility-stack:erasure:1#/$defs/Confirmation` | `confidential`, GDPR, `standard` | die Referenz der gelöschten Person |
 

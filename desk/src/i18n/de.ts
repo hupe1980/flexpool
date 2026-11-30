@@ -516,7 +516,7 @@ export const de = {
     "In der Sandbox spielt ein Szenario den Netzbetreiber: ein [dso]-Block, und die Anfrage kommt auf der Testuhr.",
   "flex.erasure.title": (n: number) => (n === 1 ? "1 Löschung wartet" : `${n} Löschungen warten`),
   "flex.erasure.hint":
-    "Die Einheiten sind schon aus allen Angeboten genommen. Die Bestätigung geht erst, wenn sie auch aus dem Portfolio entfernt sind.",
+    "Die Einheiten sind schon aus allen Angeboten genommen, und der Absender hat ein „pending“ erhalten. Die endgültige Antwort geht, sobald sie auch aus dem Portfolio entfernt sind.",
   "flex.erasure.remove": (asset: string) => `${asset} aus portfolio/assets.csv entfernen`,
   "flex.status.open": "offen",
   "flex.status.expired": "abgelaufen",
@@ -567,4 +567,6 @@ export const de = {
   "flex.direction.down": "weniger Verbrauch",
   "flex.direction.up": "mehr Verbrauch",
   "flex.status.answered": "beantwortet",
+  "flex.offer.prognosis": (n: number) => `Auf D-Prognose Revision ${n}, vorab gesendet.`,
+  "flex.erasure.due": (date: string) => `Antwort zugesagt bis ${date}`,
 } as const;

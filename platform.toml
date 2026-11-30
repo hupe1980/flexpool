@@ -22,7 +22,7 @@ webhooks    = ["flexpoold"]
 mcp         = ["flexpoold"]
 
 [emits]                                     # profile documents, beside flexpool's own event schemas
-events = ["flex-offer@1", "erasure@1#Confirmation"]
+events = ["flex-prognosis@1", "flex-offer@1", "erasure@1#Confirmation"]
 
 [consumes]                                  # by dataschema, from any sender (G2)
 events = ["flex-request@1", "flex-order@1", "flex-settlement@1", "erasure@1"]

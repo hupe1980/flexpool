@@ -11,6 +11,7 @@ used by LF Energy Shapeshifter) as the Open Utility Stack profiles it:
 | Document | Direction | What it says |
 |---|---|---|
 | `flex-request@1` | DSO → flexpool | which ISPs need a deviation, and how much |
+| `flex-prognosis@1` | flexpool → DSO | the power flexpool expects at the congestion point all day: the baseline |
 | `flex-offer@1` | flexpool → DSO | what flexpool can deliver, at what price |
 | `flex-order@1` | DSO → flexpool | which option the DSO buys, and what share of it |
 | `flex-settlement@1` | DSO → flexpool | what was delivered, per ISP, and what it is worth |
@@ -66,8 +67,11 @@ offer at once, deterministically, and keeps it as a **draft**:
    offered short, and the finished offer is checked against the bands.
 5. **Price.** The offered energy at `flex.price_eur_per_mwh`, rounded once to the cent.
 
-The offer names its baseline as `dprognosis@1`: the pool's plan, recorded with the offer,
-is the D-Prognosis the settlement is measured against.
+The offer names its baseline as `dprognosis@1`: the pool's plan is the D-Prognosis the
+settlement is measured against. When a person sends the offer, flexpool first sends that plan
+as `flex-prognosis@1` for the whole day from ISP 1, so the operator has it before any order.
+A plan already sent for the congestion point and day is not sent again; a changed one goes out
+as the next `revision`.
 
 ```sh
 curl -s localhost:8080/api/v1/flex/requests     # requests, and the offer drafted for each
@@ -102,7 +106,8 @@ once, at settlement.
 Each `flex-settlement@1` is deduplicated on `source` + `id`; its `id` must be
 `<market.message_id>/<client_reference>`, because one UFTP message settles several orders.
 flexpool then settles the same order itself with `flexibility::settle` (UFTP 3.1 § 2.6),
-from its own D-Prognosis and its own measurements. It maps the result to the profile with
+against the prognosis it sent (the one the order names, or the highest revision sent before the
+order) and its own measurements. It maps the result to the profile with
 the operator's message id and penalty, and compares `settlement_digest`:
 
 | Verdict | Meaning |

@@ -54,23 +54,29 @@ seine eigenen.
 1. **Sofort:** Jede gefundene Einheit verlässt die Flexibilitätsangebote: Ein offener Entwurf,
    der sie bewegte, wird aus den übrigen Speichern neu gebaut oder zurückgezogen, wenn ohne sie
    nichts passt. Sie wird für neue Geschäfte nicht mehr verarbeitet.
-2. **Solange die Einheit im Portfolio steht:** Es wird nichts bestätigt. Das Portfolio ist
-   eine geprüfte Datei; ein Mensch entfernt die Zeile der Anlage aus der `assets.csv` (und
-   jede Scheibe davon aus der `portfolio.toml`) und startet flexpoold neu.
+2. **Solange die Einheit im Portfolio steht:** flexpool antwortet sofort `pending`, mit
+   `expected_by` einen Monat später (Art. 12 Abs. 3 DSGVO): erhalten, und die Einheit wird
+   nicht mehr verwendet. Das Portfolio ist eine geprüfte Datei; ein Mensch entfernt die Zeile
+   der Anlage aus der `assets.csv` (und jede Scheibe davon aus der `portfolio.toml`) und
+   startet flexpoold neu.
    `GET /api/v1/erasures` und der Kopf von *Flexibilität* zeigen, was wartet und welche
    Zeilen zu entfernen sind. Mit
    `erasure.pending_file` überdauert die Löschung diesen Neustart und wird beim nächsten
    Start beantwortet.
-3. **Ist die Einheit fort:** flexpool sendet eine `erasure@1#/$defs/Confirmation`, die stimmt:
+3. **Ist die Einheit fort:** flexpool sendet die endgültige `erasure@1#/$defs/Confirmation`,
+   und sie stimmt:
 
 | flexpool hält noch | `outcome` |
 |---|---|
-| Angebote, die die Einheit nannten, für einen Liefertag vor weniger als acht Jahren | `retained`: Abrechnungsbelege nach Art. 17 Abs. 3 lit. b DSGVO mit § 147 Abs. 1 Nr. 4, Abs. 3 AO, bis zum Ende des achten Jahres nach dem letzten |
+| Angebote, die ein Abruf annahm und die die Einheit nannten, mit ihren Abrufen und Abrechnungen | `retained`: Buchungsbelege nach Art. 17 Abs. 3 lit. b DSGVO mit § 147 Abs. 1 Nr. 4, Abs. 3–4 AO, bis zum 31. Dezember acht Jahre nach dem Jahr, in dem der letzte entstand |
 | nur Journaleinträge mit der Anlagen-ID | `anonymised`: Das verkettete Journal wird nie umgeschrieben, aber nichts ordnet die ID noch jemandem zu |
 | nichts | `none-held` |
 
-Die Bestätigung geht über `events.webhooks` hinaus, verursacht durch das Löschereignis, mit
-dessen Subjekt als Subjekt.
+Ein Angebot, das kein Abruf annahm, ist kein Beleg: Die gelöschte Einheit verlässt es sofort.
+Beide Antworten gehen über `events.webhooks` hinaus, verursacht durch das Löschereignis, mit
+dessen Subjekt als Subjekt; die `pending`-Antwort hat eine eigene ID, damit ein Empfänger, der
+nach `source` + `id` dedupliziert, die endgültige behält. Referenzen der Art `device` werden
+angenommen; flexpool hält keine.
 
 ## Einstellungen
 

@@ -166,7 +166,12 @@ function Erasures({ t, pending }: { t: Catalogue; pending: ErasureView[] }) {
           e.actions.map((a) => (
             <li key={`${e.erasure}-${a.asset}`}>
               {t["flex.erasure.remove"](a.asset)}{" "}
-              <span className="text-[var(--text-2)]">· {e.source}</span>
+              <span className="text-[var(--text-2)]">
+                · {e.source}
+                {e.confirmation?.expected_by
+                  ? ` · ${t["flex.erasure.due"](e.confirmation.expected_by)}`
+                  : ""}
+              </span>
             </li>
           )),
         )}
@@ -329,6 +334,12 @@ function RequestCard({
                 offer.sent_by ?? "",
                 offer.sent_at ? berlinDateTime(offer.sent_at, loc) : "",
               )}
+              {offer.prognosis ? (
+                <span className="text-[var(--text-2)]">
+                  {" "}
+                  {t["flex.offer.prognosis"](offer.prognosis.revision)}
+                </span>
+              ) : null}
             </p>
           ) : offer.status === "withdrawn" ? (
             <p className="m-0 text-sm text-[var(--text-2)]">{t["flex.offer.withdrawn"]}</p>

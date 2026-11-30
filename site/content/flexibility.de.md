@@ -12,6 +12,7 @@ profiliert:
 | Dokument | Richtung | Inhalt |
 |---|---|---|
 | `flex-request@1` | VNB → flexpool | welche ISPs eine Abweichung brauchen, und wie viel |
+| `flex-prognosis@1` | flexpool → VNB | die Leistung, die flexpool am Engpasspunkt den ganzen Tag erwartet: die Baseline |
 | `flex-offer@1` | flexpool → VNB | was flexpool liefern kann, zu welchem Preis |
 | `flex-order@1` | VNB → flexpool | welche Option der VNB kauft, und welchen Anteil davon |
 | `flex-settlement@1` | VNB → flexpool | was je ISP geliefert wurde, und was es wert ist |
@@ -69,8 +70,11 @@ baut das Angebot sofort und deterministisch und hält es als **Entwurf**:
    Bänder geprüft.
 5. **Preis.** Die angebotene Energie zu `flex.price_eur_per_mwh`, einmal auf den Cent gerundet.
 
-Das Angebot nennt als Baseline `dprognosis@1`: Der Plan des Pools wird mit dem Angebot
-gespeichert und ist die D-Prognose, gegen die abgerechnet wird.
+Das Angebot nennt als Baseline `dprognosis@1`: Der Plan des Pools ist die D-Prognose, gegen
+die abgerechnet wird. Sendet ein Mensch das Angebot, schickt flexpool zuerst diesen Plan als
+`flex-prognosis@1` für den ganzen Tag ab ISP 1, damit der Netzbetreiber ihn vor jedem Abruf hat.
+Ein schon gesendeter Plan für Engpasspunkt und Tag geht nicht noch einmal hinaus; ein geänderter
+geht als nächste `revision`.
 
 ```sh
 curl -s localhost:8080/api/v1/flex/requests     # Anfragen und der Entwurf zu jeder
@@ -106,7 +110,8 @@ sind die der Option; der Aktivierungsfaktor wirkt einmal, bei der Abrechnung.
 Jedes `flex-settlement@1` wird über `source` + `id` dedupliziert; seine `id` muss
 `<market.message_id>/<client_reference>` sein, weil eine UFTP-Nachricht mehrere Bestellungen
 abrechnet. flexpool rechnet dieselbe Bestellung mit `flexibility::settle` (UFTP 3.1 § 2.6)
-selbst ab, aus der eigenen D-Prognose und den eigenen Messwerten. Das Ergebnis bildet es mit
+selbst ab, gegen die gesendete Prognose (die der Abruf nennt, oder die höchste Revision vor dem
+Abruf) und die eigenen Messwerte. Das Ergebnis bildet es mit
 Nachrichten-ID und Pönale des Netzbetreibers auf das Profil ab und vergleicht
 `settlement_digest`:
 

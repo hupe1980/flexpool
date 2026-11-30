@@ -6,8 +6,8 @@
 //!
 //! | What flexpool holds | Answer |
 //! |---|---|
-//! | the unit in the portfolio (`assets.csv`) | no confirmation yet: a person removes the row |
-//! | an offer naming the unit, for a day at most eight years back | `retained` until the end of the eighth year after the last one (settlement records, § 147 AO) |
+//! | the unit in the portfolio (`assets.csv`) | `pending` at once, `expected_by` a month on; the final answer once a person removed the row |
+//! | an offer an order accepted naming the unit, created at most eight years back | `retained` until 31 December eight years after the year the last one was created (accounting vouchers, § 147 Abs. 1 Nr. 4, Abs. 3–4 AO; `common/retention.md`) |
 //! | only alarm journal records naming the unit id | `anonymised`: the hash-chained records keep an id nothing maps any more |
 //! | nothing | `none-held` |
 //!
@@ -22,12 +22,15 @@ use utoipa::ToSchema;
 pub use crate::profiles::profile::Error;
 use crate::profiles::profile::Result;
 
-/// Years a settlement record is kept after the year it belongs to (§ 147 Abs. 1 Nr. 4,
-/// Abs. 3 AO: Buchungsbelege, eight years).
+/// Years an accounting voucher is kept after the end of the year it was created (§ 147 Abs. 1
+/// Nr. 4, Abs. 3–4 AO: Buchungsbelege, eight years since 2025).
 pub const RETENTION_YEARS: i16 = 8;
 
-const CATEGORY: &str = "flexibility offers and settlements naming the unit";
-const NORM: &str = "Art. 17(3)(b) GDPR with § 147 Abs. 1 Nr. 4, Abs. 3 AO";
+/// Days by which a `pending` answer promises the final one (Art. 12(3) GDPR: one month).
+pub const PENDING_DAYS: i32 = 30;
+
+const CATEGORY: &str = "accepted flexibility offers, orders and settlements naming the unit";
+const NORM: &str = "Art. 17(3)(b) GDPR with § 147 Abs. 1 Nr. 4, Abs. 3–4 AO";
 
 /// What a reference names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -42,6 +45,7 @@ pub enum Kind {
     Job,
     MeteringPoint,
     Unit,
+    Device,
     Other,
 }
 
@@ -128,6 +132,7 @@ pub enum Outcome {
     Anonymised,
     NoneHeld,
     Retained,
+    Pending,
 }
 
 /// The `erasure@1#/$defs/Confirmation` document.
@@ -144,6 +149,9 @@ pub struct Confirmation {
     pub outcome: Outcome,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retained: Option<Vec<Retained>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>)]
+    pub expected_by: Option<Date>,
 }
 
 fn scheme(s: &str) -> bool {
@@ -199,11 +207,11 @@ pub enum Holding {
         /// The asset id.
         asset: String,
     },
-    /// An offer named the unit for this delivery day (settlement records).
+    /// An offer an order accepted named the unit: an accounting voucher.
     Offer {
         /// The asset id.
         asset: String,
-        /// The offer's delivery day.
+        /// The day the offer was created.
         day: Date,
     },
     /// The alarm journal names the unit id.
@@ -230,8 +238,8 @@ pub enum Action {
 pub enum Answer {
     /// A confirmation that is true.
     Confirm(Confirmation),
-    /// No confirmation yet: what must happen first.
-    Act(Vec<Action>),
+    /// What a person must do first, and the `pending` confirmation sent meanwhile.
+    Act(Vec<Action>, Confirmation),
 }
 
 /// The answer to the erasure event `erasure_id`, given what flexpool `holds` for its
@@ -263,7 +271,18 @@ pub fn answer(
         })
         .collect();
     if !actions.is_empty() {
-        return Ok(Answer::Act(actions));
+        let expected_by = today.checked_add(PENDING_DAYS.days()).unwrap_or(Date::MAX);
+        let pending = Confirmation {
+            profile: "erasure@1".into(),
+            subject: erasure.subject.clone(),
+            erasure: erasure_id.into(),
+            consumer: consumer.into(),
+            done_at,
+            outcome: Outcome::Pending,
+            retained: None,
+            expected_by: Some(expected_by),
+        };
+        return Ok(Answer::Act(actions, pending));
     }
     let mut until: Option<Date> = None;
     let mut anonymised = false;
@@ -305,6 +324,7 @@ pub fn answer(
         done_at,
         outcome,
         retained,
+        expected_by: None,
     }))
 }
 
@@ -356,12 +376,20 @@ mod tests {
             },
         ];
         let a = answer(&erasure(), "e-1", &holds, "flexpool", now, today).unwrap();
+        let Answer::Act(actions, pending) = a else {
+            panic!("a person acts first")
+        };
         assert_eq!(
-            a,
-            Answer::Act(vec![Action::RemoveFromPortfolio {
+            actions,
+            [Action::RemoveFromPortfolio {
                 asset: "home-1-bat".into()
-            }])
+            }]
         );
+        // 013-flex-market/SR-017: received, no longer used, the final answer by a month on.
+        assert_eq!(pending.outcome, Outcome::Pending);
+        assert_eq!(pending.expected_by, Date::new(2026, 12, 29).ok());
+        assert!(pending.retained.is_none());
+        assert_eq!(pending.erasure, "e-1");
     }
 
     #[test]

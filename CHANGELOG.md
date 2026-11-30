@@ -6,7 +6,21 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `flex-prognosis@1`: sending an offer first sends the pool plan for the whole day as the
+  D-Prognosis, with `revision` counting up per congestion point and day when the plan changes;
+  settlements are recomputed against the prognosis the order names or the highest revision sent
+  before it. The offer view names the prognosis it stands on.
+- Erasure answers `pending` with `expected_by` (a month on) at once when a person must still
+  remove the unit from the portfolio, then the final answer under an id of its own;
+  `subject.kind` `device` is accepted.
+
 ### Changed
+
+- Retention follows `common/retention.md`: an offer an order accepted, its order and settlement
+  are accounting vouchers kept until 31 December eight years after the year they were created;
+  an offer no order accepted is no voucher, and an erased unit leaves it.
 
 - `flexibility` 0.3: the offer split weighs each battery by `EnergyEnvelope::steady_headroom`
   over the offered window, and the final band check reads `MisfitKind` (a left-out ISP is

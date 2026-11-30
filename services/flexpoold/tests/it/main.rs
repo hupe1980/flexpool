@@ -4571,11 +4571,36 @@ mod market_api {
         .await;
         assert_eq!(status, 409, "sent once");
         let end = Instant::now() + Duration::from_secs(5);
-        while got.lock().unwrap().is_empty() {
-            assert!(Instant::now() < end, "the offer never arrived");
+        while got.lock().unwrap().len() < 2 {
+            assert!(
+                Instant::now() < end,
+                "the prognosis and the offer never arrived"
+            );
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        let (headers, sent) = got.lock().unwrap()[0].clone();
+        // 013-flex-market/SR-015: the D-Prognosis leaves first, for the whole day.
+        let (headers, first) = got.lock().unwrap()[0].clone();
+        standardwebhooks::Webhook::new(SECRET)
+            .unwrap()
+            .verify(first.as_bytes(), &headers)
+            .unwrap();
+        let prognosis: Value = serde_json::from_str(&first).unwrap();
+        assert_eq!(
+            prognosis["dataschema"],
+            "urn:open-utility-stack:flex-prognosis:1"
+        );
+        assert_eq!(prognosis["data"]["revision"], 1);
+        assert_eq!(prognosis["data"]["isps"][0]["start"], 1);
+        let covered: u64 = prognosis["data"]["isps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["duration"].as_u64().unwrap())
+            .sum();
+        assert!([92, 96, 100].contains(&covered), "the whole day: {covered}");
+        let sent_view = get_json(d.addr, "/api/v1/flex/offers").await;
+        assert_eq!(sent_view[0]["prognosis"]["message_id"], prognosis["id"]);
+        let (headers, sent) = got.lock().unwrap()[1].clone();
         standardwebhooks::Webhook::new(SECRET)
             .unwrap()
             .verify(sent.as_bytes(), &headers)
@@ -4800,7 +4825,7 @@ mod market_api {
     /// again from the remaining batteries and the old one withdrawn.
     #[tokio::test]
     async fn an_erasure_rebuilds_an_open_draft() {
-        let (hook, _got) = receiver().await;
+        let (hook, got) = receiver().await;
         let d = start(&hook).await;
         let body = event(
             "req-er",
@@ -4853,6 +4878,32 @@ mod market_api {
                 .iter()
                 .all(|s| s["asset"] != asset.as_str()),
             "{new}"
+        );
+        // 013-flex-market/SR-017: the unit waits for a person, so `pending` leaves at once.
+        let end = Instant::now() + Duration::from_secs(5);
+        let pending = loop {
+            let found = got.lock().unwrap().iter().find_map(|(_, body)| {
+                let e: Value = serde_json::from_str(body).ok()?;
+                (e["data"]["outcome"] == "pending").then_some(e)
+            });
+            if let Some(e) = found {
+                break e;
+            }
+            assert!(Instant::now() < end, "no pending confirmation");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        assert_eq!(
+            pending["dataschema"],
+            "urn:open-utility-stack:erasure:1#/$defs/Confirmation"
+        );
+        assert!(pending["data"]["expected_by"].is_string(), "{pending}");
+        assert!(
+            pending["id"].as_str().unwrap().ends_with("/pending"),
+            "{pending}"
+        );
+        assert_eq!(
+            get_json(d.addr, "/api/v1/erasures").await[0]["confirmation"]["outcome"],
+            "pending"
         );
     }
 
