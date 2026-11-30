@@ -10,9 +10,9 @@
 //! 3. In each ISP the request marks `requested`, the offer takes the deviation in the
 //!    request's band, within the headroom, farthest from zero. ISPs the request leaves
 //!    `available`, or where band and headroom do not meet, are not offered.
-//! 4. The pool deviation is split across the batteries in proportion to their headroom, each
-//!    capped by what its stored energy sustains over the offered ISPs, and the split is proven
-//!    with [`pool::check_split`]. Storage makes the aggregate an outer
+//! 4. The pool deviation is split across the batteries in proportion to their steady headroom
+//!    over the offered window (`EnergyEnvelope::steady_headroom`: power and stored energy), and
+//!    the split is proven with [`pool::check_split`]. Storage makes the aggregate an outer
 //!    approximation: when a battery would run empty or full, the offer is the largest share
 //!    of the wanted deviation (in 64ths, found by bisection) whose split fits. Offered powers
 //!    are whole kilowatts, rounded toward zero, so an offer never promises more than fits; an
@@ -27,8 +27,8 @@
 use flexibility::jiff::Timestamp;
 use flexibility::pool;
 use flexibility::{
-    Deviation, Disposition, Energy, EnergyEnvelope, Envelope, Grid, Level, Limit, Power,
-    Provenance, Schedule, Series, Window,
+    Deviation, Disposition, Energy, EnergyEnvelope, Envelope, Grid, Level, Limit, MisfitKind,
+    Power, Provenance, Schedule, Series, Window,
 };
 use rust_decimal::{Decimal, RoundingStrategy};
 use sha2::{Digest as _, Sha256};
@@ -224,11 +224,6 @@ pub fn build(
     let aggregate = pool::aggregate(&devices, who.clone()).map_err(flex)?;
     let idle = Schedule::new(Series::filled(grid.clone(), Power::ZERO), who.clone());
     let pool_room = aggregate.envelope().power().headroom(&idle).map_err(flex)?;
-    let room: Vec<Series<flexibility::Headroom>> = devices
-        .iter()
-        .map(|d| d.power().headroom(&idle))
-        .collect::<std::result::Result<_, _>>()
-        .map_err(flex)?;
 
     // Per requested ISP: the deviation to offer and the band it must stay in.
     let mut wanted: Vec<Wanted> = Vec::new();
@@ -261,7 +256,7 @@ pub fn build(
         if offered.is_empty() {
             return Ok(None);
         }
-        let per_unit = split_units(&offered, &room, units, &grid);
+        let per_unit = split_units(&offered, &devices, &idle, &grid)?;
         let plans: Vec<Schedule> = per_unit
             .iter()
             .map(|v| {
@@ -307,13 +302,14 @@ pub fn build(
     let offer = offer(request, &grid, &offered, terms, now)?;
     let profile =
         flexibility::uftp::profile(&offer.header, &offer.options[0].isps).map_err(flex)?;
-    // An ISP the offer leaves out is a misfit to `check` but allowed in UFTP: only an offered
-    // deviation outside its band is wrong.
-    let outside = bands
-        .check(&profile)
-        .map_err(flex)?
-        .iter()
-        .any(|m| m.offered.watts() != 0);
+    // UFTP lets an offer leave requested ISPs out (`NotOffered`); offering outside a band or
+    // where none was asked is wrong.
+    let outside = bands.check(&profile).map_err(flex)?.iter().any(|m| {
+        matches!(
+            m.kind,
+            MisfitKind::Outside { .. } | MisfitKind::Unrequested { .. }
+        )
+    });
     if outside {
         return Err(Error::new(
             "offer",
@@ -360,33 +356,37 @@ fn scaled(wanted: &[Wanted], share: i64, banded: bool) -> Vec<(u32, i64)> {
         .collect()
 }
 
-/// Each unit's part of `offered`, per ISP of `grid`, in proportion to its headroom that way.
-///
-/// A battery's room is its power headroom, capped by the power its stored energy (half full,
-/// either way) sustains over every offered ISP: a small store next to a large inverter takes a
-/// smaller part, so no battery runs empty long before the others.
+/// Each unit's part of `offered`, per ISP of `grid`, in proportion to its steady headroom that
+/// way over the offered window (`EnergyEnvelope::steady_headroom`): what one constant deviation
+/// keeps inside the unit's power and level bounds, so a small store beside a large inverter
+/// takes a smaller part and no battery runs empty before the others.
 fn split_units(
     offered: &[(u32, i64)],
-    room: &[Series<flexibility::Headroom>],
-    units: &[Unit],
+    devices: &[EnergyEnvelope],
+    idle: &Schedule,
     grid: &Grid,
-) -> Vec<Vec<i64>> {
-    let seconds =
-        i64::try_from(offered.len()).unwrap_or(i64::MAX) * i64::from(grid.isp().minutes()) * 60;
-    let sustained: Vec<i64> = units
+) -> Result<Vec<Vec<i64>>> {
+    let mut per_unit = vec![vec![0_i64; grid.count() as usize]; devices.len()];
+    let (Some(&(first, _)), Some(&(last, _))) = (offered.first(), offered.last()) else {
+        return Ok(per_unit);
+    };
+    let (Some(from), Some(until)) = (grid.interval(first), grid.interval(last)) else {
+        return Ok(per_unit);
+    };
+    let window = Window::new(from.from(), until.until()).map_err(flex)?;
+    let steady = devices
         .iter()
-        .map(|u| (u.energy_ws / 2) / seconds.max(1))
-        .collect();
-    let mut per_unit = vec![vec![0_i64; grid.count() as usize]; room.len()];
+        .map(|d| d.steady_headroom(idle, window))
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(flex)?;
     for &(isp, d) in offered {
         let i = (isp - grid.first()) as usize;
-        let rooms: Vec<i64> = room
+        let rooms: Vec<i64> = steady
             .iter()
-            .zip(&sustained)
-            .map(|(r, cap)| {
-                r.get(isp).map_or(0, |h| {
+            .map(|h| {
+                h.map_or(0, |h| {
                     let side = if d < 0 { h.down } else { h.up };
-                    side.map_or(0, |s| s.watts().abs()).min(*cap)
+                    side.map_or(0, |s| s.watts().abs())
                 })
             })
             .collect();
@@ -394,7 +394,7 @@ fn split_units(
             per_unit[u][i] = part;
         }
     }
-    per_unit
+    Ok(per_unit)
 }
 
 fn offer(

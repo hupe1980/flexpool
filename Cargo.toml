@@ -51,7 +51,7 @@ ems-core = { version = "0.11", default-features = false }
 # ── flexibility market (FX3): UFTP 3.1 wire and § 2.6 settlement ─────────
 # Both are standalone and know no stack profile (D-018): flexpoold maps them (`profiles`).
 uftp        = { version = "0.3", default-features = false }
-flexibility = { version = "0.2", features = ["uftp"] }
+flexibility = { version = "0.3", features = ["uftp"] }
 # Their date-time crate, for the profiles' instants and civil dates (serde); flexpool itself speaks `time`.
 jiff        = { version = "1", default-features = false, features = ["std", "serde", "tzdb-bundle-always"] }
 

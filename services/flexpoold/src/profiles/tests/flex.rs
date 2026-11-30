@@ -218,10 +218,8 @@ fn an_offer_answers_the_request_inside_its_bands() -> Result {
     // The offer fits the request's bands, as `flexibility` reads them.
     let bands = flexibility::uftp::request(&request)?;
     let offered = flexibility::uftp::profile(&built.offer.header, &built.offer.options[0].isps)?;
-    assert!(bands.check(&offered)?.iter().all(|m| {
-        m.band
-            .is_some_and(|b| b.disposition != flexibility::Disposition::Requested)
-    }));
+    let misfits = bands.check(&offered)?;
+    assert!(misfits.is_empty(), "{misfits:?}");
     Ok(())
 }
 

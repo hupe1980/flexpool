@@ -6,6 +6,13 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `flexibility` 0.3: the offer split weighs each battery by `EnergyEnvelope::steady_headroom`
+  over the offered window, and the final band check reads `MisfitKind` (a left-out ISP is
+  allowed, an offer outside its band or where none was asked is not). The demo's offer is
+  unchanged.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added
