@@ -9,17 +9,17 @@ yet; the release is the record a market connection will send.
 
 ## In the desk
 
-{{ <screenshot view="buch" alt="Book during delivery: the release of 68 orders with its digest, positions after the auction per pool, and a battery trip in Pool Nord with buy proposals for the next hour." eager={true} lang="en" /> }}
+{{ <screenshot view="book" alt="Book during delivery: the release of 68 orders with its digest, positions after the auction per pool, and a battery trip in Pool Nord with buy proposals for the next hour." eager={true} lang="en" /> }}
 
-*Buch* (<kbd>g</kbd> <kbd>b</kbd>):
+*Book* (<kbd>g</kbd> <kbd>b</kbd>):
 
 - **Pre-trade checks** for the plan chosen in *Plan* (model and risk): largest order, largest purchase
   of the day, limits within the market's price limits, orders on the day's market time units, gate
   still open, trading not halted. Each with its number and limit.
 - **Release** — one button, enabled only when every check passes. The release names who, when, the
   plan, the energy and the worst-case purchase, and a SHA-256 digest of the exact order set.
-  *Nachrechnen* recomputes it from the journal record alone ([Begründung](@/begruendung.md)).
-- **The kill switch** — *Handel anhalten*, always in reach, with a reason. A red banner appears on every
+  *Recompute* recomputes it from the journal record alone ([Explanations](@/explanations.md)).
+- **The kill switch** — *Halt trading*, always in reach, with a reason. A red banner appears on every
   view; released orders whose gate is still open are withdrawn; no release is possible until someone
   resumes, again with a reason. Withdrawn orders stay withdrawn.
 - **After the auction** — per pool MWh bought and sold, the paper result and how many orders filled,
@@ -27,7 +27,7 @@ yet; the release is the record a market connection will send.
   Without a release: *Nicht freigegeben — es wurde nichts gehandelt.*
 
 Every release, withdrawal, halt and resume is a line on the [journal](@/alarms.md#the-journal) —
-chained, verified at start, and listed under *Handel* in the *Übergabe*.
+chained, verified at start, and listed under *Trading* in the *Handover*.
 
 ## Limits
 
@@ -52,7 +52,7 @@ that records the release — the desk's preview is a courtesy, not the control.
 | `GET` | `/api/v1/book/day-ahead/nomination?day=` | The nomination for mako: per pool the route and whole kW per quarter and direction |
 
 ```sh
-curl -s -XPOST localhost:8080/api/v1/book/halt -H 'content-type: application/json' \
+curl -s -XPOST localhost:8380/api/v1/book/halt -H 'content-type: application/json' \
      -d '{"reason":"venue outage"}'
 ```
 
@@ -78,5 +78,5 @@ pool with `"route": null` cannot be nominated.
 
 ## Delivery
 
-During the delivery day *Buch* shows the Fahrplan against the batteries' measured power, the
+During the delivery day *Book* shows the Fahrplan against the batteries' measured power, the
 deviation and its value — see [Delivery](@/delivery.md).

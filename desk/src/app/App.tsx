@@ -59,8 +59,8 @@ export function App() {
   const clock = usePoll(api.clock);
   const portfolio = usePoll(api.portfolio, 60_000);
   const telemetry = usePoll(api.telemetry, 5000, portfolio.data !== undefined);
-  const connections = usePoll(api.connections, 5000, screen.view === "integrationen");
-  const deliveries = usePoll(api.deliveries, 5000, screen.view === "integrationen");
+  const connections = usePoll(api.connections, 5000, screen.view === "integrations");
+  const deliveries = usePoll(api.deliveries, 5000, screen.view === "integrations");
   const alarms = usePoll(api.alarms, 5000, portfolio.data !== undefined);
   const [alarmsOverride, setAlarmsOverride] = useState<typeof alarms.data>(undefined);
   // An action's answer shows at once; the next poll always replaces it (review L5).
@@ -82,15 +82,15 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
     const title = {
-      lage: "nav.lage",
-      zeitstrahl: "nav.zeitstrahl",
+      overview: "nav.lage",
+      timeline: "nav.zeitstrahl",
       plan: "nav.plan",
-      buch: "nav.buch",
+      book: "nav.buch",
       flex: "nav.flex",
-      anlagen: "nav.anlagen",
-      integrationen: "nav.integrationen",
-      meldungen: "nav.meldungen",
-      uebergabe: "nav.uebergabe",
+      assets: "nav.anlagen",
+      integrations: "nav.integrationen",
+      alarms: "nav.meldungen",
+      handover: "nav.uebergabe",
       notfound: "nav.lage",
     } as const;
     document.title = `${t[title[screen.view]]} · flexpool`;
@@ -129,15 +129,15 @@ export function App() {
       if (Date.now() - leaderAt < LEADER_MS) {
         leaderAt = 0;
         const view: Record<string, View> = {
-          l: "lage",
-          z: "zeitstrahl",
+          l: "overview",
+          z: "timeline",
           p: "plan",
-          b: "buch",
+          b: "book",
           f: "flex",
-          a: "anlagen",
-          i: "integrationen",
-          m: "meldungen",
-          u: "uebergabe",
+          a: "assets",
+          i: "integrations",
+          m: "alarms",
+          u: "handover",
         };
         const target = view[e.key];
         if (target) h.setScreen({ view: target });
@@ -147,7 +147,7 @@ export function App() {
       else if (e.key === "n") void h.next();
       else if (e.key === "/") {
         e.preventDefault();
-        h.setScreen({ view: "anlagen" });
+        h.setScreen({ view: "assets" });
         setSearchFocus((n) => n + 1);
       } else if (e.key === "t")
         h.setAppearance(
@@ -205,15 +205,15 @@ export function App() {
             {t["app.title"]}
           </span>
           <nav aria-label={t["nav.label"]} className="flex max-w-full flex-wrap gap-1">
-            {nav("lage", t["nav.lage"])}
-            {nav("zeitstrahl", t["nav.zeitstrahl"])}
+            {nav("overview", t["nav.lage"])}
+            {nav("timeline", t["nav.zeitstrahl"])}
             {nav("plan", t["nav.plan"])}
-            {nav("buch", t["nav.buch"])}
+            {nav("book", t["nav.buch"])}
             {nav("flex", t["nav.flex"])}
-            {nav("anlagen", t["nav.anlagen"])}
-            {nav("meldungen", t["nav.meldungen"], badge)}
-            {nav("uebergabe", t["nav.uebergabe"])}
-            {nav("integrationen", t["nav.integrationen"])}
+            {nav("assets", t["nav.anlagen"])}
+            {nav("alarms", t["nav.meldungen"], badge)}
+            {nav("handover", t["nav.uebergabe"])}
+            {nav("integrations", t["nav.integrationen"])}
           </nav>
           <span className="flex-1" />
           {clock.data ? (
@@ -317,11 +317,11 @@ export function App() {
                 halt.data.reason ?? "",
               )}
             </span>
-            {screen.view !== "buch" ? (
+            {screen.view !== "book" ? (
               <button
                 type="button"
                 className="underline"
-                onClick={() => setScreen({ view: "buch" })}
+                onClick={() => setScreen({ view: "book" })}
               >
                 {t["nav.buch"]}
               </button>
@@ -330,7 +330,7 @@ export function App() {
         ) : null}
 
         <main className="flex-1">
-          {screen.view === "lage" ? (
+          {screen.view === "overview" ? (
             <Lage
               lang={lang}
               now={now}
@@ -341,12 +341,12 @@ export function App() {
               portfolio={portfolio}
               telemetry={telemetry}
               alarms={alarmsLive}
-              onOpenAlarms={() => setScreen({ view: "meldungen" })}
+              onOpenAlarms={() => setScreen({ view: "alarms" })}
               onNext={() => void next()}
-              onOpenTimeline={() => setScreen({ view: "zeitstrahl" })}
-              onOpenAssets={(quality) => setScreen({ view: "anlagen", quality, asset: undefined })}
+              onOpenTimeline={() => setScreen({ view: "timeline" })}
+              onOpenAssets={(quality) => setScreen({ view: "assets", quality, asset: undefined })}
             />
-          ) : screen.view === "zeitstrahl" ? (
+          ) : screen.view === "timeline" ? (
             <Zeitstrahl
               lang={lang}
               clock={clock}
@@ -367,7 +367,7 @@ export function App() {
               risk={screen.risk ?? "balanced"}
               setChoice={(patch) => setScreen(patch, true)}
             />
-          ) : screen.view === "buch" ? (
+          ) : screen.view === "book" ? (
             <Buch
               lang={lang}
               day={day}
@@ -380,7 +380,7 @@ export function App() {
             />
           ) : screen.view === "flex" ? (
             <Flex lang={lang} clockNow={clock.data?.now} />
-          ) : screen.view === "anlagen" ? (
+          ) : screen.view === "assets" ? (
             <Anlagen
               lang={lang}
               screen={screen}
@@ -388,16 +388,16 @@ export function App() {
               portfolio={portfolio}
               searchFocus={searchFocus}
             />
-          ) : screen.view === "meldungen" ? (
+          ) : screen.view === "alarms" ? (
             <Meldungen
               lang={lang}
               alarms={alarmsLive}
               focus={screen.alarm}
               onChanged={setAlarmsOverride}
             />
-          ) : screen.view === "uebergabe" ? (
+          ) : screen.view === "handover" ? (
             <Uebergabe lang={lang} />
-          ) : screen.view === "integrationen" ? (
+          ) : screen.view === "integrations" ? (
             <Integrationen
               lang={lang}
               connections={connections}
@@ -410,7 +410,7 @@ export function App() {
               <button
                 type="button"
                 className="text-[var(--accent)]"
-                onClick={() => setScreen({ view: "lage" })}
+                onClick={() => setScreen({ view: "overview" })}
               >
                 {t["notfound.back"]}
               </button>

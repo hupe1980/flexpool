@@ -14,18 +14,10 @@ const out = resolve(repo, "site/static/img");
 const scratch = mkdtempSync(join(tmpdir(), "flexpool-shots-"));
 
 // Every view in the delivery day: the orders released, the auction cleared, a battery tripped.
-const views = [
-  "lage",
-  "plan",
-  "buch",
-  "anlagen",
-  "meldungen",
-  "zeitstrahl",
-  "integrationen",
-] as const;
+const views = ["overview", "plan", "book", "assets", "alarms", "timeline", "integrations"] as const;
 const langs = ["en", "de"] as const;
 // The hero of the README and the landing page also comes dark.
-const dark = ["lage", "plan", "flex"] as const;
+const dark = ["overview", "plan", "flex"] as const;
 
 async function freePort(): Promise<number> {
   return new Promise((ok) => {

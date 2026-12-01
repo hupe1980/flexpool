@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT OR Apache-2.0"
     },
-    "version": "0.5.0"
+    "version": "0.6.0"
   },
   "paths": {
     "/api/v1/alarms": {
@@ -993,7 +993,7 @@
         "tags": [
           "flex"
         ],
-        "summary": "The market outbox's webhook deliveries, newest first.",
+        "summary": "What the market sent and where each delivery stands: pending first, then the log, newest\nfirst. Undelivered and failed ones are rebuilt from the journal after a restart.",
         "operationId": "deliveries",
         "responses": {
           "200": {
@@ -1005,6 +1005,71 @@
                   "items": {
                     "$ref": "#/components/schemas/Delivery"
                   }
+                }
+              }
+            }
+          }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "list_flex_deliveries"
+        }
+      }
+    },
+    "/api/v1/flex/deliveries/resend": {
+      "post": {
+        "tags": [
+          "flex"
+        ],
+        "summary": "Sends a failed delivery again: recorded as owed to that receiver, with the same id and the\nsame bytes. A person's decision (it repeats a committed offer), so it has no MCP tool.",
+        "operationId": "resend",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The delivery, pending again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Delivery"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such delivery",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It arrived, waits already, or its spooled bytes no longer match the journal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outbox is full or the journal cannot be written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1080,7 +1145,17 @@
             }
           },
           "409": {
-            "description": "Already sent, withdrawn, expired, superseded, or nowhere to send",
+            "description": "Already sent (also before a restart), withdrawn, expired, superseded, or nowhere to send",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outbox is full or the journal cannot be written; the offer stays a draft",
             "content": {
               "application/json": {
                 "schema": {
@@ -1981,6 +2056,27 @@
         }
       }
     },
+    "/livez": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Liveness (OPS-1): the process answers.",
+        "operationId": "livez",
+        "responses": {
+          "200": {
+            "description": "The daemon is alive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/mcp": {
       "post": {
         "tags": [
@@ -2019,6 +2115,48 @@
               "application/json": {
                 "schema": {
                   "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Metrics in the Prometheus text format (OPS-1): requests by method, route and status, their\nduration, and the outbox and alarm gauges. Authenticated like the API.",
+        "operationId": "metrics",
+        "responses": {
+          "200": {
+            "description": "Prometheus text exposition 0.0.4",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Readiness (OPS-1): the journal was verified and replayed and every part is wired — the\nlistener only opens after that.",
+        "operationId": "readyz",
+        "responses": {
+          "200": {
+            "description": "The daemon takes requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
                 }
               }
             }
@@ -3029,6 +3167,8 @@
           "alarm",
           "priority",
           "url",
+          "receiver",
+          "durable",
           "status",
           "attempts",
           "created_at"
@@ -3061,6 +3201,14 @@
           "url": {
             "type": "string",
             "description": "The webhook, as it may be shown (scheme and host)."
+          },
+          "receiver": {
+            "type": "string",
+            "description": "The receiver's key, as the journal names it."
+          },
+          "durable": {
+            "type": "boolean",
+            "description": "Recorded in the journal (the market's outbox) rather than only held in memory."
           },
           "status": {
             "$ref": "#/components/schemas/Status",
@@ -6319,7 +6467,7 @@
   "tags": [
     {
       "name": "meta",
-      "description": "Health and API description"
+      "description": "Health, probes, metrics and API description"
     },
     {
       "name": "portfolio",

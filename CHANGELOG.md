@@ -6,6 +6,37 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
+### Added
+
+- A durable market outbox: D-Prognoses, offers and erasure confirmations are journaled as `owed`
+  (id, SHA-256 of the exact bytes, receiver keys) before they leave, and each outcome as
+  `delivered` or `failed`. The bytes wait in `outbox/` beside the journal until every receiver has
+  them. A restart delivers what is owed, byte for byte, and never sends bytes that differ from the
+  record.
+- *Flexibilität › Versand* lists every delivery, counts failed ones by the title and resends a failed
+  one with the same id and bytes (`POST /api/v1/flex/deliveries/resend`, no MCP tool). MCP tool
+  `list_flex_deliveries`.
+- `/livez`, `/readyz` and `/metrics` (Prometheus: requests, durations, outbox deliveries, alarms);
+  `ops.listen` serves only these on a second listener.
+
+### Changed
+
+- **Breaking:** `alarms.journal` is `journal.path`; `events.webhooks` outside the sandbox requires
+  it.
+- **Breaking:** default and demo port 8380 (was 8080).
+- **Breaking:** the desk's URL view ids are English: `overview`, `timeline`, `book`, `assets`,
+  `alarms`, `handover`, `integrations`.
+- A full market outbox (1,000 waiting) refuses a send with `503` instead of dropping the oldest.
+- An offer sent before a restart is refused with `409`; a recorded D-Prognosis revision is never
+  reused.
+- Inbound events are deduplicated on the authenticated sender, `source` and `id`.
+- An erasure confirmation that cannot be recorded keeps the erasure pending.
+- The page *Begründung* is *Explanations* (`/explanations/`); English pages use the English desk
+  labels.
+- `ems-drv` 0.13.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added
@@ -338,7 +369,8 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/hupe1980/flexpool/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/hupe1980/flexpool/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/hupe1980/flexpool/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hupe1980/flexpool/compare/v0.2.1...v0.3.0

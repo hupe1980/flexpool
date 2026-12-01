@@ -35,6 +35,11 @@ Every event carries:
 - **`traceparent`**: the W3C trace that started the chain. It is never rewritten per hop;
   each HTTP delivery sends its own span of that trace in the `traceparent` header.
 
+Market events (prognoses, offers, erasure confirmations) are recorded in the journal before they
+leave and reach every receiver byte for byte as recorded, across restarts; a receiver may get one
+twice after a crash and deduplicates on `source` + `id`
+([Flexibility market](@/flexibility.md#delivered-exactly-as-recorded)). Alarm pages are best effort.
+
 ## What flexpool receives
 
 `POST /api/v1/events` takes one structured event or a JSON array of them:
@@ -65,7 +70,7 @@ reason). When every event is refused, the answer is `400`, so a sender can tell 
 batch from a good one.
 
 ```sh
-curl -s localhost:8080/api/v1/events \
+curl -s localhost:8380/api/v1/events \
   -H 'content-type: application/cloudevents+json' \
   -H "webhook-id: $ID" -H "webhook-timestamp: $TS" -H "webhook-signature: $SIG" \
   --data @request.json

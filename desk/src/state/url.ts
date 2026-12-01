@@ -4,14 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "../i18n/index.ts";
 
 export type View =
-  | "lage"
-  | "zeitstrahl"
-  | "anlagen"
-  | "meldungen"
-  | "uebergabe"
-  | "integrationen"
+  | "overview"
+  | "timeline"
+  | "assets"
+  | "alarms"
+  | "handover"
+  | "integrations"
   | "plan"
-  | "buch"
+  | "book"
   | "flex"
   | "notfound";
 export type ScreenState = {
@@ -29,20 +29,20 @@ export type ScreenState = {
 };
 
 const VIEWS: View[] = [
-  "lage",
-  "zeitstrahl",
+  "overview",
+  "timeline",
   "plan",
-  "buch",
+  "book",
   "flex",
-  "anlagen",
-  "meldungen",
-  "uebergabe",
-  "integrationen",
+  "assets",
+  "alarms",
+  "handover",
+  "integrations",
 ];
 
 export function parse(search: string): ScreenState {
   const q = new URLSearchParams(search);
-  const v = (q.get("view") ?? "lage") as View;
+  const v = (q.get("view") ?? "overview") as View;
   const opt = (k: string) => q.get(k) || undefined;
   return {
     view: VIEWS.includes(v) ? v : "notfound",
@@ -61,7 +61,7 @@ export function parse(search: string): ScreenState {
 
 export function serialise(s: ScreenState): string {
   const q = new URLSearchParams();
-  if (s.view !== "lage") q.set("view", s.view);
+  if (s.view !== "overview") q.set("view", s.view);
   for (const k of [
     "day",
     "pool",

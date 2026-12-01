@@ -1,6 +1,6 @@
 +++
 title = "Agents and MCP"
-description = "flexpool's Model Context Protocol endpoint: sixteen read-only tools, declared in the API description, that answer the desk's questions and never trade, offer or control a device."
+description = "flexpool's Model Context Protocol endpoint: seventeen read-only tools, declared in the API description, that answer the desk's questions and never trade, offer or control a device."
 +++
 
 An AI assistant can answer an operator's questions about flexpool, such as "which
@@ -34,7 +34,7 @@ second implementation that could drift.
 | Alarms | `list_alarms`, `get_handover` |
 | Plan | `get_day_ahead_plan`, `explain_plan_step`, `get_price_forecast` |
 | Book | `get_book`, `get_delivery` |
-| Flexibility market | `list_flex_requests`, `list_flex_offers`, `list_flex_orders`, `list_flex_settlements` |
+| Flexibility market | `list_flex_requests`, `list_flex_offers`, `list_flex_orders`, `list_flex_settlements`, `list_flex_deliveries` |
 | Data protection | `list_erasures` |
 
 ## Read, never act
@@ -55,11 +55,11 @@ Tool answers are data, not instructions; the descriptions tell the client so.
 ## Try it
 
 ```sh
-curl -s localhost:8080/mcp -H 'content-type: application/json' \
+curl -s localhost:8380/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-curl -s localhost:8080/mcp -H 'content-type: application/json' \
+curl -s localhost:8380/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_asset","arguments":{"id":"bess-kiel-1"}}}'
 ```
 
-To connect a client, point it at `http://127.0.0.1:8080/mcp`. From another host, give it a
+To connect a client, point it at `http://127.0.0.1:8380/mcp`. From another host, give it a
 bearer token (`flexpool token new`).

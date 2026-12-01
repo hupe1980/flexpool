@@ -240,6 +240,9 @@ export const de = {
   "record.returned": "Zurückstellung abgelaufen",
   "record.note": "Notiz",
   "record.handover-accepted": "Übergabe übernommen",
+  "record.owed": "an Empfänger geschuldet",
+  "record.delivered": "zugestellt",
+  "record.failed": "Zustellung fehlgeschlagen",
   "ueb.heading": "Übergabe",
   "ueb.period": "Zeitraum",
   "ueb.hours": (h: number) => `letzte ${h} Stunden`,
@@ -268,6 +271,7 @@ export const de = {
   "int.out.empty": "Noch keine Zustellung.",
   "int.out.resend": "Erneut senden",
   "int.out.attempts": (n: number) => `${n} Versuche`,
+  "int.out.next": (at: string) => `nächster Versuch ${at}`,
   "delivery.pending": "Wartet",
   "delivery.delivered": "Zugestellt",
   "delivery.failed": "Fehlgeschlagen",
@@ -513,6 +517,14 @@ export const de = {
   "nav.flex": "Flexibilität",
   "shortcuts.flex": "Flexibilität",
   "flex.heading": "Flexibilität",
+  "flex.out": "Versand",
+  "flex.out.lede":
+    "Jede Prognose, jedes Angebot und jede Löschbestätigung, je Empfänger. Vor dem Versand im Journal festgehalten: ein Neustart verliert und wiederholt nichts.",
+  "flex.out.failed": (n: number) =>
+    n === 1 ? "1 Zustellung fehlgeschlagen" : `${n} Zustellungen fehlgeschlagen`,
+  "flex.out.type.prognosis": "D-Prognose",
+  "flex.out.type.offer": "Angebot",
+  "flex.out.type.erasure": "Löschbestätigung",
   "flex.lede":
     "Anfragen von Netzbetreibern, die Angebote aus den Speichern dahinter, Abrufe und die nachgerechnete Abrechnung.",
   "flex.empty.title": "Noch keine Anfrage",

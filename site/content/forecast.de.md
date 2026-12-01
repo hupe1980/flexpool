@@ -10,7 +10,7 @@ Prognose an ihnen gemessen; so ist zu sehen, welchem Modell man trauen kann.
 
 ## Im Desk
 
-{{ <screenshot view="zeitstrahl" alt="Zeitstrahl: die Preise des Tages als Stufenlinie in den 50- und 80-%-Bändern der Prognose, die Gates als Marker, die Jetzt-Linie und eine Tabelle, die drei Prognosemodelle über 14 Tage bewertet." eager={true} lang="de" /> }}
+{{ <screenshot view="timeline" alt="Zeitstrahl: die Preise des Tages als Stufenlinie in den 50- und 80-%-Bändern der Prognose, die Gates als Marker, die Jetzt-Linie und eine Tabelle, die drei Prognosemodelle über 14 Tage bewertet." eager={true} lang="de" /> }}
 
 *Zeitstrahl* (<kbd>g</kbd> <kbd>z</kbd>) zeichnet die Prognose für den nachgespielten Tag, sobald es
 eine gibt — vor den Preisen. Nach der Veröffentlichung liegen die Preise über dem Fächer, und ein Satz
@@ -54,7 +54,7 @@ Jedes Modell kann in den Vergleich. Eingereicht wird ein `[q10, q25, q50, q75, q
 Marktzeiteinheit des Tages, in €/MWh:
 
 ```sh
-curl -X POST http://127.0.0.1:8080/api/v1/forecasts/day-ahead \
+curl -X POST http://127.0.0.1:8380/api/v1/forecasts/day-ahead \
   -H 'content-type: application/json' \
   -d '{"day":"2025-10-02","model":"my-gbm","quantiles":[[78.1,84.9,93.9,104.7,113.0], …]}'
 ```

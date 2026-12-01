@@ -22,7 +22,7 @@ flexpool has a market connection.
 - **Three aligned charts** — expected (and published) price, charge and discharge power, state of
   charge.
 - **The orders** as a table: quarter hour, side, MW, limit, expected price, water value; after
-  publication the price and whether each was filled — and *Warum?* on each ([Begründung](@/begruendung.md)).
+  publication the price and whether each was filled — and *Why?* on each ([Explanations](@/explanations.md)).
 
 The risk (*neutral*, *ausgewogen*, *vorsichtig*) and the forecast model are in the URL
 (`?view=plan&risk=cautious&model=naive-week`). Above the pools, *Letzte 14 Tage* says how much of
@@ -76,8 +76,8 @@ Both are shown under the plan.
 ## API
 
 ```sh
-curl -s 'localhost:8080/api/v1/plan/day-ahead?risk=cautious&model=blend'
-curl -s 'localhost:8080/api/v1/plan/day-ahead/backtest?risk=balanced'
+curl -s 'localhost:8380/api/v1/plan/day-ahead?risk=cautious&model=blend'
+curl -s 'localhost:8380/api/v1/plan/day-ahead/backtest?risk=balanced'
 ```
 
 Identical requests are served from a cache (`x-flexpool-cache: hit`); one plan is solved at a time.

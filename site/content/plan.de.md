@@ -23,7 +23,7 @@ bleibt Papier, bis flexpool einen Marktzugang hat.
   Entladeleistung, Ladezustand.
 - **Die Gebote** als Tabelle: Viertelstunde, Richtung, MW, Limit, erwarteter Preis, Wasserwert; nach
   der Veröffentlichung Preis und ob es ausgeführt wurde — und *Warum?* bei jedem
-  ([Begründung](@/begruendung.de.md)).
+  ([Begründung](@/explanations.de.md)).
 
 Risiko (*neutral*, *ausgewogen*, *vorsichtig*) und Prognosemodell stehen in der URL
 (`?view=plan&risk=cautious&model=naive-week`). Über den Pools sagt *Letzte 14 Tage*, wie viel der
@@ -80,8 +80,8 @@ Beide stehen unter dem Plan.
 ## API
 
 ```sh
-curl -s 'localhost:8080/api/v1/plan/day-ahead?risk=cautious&model=blend'
-curl -s 'localhost:8080/api/v1/plan/day-ahead/backtest?risk=balanced'
+curl -s 'localhost:8380/api/v1/plan/day-ahead?risk=cautious&model=blend'
+curl -s 'localhost:8380/api/v1/plan/day-ahead/backtest?risk=balanced'
 ```
 
 Gleiche Anfragen kommen aus einem Cache (`x-flexpool-cache: hit`); es wird immer nur ein Plan zugleich

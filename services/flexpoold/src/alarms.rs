@@ -150,7 +150,7 @@ impl Alarms {
         // What happened before now is not known exactly: no raise is dated earlier (the scenario's
         // start in the sandbox, the start-up otherwise).
         engine.observe_from(telemetry.now());
-        Ok(Arc::new(Self {
+        let me = Arc::new(Self {
             telemetry,
             book,
             engine: Mutex::new(engine),
@@ -159,7 +159,28 @@ impl Alarms {
             pager,
             first_seen: Mutex::new(HashMap::new()),
             sources: Sources::default(),
-        }))
+        });
+        let gauge = Arc::downgrade(&me);
+        flexpool_service::metrics::gauge(
+            "alarms",
+            "Alarms in the list (active, or cleared and not yet acknowledged) by priority; 1 is the most urgent.",
+            Box::new(move || {
+                let Some(a) = gauge.upgrade() else {
+                    return Vec::new();
+                };
+                let mut by = std::collections::BTreeMap::<u8, f64>::new();
+                for p in 1..=3 {
+                    by.insert(p, 0.0);
+                }
+                for alarm in lock(&a.engine).alarms() {
+                    *by.entry(alarm.priority).or_default() += 1.0;
+                }
+                by.into_iter()
+                    .map(|(p, n)| (vec![("priority", p.to_string())], n))
+                    .collect()
+            }),
+        );
+        Ok(me)
     }
 
     fn definitions(&self, now: i64) -> Definitions {
@@ -382,6 +403,32 @@ impl Alarms {
             .filter(|r| r.kind() == Some(kind))
             .cloned()
             .collect()
+    }
+
+    /// Records an outbox fact (027): through the one writer, synced before it counts.
+    ///
+    /// # Errors
+    /// The engine's refusal, or [`flexpool_alarms::DeliveryError::Storage`].
+    pub fn record_delivery(
+        &self,
+        mut body: flexpool_alarms::Body,
+    ) -> Result<Record, flexpool_alarms::DeliveryError> {
+        let mut engine = lock(&self.engine);
+        body.at = self.telemetry.now();
+        let r = engine.record_delivery(body, &mut |r| self.write(r))?;
+        self.sync();
+        Ok(r)
+    }
+
+    /// What the outbox owes its receivers, folded from the journal.
+    pub fn obligations(&self) -> flexpool_alarms::Obligations {
+        lock(&self.engine).obligations().clone()
+    }
+
+    /// The journal file, when it is kept on disk.
+    #[must_use]
+    pub fn journal_path(&self) -> Option<&Path> {
+        self.path.as_deref().filter(|_| self.file.is_some())
     }
 
     /// Adds a source of conditions evaluated on every tick.
@@ -740,7 +787,7 @@ async fn list(State(a): State<Arc<Alarms>>) -> Response {
 }
 
 /// Runs the engine's work (its lock, the journal's writes and syncs) off the async workers.
-async fn blocking(f: impl FnOnce() -> Response + Send + 'static) -> Response {
+pub(crate) async fn blocking(f: impl FnOnce() -> Response + Send + 'static) -> Response {
     tokio::task::spawn_blocking(f).await.unwrap_or_else(|_| {
         ClientError::new(ErrorCode::Internal, "the alarm service failed").into_response()
     })

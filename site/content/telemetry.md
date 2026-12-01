@@ -65,7 +65,7 @@ configured; in the sandbox the simulator stands in for every device.
   Live history is lost on restart.
 - **Honest time.** IEC 104 time tags carry no time zone, so the time of reception is used.
 
-The desk's *Integrationen* view (<kbd>g</kbd> <kbd>i</kbd>) shows every connection: state and since
+The desk's *Integrations* view (<kbd>g</kbd> <kbd>i</kbd>) shows every connection: state and since
 when, the age of the last value, counters and the last ten errors.
 
 ## API

@@ -351,6 +351,10 @@ export type Delivery = {
   priority: number;
   /** The webhook, as it may be shown (scheme and host). */
   url: string;
+  /** The receiver's key, as the journal names it. */
+  receiver: string;
+  /** Recorded in the journal (the market's outbox) rather than only held in memory. */
+  durable: boolean;
   /** Status. */
   status: Status;
   /** Attempts so far. */

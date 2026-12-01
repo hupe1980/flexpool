@@ -29,7 +29,7 @@ enum Command {
     /// Probe a running daemon's /healthz (used by container health checks).
     Health {
         /// The health URL.
-        #[arg(long, default_value = "http://127.0.0.1:8080/healthz")]
+        #[arg(long, default_value = "http://127.0.0.1:8380/healthz")]
         url: String,
     },
 }

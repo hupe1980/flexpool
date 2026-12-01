@@ -89,7 +89,8 @@ Siehe [Ereignisse](@/events.de.md) und [Flexibilitätsmarkt](@/flexibility.de.md
 | `POST` | `/api/v1/flex/offers/{id}/send` | Einen Entwurf versenden (Entscheidung eines Menschen) |
 | `GET` | `/api/v1/flex/orders` | Eingegangene Bestellungen |
 | `GET` | `/api/v1/flex/settlements` | Abrechnungen und das Ergebnis zu jeder |
-| `GET` | `/api/v1/flex/deliveries` | Zustellprotokoll der Markt-Webhooks |
+| `GET` | `/api/v1/flex/deliveries` | Was der Markt versandt hat, je Empfänger: wartend, zugestellt oder fehlgeschlagen — nach einem Neustart aus dem Journal |
+| `POST` | `/api/v1/flex/deliveries/resend` | Eine fehlgeschlagene Zustellung erneut senden, gleiche ID und Bytes (Entscheidung eines Menschen) |
 | `GET` | `/api/v1/erasures` | Löschungen und ihr Stand ([Datenschutz](@/privacy.de.md)) |
 
 ## MCP

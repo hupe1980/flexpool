@@ -120,7 +120,7 @@ try {
   });
 
   await test("Zeitstrahl: pending, then n n draws 96 prices (US2/AC1–3)", async () => {
-    const { page, errors } = await openPage(browser, `${sandbox.url}/?view=zeitstrahl`);
+    const { page, errors } = await openPage(browser, `${sandbox.url}/?view=timeline`);
     await page.getByText(/Preise werden um 12:57 veröffentlicht/).waitFor({ timeout: 2500 });
     await axe(page, "Zeitstrahl pending");
     await page.keyboard.press("n");
@@ -139,7 +139,7 @@ try {
       resolve(repo, "portfolio/demo"),
     );
     try {
-      const { page, errors } = await openPage(browser, `${own.url}/?view=zeitstrahl`);
+      const { page, errors } = await openPage(browser, `${own.url}/?view=timeline`);
       // Before publication: a forecast fan is drawn, no price is.
       await page.getByText(/Prognose blend, erstellt/).waitFor({ timeout: 5000 });
       expect((await page.locator("canvas").count()) >= 1, "no fan before publication");
@@ -258,13 +258,13 @@ try {
         .first()
         .click()
         .catch(() => page.goto(`${own.url}/`));
-      await page.goto(`${own.url}/?view=zeitstrahl`);
+      await page.goto(`${own.url}/?view=timeline`);
       await page
         .getByRole("alert")
         .filter({ hasText: "Marktzugang gestört" })
         .waitFor({ timeout: 8000 });
       // Resume and release again; then the auction.
-      await page.goto(`${own.url}/?view=buch`);
+      await page.goto(`${own.url}/?view=book`);
       await page.getByRole("button", { name: "Handel fortsetzen" }).click();
       await page.getByRole("dialog").getByLabel("Begründung").fill("Zugang wieder da");
       await page.getByRole("dialog").getByRole("button", { name: "Handel fortsetzen" }).click();
@@ -296,7 +296,7 @@ try {
       expect((await res.json()).pools.length === 2, "two pools nominated");
       await axe(page, "Buch positions");
       // The handover lists the trading events.
-      await page.goto(`${own.url}/?view=uebergabe`);
+      await page.goto(`${own.url}/?view=handover`);
       await page.getByRole("heading", { name: "Handel" }).waitFor({ timeout: 8000 });
       expect(errors.length === 0, `console: ${errors.join(" | ")}`);
       await page.close();
@@ -320,7 +320,7 @@ try {
       expect((await post("/api/v1/book/day-ahead/release", {})).ok, "release");
       for (const to of ["next-gate", "next-gate", "2025-10-02T19:15:00+02:00"])
         expect((await post("/api/v1/sandbox/clock/advance", { to })).ok, `advance ${to}`);
-      const { page, errors } = await openPage(browser, `${own.url}/?view=buch`);
+      const { page, errors } = await openPage(browser, `${own.url}/?view=book`);
       await page.getByRole("heading", { name: "Lieferung" }).waitFor({ timeout: 15000 });
       await page
         .getByText(/77 von 96 Viertelstunden geliefert/)
@@ -339,7 +339,7 @@ try {
         "Pool Süd on schedule",
       );
       await axe(page, "Lieferung with a shortfall");
-      await page.goto(`${own.url}/?view=meldungen`);
+      await page.goto(`${own.url}/?view=alarms`);
       await page
         .getByText(/Pool Nord: Lieferung weicht vom Fahrplan ab/)
         .waitFor({ timeout: 8000 });
@@ -373,7 +373,7 @@ try {
         await opener.evaluate((el) => el === document.activeElement),
         "focus returns to the row's button",
       );
-      await page.goto(`${own.url}/?view=buch`);
+      await page.goto(`${own.url}/?view=book`);
       await page.getByRole("button", { name: /Gebote freigeben/ }).click();
       await page.getByRole("button", { name: "Nachrechnen" }).click();
       await page
@@ -388,7 +388,7 @@ try {
   });
 
   await test("Language is in the URL and survives reload (US3/AC2)", async () => {
-    const { page } = await openPage(browser, `${sandbox.url}/?view=zeitstrahl&lang=en`);
+    const { page } = await openPage(browser, `${sandbox.url}/?view=timeline&lang=en`);
     await page.getByRole("heading", { name: "Timeline" }).waitFor();
     await page.reload();
     await page.getByRole("heading", { name: "Timeline" }).waitFor();
@@ -410,7 +410,7 @@ try {
   await test("Anlagen: find an asset by MaLo within 1 s and open its detail (004 US2/AC1–2, SC-002)", async () => {
     const page1 = await (await fetch(`${sandbox.url}/api/v1/assets?kind=pv&limit=3`)).json();
     const target = page1.items[2];
-    const { page, errors } = await openPage(browser, `${sandbox.url}/?view=anlagen`);
+    const { page, errors } = await openPage(browser, `${sandbox.url}/?view=assets`);
     await page.getByRole("button", { name: /Pool Nord/ }).waitFor({ timeout: 2500 });
     await axe(page, "Anlagen list");
     const started = Date.now();
@@ -470,7 +470,7 @@ try {
   await test("Anlagen detail shows the asset now and its day (005 US1/AC1)", async () => {
     const { page, errors } = await openPage(
       browser,
-      `${sandbox.url}/?view=anlagen&asset=bess-kiel-1`,
+      `${sandbox.url}/?view=assets&asset=bess-kiel-1`,
     );
     const live = page.getByRole("region", { name: "Jetzt" });
     await live.getByText(/kW|MW/).first().waitFor({ timeout: 4000 });
@@ -546,7 +546,7 @@ try {
   });
 
   await test("Shelving needs a reason and moves the alarm to Zurückgestellt (006 US1/AC6, alarms/SR-004)", async () => {
-    const { page } = await openPage(browser, `${sandbox.url}/?view=meldungen`);
+    const { page } = await openPage(browser, `${sandbox.url}/?view=alarms`);
     const stale = page.getByRole("listitem", { name: /pv-sued-1 meldet veraltete Werte/ });
     await stale.getByRole("button", { name: "Zurückstellen" }).click();
     const dialog = page.getByRole("dialog", { name: "Meldung zurückstellen" });
@@ -583,11 +583,11 @@ try {
   await test("No horizontal scrolling at 360 px (review M5)", async () => {
     for (const view of [
       "",
-      "?view=zeitstrahl",
+      "?view=timeline",
       "?view=plan",
-      "?view=buch",
-      "?view=anlagen&asset=bess-kiel-1",
-      "?view=integrationen",
+      "?view=book",
+      "?view=assets&asset=bess-kiel-1",
+      "?view=integrations",
       "?view=flex",
     ]) {
       const context = await browser.newContext({ viewport: { width: 360, height: 740 } });
@@ -608,7 +608,7 @@ try {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ to: "2030-01-01T00:00:00Z" }),
     });
-    const { page } = await openPage(browser, `${sandbox.url}/?view=zeitstrahl`);
+    const { page } = await openPage(browser, `${sandbox.url}/?view=timeline`);
     const button = page.getByRole("button", { name: /Zum nächsten Gate/ });
     await button.waitFor();
     expect(await button.isDisabled(), "button still enabled at the end of the day");
@@ -634,7 +634,7 @@ try {
       const { page } = await openPage(browser, plain.url);
       await page.getByText(/läuft ohne Szenario/).waitFor();
       await axe(page, "Lage without scenario");
-      await page.goto(`${plain.url}/?view=anlagen`);
+      await page.goto(`${plain.url}/?view=assets`);
       await page.getByRole("heading", { name: "Noch kein Portfolio" }).waitFor({ timeout: 2500 });
       await axe(page, "Anlagen without portfolio");
       await page.close();
@@ -651,7 +651,7 @@ try {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ to: "next-gate" }),
       });
-    const { page } = await openPage(browser, `${doomed.url}/?view=zeitstrahl`);
+    const { page } = await openPage(browser, `${doomed.url}/?view=timeline`);
     const chart = page.locator("section[data-quality]");
     await page.locator("canvas").first().waitFor({ timeout: 2500 });
     expect((await chart.getAttribute("data-quality")) === "live", "chart not live at first");
@@ -743,6 +743,56 @@ try {
       (await page.evaluate(() => (window as { __pwned?: number }).__pwned)) === undefined,
       "script ran",
     );
+    expect(errors.length === 0, `console: ${errors.join(" | ")}`);
+    await page.close();
+  });
+
+  await test("Flexibilität: Versand shows a failed delivery and resends it (027 US3)", async () => {
+    const { page, errors } = await openPage(browser, "about:blank");
+    const row = (status: string, extra: Record<string, unknown> = {}) => ({
+      id: 7,
+      event_id: "offer-1",
+      event_type: "de.flexpool.flex.offer.sent",
+      alarm: "ea1.2026-11.netz-nord.example:cp-hh-nord",
+      priority: 0,
+      url: "https://dso.example/…",
+      receiver: "3f9a0c1d2e4b5a69",
+      durable: true,
+      status,
+      attempts: 9,
+      last_status: 503,
+      last_error: "the receiver answered 503",
+      next_at: null,
+      created_at: 1759320000,
+      ...extra,
+    });
+    let state = "failed";
+    let resent = 0;
+    await page.route("**/api/v1/flex/deliveries", (r) => r.fulfill({ json: [row(state)] }));
+    await page.route("**/api/v1/flex/deliveries/resend", (r) => {
+      resent++;
+      state = "pending";
+      return r.fulfill({ json: row("pending", { id: 8, attempts: 0, next_at: 1759320060 }) });
+    });
+    await page.goto(`${sandbox.url}/?view=flex`);
+    await page.getByRole("heading", { name: "Versand" }).waitFor({ timeout: 8000 });
+    await page.getByRole("link", { name: "1 Zustellung fehlgeschlagen" }).waitFor();
+    await page.getByText("the receiver answered 503").waitFor();
+    await axe(page, "Flexibilität Versand failed");
+    const button = page.getByRole("button", { name: "Erneut senden" });
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await page.getByText("Wartet").first().waitFor();
+    expect(resent === 1, `resent ${resent} times`);
+    expect(
+      (await page.getByRole("button", { name: "Erneut senden" }).count()) === 0,
+      "a pending delivery has no resend",
+    );
+    expect(
+      (await page.getByRole("link", { name: /fehlgeschlagen/ }).count()) === 0,
+      "the failed count is gone",
+    );
+    await axe(page, "Flexibilität Versand pending");
     expect(errors.length === 0, `console: ${errors.join(" | ")}`);
     await page.close();
   });

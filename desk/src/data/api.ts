@@ -157,6 +157,9 @@ export const api = {
   flexOrders: () => call<FlexOrderView[]>("/api/v1/flex/orders"),
   flexSettlements: () => call<FlexSettlementView[]>("/api/v1/flex/settlements"),
   erasures: () => call<ErasureView[]>("/api/v1/erasures"),
+  flexDeliveries: () => call<Delivery[]>("/api/v1/flex/deliveries"),
+  /** A person's decision: it sends a committed offer again (same id, same bytes). */
+  flexResend: (id: number) => post<Delivery>("/api/v1/flex/deliveries/resend", { id }),
   /** A person's decision: it commits a price to the grid operator. */
   sendOffer: (id: string) =>
     post<FlexOfferView>(`/api/v1/flex/offers/${encodeURIComponent(id)}/send`, {}),

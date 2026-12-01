@@ -79,13 +79,13 @@ flexpool portfolio summary portfolio/demo    # pools, kinds, MW, MWh
 flexpool portfolio demo /tmp/pf --assets 5000 --seed 7
 ```
 
-{{ <screenshot view="anlagen" alt="Assets: the two pools with their power and energy, and a searchable table of batteries, heat pumps, EV chargers and PV systems with the status of their latest value." lang="en" /> }}
+{{ <screenshot view="assets" alt="Assets: the two pools with their power and energy, and a searchable table of batteries, heat pumps, EV chargers and PV systems with the status of their latest value." lang="en" /> }}
 
 ## Serve it
 
 Set `portfolio.dir` (or `FLEXPOOL_PORTFOLIO_DIR`). The API gains
 [`/api/v1/portfolio` and `/api/v1/assets`](@/api.md#portfolio), and the [desk](@/desk.md) gains
-the *Anlagen* view: filter by pool and kind, search by id, MaLo, SR-ID or TR-ID (`/`), open an
+the *Assets* view: filter by pool and kind, search by id, MaLo, SR-ID or TR-ID (`/`), open an
 asset to see its technical unit, reserve group, owner and slices. Every view is a link.
 
 ## Who may read it

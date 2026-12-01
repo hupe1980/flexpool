@@ -134,9 +134,9 @@ The day-ahead valuation of a deviation is an orientation, never a settlement fig
 
 | Area | Requirement | Status | Evidence |
 |---|---|---|---|
-| Disclosure | Why and replay need the daemon's authentication | Control | `begruendung_sr_001_*` in `services/flexpoold/tests/it/main.rs` |
+| Disclosure | Why and replay need the daemon's authentication | Control | `explanation_sr_001_*` in `services/flexpoold/tests/it/main.rs` |
 | Load | Both through the planner's one-at-a-time bound | Control | `Plans::planned_now`, `planned_at_now` in `services/flexpoold/src/plan.rs` |
-| False proof | Replay from the record's inputs only; rule fingerprint compared; identical only on equal order fingerprints; differences named | Control | `begruendung_sr_003_*` (forged records with other settings and rules) |
+| False proof | Replay from the record's inputs only; rule fingerprint compared; identical only on equal order fingerprints; differences named | Control | `explanation_sr_003_*` (forged records with other settings and rules) |
 
 ## Imbalance (`imbalance/`)
 

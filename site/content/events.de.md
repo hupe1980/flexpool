@@ -36,6 +36,12 @@ Jedes Ereignis trägt:
   umgeschrieben; jede HTTP-Zustellung sendet ihren eigenen Span dieser Spur im
   `traceparent`-Header.
 
+Markt-Ereignisse (Prognosen, Angebote, Löschbestätigungen) hält das Journal fest, bevor sie
+hinausgehen; sie erreichen jeden Empfänger Byte für Byte wie festgehalten, auch über Neustarts. Nach
+einem Absturz kann ein Empfänger eines doppelt erhalten und dedupliziert nach `source` + `id`
+([Flexibilitätsmarkt](@/flexibility.de.md#zugestellt-wie-festgehalten)). Meldungs-Pages sind
+best effort.
+
 ## Was flexpool empfängt
 
 `POST /api/v1/events` nimmt ein Ereignis im Structured Mode oder ein JSON-Array davon:
@@ -67,7 +73,7 @@ Werden alle Ereignisse abgelehnt, lautet sie `400`, damit ein Absender einen sch
 von einem guten unterscheiden kann.
 
 ```sh
-curl -s localhost:8080/api/v1/events \
+curl -s localhost:8380/api/v1/events \
   -H 'content-type: application/cloudevents+json' \
   -H "webhook-id: $ID" -H "webhook-timestamp: $TS" -H "webhook-signature: $SIG" \
   --data @request.json

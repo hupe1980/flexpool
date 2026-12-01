@@ -40,7 +40,7 @@ install:
 # 🚀 Run the demo stack (Docker only) and wait until healthy
 demo:
     docker compose up -d --build --wait
-    @echo "→ http://localhost:8080 — the desk (g a: Anlagen, n: next gate)"
+    @echo "→ http://localhost:8380 — the desk (g a: Anlagen, n: next gate)"
 
 # ⏹  Stop the demo stack
 down:

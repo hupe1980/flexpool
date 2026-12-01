@@ -58,7 +58,7 @@ own.
    `expected_by` a month on (Art. 12(3) GDPR): received, and the unit is no longer used. The
    portfolio is a reviewed file, so a person removes the asset's row from `assets.csv` (and
    any slice of it from `portfolio.toml`) and restarts flexpoold. `GET /api/v1/erasures` and the top of
-   *Flexibilität* list what is waiting and which rows to remove. With `erasure.pending_file` set, the erasure is kept across that
+   *Flexibility* list what is waiting and which rows to remove. With `erasure.pending_file` set, the erasure is kept across that
    restart and answered at the next start.
 3. **Once the unit is gone:** flexpool sends the final `erasure@1#/$defs/Confirmation`, and it
    is true:
@@ -73,6 +73,10 @@ An offer no order accepted is no voucher: the erased unit leaves it at once. Bot
 out through `events.webhooks`, caused by the erasure event, with the erasure's subject as their
 subject; the `pending` one has an id of its own, so a consumer that deduplicates on `source` +
 `id` keeps the final one. References of kind `device` are accepted; flexpool holds none.
+
+Until it arrives, a confirmation waits in `outbox/` beside the journal, so a restart cannot lose it;
+the journal itself records only its id, the SHA-256 of its bytes and the receiver's key — never the
+subject. Once every receiver has it, the file is removed.
 
 ## Settings
 

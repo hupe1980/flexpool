@@ -559,3 +559,65 @@ fn book_sr_003_trading_events_are_journaled_and_replayed() {
         vec![Kind::Released, Kind::Halted, Kind::Resumed]
     );
 }
+
+/// 027-durable-outbox/SR-001: an obligation is state, not a record in the window — it survives
+/// more than `MAX_RECORDS` later records, and a refused outbox record writes nothing.
+#[test]
+fn an_obligation_outlives_the_in_memory_window() {
+    use flexpool_alarms::{Body, DeliveryError, Engine, Journal, Kind, MAX_RECORDS};
+    let mut j = Journal::default();
+    let mut records = vec![j.append(Body {
+        at: 1,
+        kind: Some(Kind::Owed),
+        event: Some("offer-1".into()),
+        digest: Some("sha256:ab".into()),
+        receivers: Some(vec!["0123456789abcdef".into()]),
+        text: Some("de.flexpool.flex.offer.sent".into()),
+        ..Body::default()
+    })];
+    for i in 0..=MAX_RECORDS {
+        records.push(j.append(Body {
+            at: 2 + i64::try_from(i).unwrap_or_default(),
+            kind: Some(Kind::Note),
+            text: Some("n".into()),
+            ..Body::default()
+        }));
+    }
+    let mut e = Engine::replay(records);
+    assert!(
+        e.journal().records().all(|r| r.seq > 1),
+        "the owed record left the window"
+    );
+    let open: Vec<_> = e.obligations().open().map(|o| o.event.clone()).collect();
+    assert_eq!(open, ["offer-1"]);
+    let mut written = 0;
+    let other = e.record_delivery(
+        Body {
+            at: 99_999_999,
+            kind: Some(Kind::Owed),
+            event: Some("offer-1".into()),
+            digest: Some("sha256:cd".into()),
+            receivers: Some(vec!["0123456789abcdef".into()]),
+            ..Body::default()
+        },
+        &mut |_| {
+            written += 1;
+            Ok(())
+        },
+    );
+    assert!(matches!(other, Err(DeliveryError::Conflict(_))));
+    assert_eq!(written, 0);
+    let delivered = e.record_delivery(
+        Body {
+            at: 99_999_999,
+            kind: Some(Kind::Delivered),
+            event: Some("offer-1".into()),
+            receiver: Some("0123456789abcdef".into()),
+            status: Some(204),
+            ..Body::default()
+        },
+        &mut |_| Ok(()),
+    );
+    assert!(delivered.is_ok());
+    assert_eq!(e.obligations().open().count(), 0);
+}

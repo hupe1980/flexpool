@@ -677,7 +677,7 @@ mod desk {
         let (d, _root) = start_desk().await;
         for path in [
             "/",
-            "/?view=zeitstrahl&day=2025-10-02&lang=en",
+            "/?view=timeline&day=2025-10-02&lang=en",
             "/assets/app.js",
         ] {
             let (status, text) = request(d.addr, "GET", path, b"").await;
@@ -855,7 +855,7 @@ mod portfolio {
     fn sr_001_non_loopback_without_tokens_is_refused() {
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_flexpoold"))
             .args(["check-config"])
-            .env("FLEXPOOL_HTTP_LISTEN", "0.0.0.0:8080")
+            .env("FLEXPOOL_HTTP_LISTEN", "0.0.0.0:8380")
             .env_remove("FLEXPOOL_CONFIG")
             .env_remove("FLEXPOOL_AUTH_TOKEN_HASHES")
             .env_remove("FLEXPOOL_AUTH_TRUSTED_NETWORKS")
@@ -1889,7 +1889,7 @@ mod alarms_api {
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_flexpoold"))
             .env("FLEXPOOL_HTTP_LISTEN", "127.0.0.1:0")
             .env("FLEXPOOL_PORTFOLIO_DIR", DEMO)
-            .env("FLEXPOOL_ALARMS_JOURNAL", &path)
+            .env("FLEXPOOL_JOURNAL_PATH", &path)
             .env_remove("FLEXPOOL_CONFIG")
             .output()
             .unwrap();
@@ -1964,6 +1964,7 @@ mod alarms_api {
             desk_url: Some("https://desk.example".into()),
             sandbox,
             source: "https://estate.example/tenants/swm/flexpool".into(),
+            durable: false,
         })
         .unwrap()
     }
@@ -2036,7 +2037,7 @@ mod alarms_api {
         );
         assert_eq!(
             e["data"]["link"],
-            "https://desk.example/?view=meldungen&alarm=alarm.pool-availability/sued"
+            "https://desk.example/?view=alarms&alarm=alarm.pool-availability/sued"
         );
         assert_eq!(
             headers["webhook-id"].to_str().unwrap(),
@@ -2102,7 +2103,7 @@ mod alarms_api {
 
         assert!(flexpoold::pager::url_problem("http://pager.example/hook").is_some());
         assert!(flexpoold::pager::url_problem("https://pager.example/hook").is_none());
-        assert!(flexpoold::pager::url_problem("http://[::1]:8080/hook").is_none());
+        assert!(flexpoold::pager::url_problem("http://[::1]:8380/hook").is_none());
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_flexpoold"))
             .args(["check-config"])
             .env("FLEXPOOL_ALARMS_WEBHOOKS", "http://pager.example/hook")
@@ -2262,7 +2263,7 @@ mod alarms_api {
             )
         };
         let ack = r#"{"alarm":"alarm.pool-availability/sued"}"#;
-        let (s1, t1) = send_raw(req("GET", "/api/v1/alarms", "evil.example:8080", "", "")).await;
+        let (s1, t1) = send_raw(req("GET", "/api/v1/alarms", "evil.example:8380", "", "")).await;
         assert_eq!(s1, 400, "{t1}");
         assert!(t1.contains("http.allowed_hosts"));
         assert_eq!(
@@ -2273,13 +2274,13 @@ mod alarms_api {
             "health stays open"
         );
         assert_eq!(
-            send_raw(req("GET", "/api/v1/alarms", "127.0.0.1:8080", "", ""))
+            send_raw(req("GET", "/api/v1/alarms", "127.0.0.1:8380", "", ""))
                 .await
                 .0,
             200
         );
         assert_eq!(
-            send_raw(req("GET", "/api/v1/alarms", "[::1]:8080", "", ""))
+            send_raw(req("GET", "/api/v1/alarms", "[::1]:8380", "", ""))
                 .await
                 .0,
             200
@@ -2287,7 +2288,7 @@ mod alarms_api {
         let cross = send_raw(req(
             "POST",
             "/api/v1/alarms/acknowledge",
-            "localhost:8080",
+            "localhost:8380",
             "Origin: https://evil.example\r\n",
             ack,
         ))
@@ -2305,8 +2306,8 @@ mod alarms_api {
         let same = send_raw(req(
             "POST",
             "/api/v1/alarms/acknowledge",
-            "localhost:8080",
-            "Origin: http://localhost:8080\r\nSec-Fetch-Site: same-origin\r\n",
+            "localhost:8380",
+            "Origin: http://localhost:8380\r\nSec-Fetch-Site: same-origin\r\n",
             ack,
         ))
         .await;
@@ -3949,7 +3950,7 @@ mod book_api {
     /// before and after the gate; a record naming other settings or another rule pack is not
     /// reported identical but names the difference (the replay never uses today's inputs).
     #[tokio::test]
-    async fn begruendung_sr_003_releases_replay_from_the_record_alone() {
+    async fn explanation_sr_003_releases_replay_from_the_record_alone() {
         use flexpool_alarms::{Action, Kind};
         let mut config =
             ServiceConfig::from_resolved(&resolve(SERVICE_SCHEMA, None, Vec::new()).unwrap());
@@ -4095,7 +4096,7 @@ mod book_api {
     /// begruendung US1, SC-003: why a sell, a buy and an idle quarter — facts, binding limits, rules
     /// with sources; an unknown unit or pool is refused.
     #[tokio::test]
-    async fn begruendung_why_gives_the_facts_of_a_unit() {
+    async fn explanation_why_gives_the_facts_of_a_unit() {
         let d = demo().await;
         let (_, text) = send(d.addr, "GET", "/api/v1/plan/day-ahead", None, &[]).await;
         let plan = json_body(&text);
@@ -4207,7 +4208,7 @@ mod book_api {
 
     /// begruendung/SR-001: why and replay need authentication.
     #[tokio::test]
-    async fn begruendung_sr_001_why_and_replay_need_authentication() {
+    async fn explanation_sr_001_why_and_replay_need_authentication() {
         const TOKEN: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
         let d = start(
             AuthConfig {
@@ -4448,6 +4449,13 @@ mod market_api {
     }
 
     async fn start(hook: &str) -> Daemon {
+        start_in(hook, &tempfile::tempdir().unwrap().keep()).await.0
+    }
+
+    /// A daemon whose journal (and the outbox's spool beside it) lives in `dir`, with the handle
+    /// that stops its outbox (a restart stops both).
+    async fn start_in(hook: &str, dir: &std::path::Path) -> (Daemon, tokio::task::AbortHandle) {
+        let journal = dir.join("journal.jsonl");
         let env = [
             (
                 "FLEXPOOL_EVENTS_SOURCE",
@@ -4467,9 +4475,13 @@ mod market_api {
             flexpoold::cross_check(&resolved)
         );
         let portfolio = demo();
+        let telemetry = flexpoold::telemetry::Telemetry::for_parts(Arc::clone(&portfolio), None);
+        let alarms =
+            flexpoold::alarms::Alarms::open(Arc::clone(&telemetry), Some(&journal), None).unwrap();
         let (market, erasures, outbox) =
-            flexpoold::market_parts(&resolved, &portfolio, None, false).unwrap();
-        tokio::spawn(outbox.unwrap().run());
+            flexpoold::market_parts(&resolved, &portfolio, Some(telemetry), Some(alarms), false)
+                .unwrap();
+        let worker = tokio::spawn(outbox.unwrap().run()).abort_handle();
         let mut config = flexpool_service::config::ServiceConfig::from_resolved(&resolved);
         config.auth = Arc::new(loopback_auth());
         let app = flexpoold::router(
@@ -4487,11 +4499,14 @@ mod market_api {
         let done = tokio::spawn(serve(listener, app, Limits::default(), async {
             let _ = rx.await;
         }));
-        Daemon {
-            addr,
-            stop: Some(tx),
-            done,
-        }
+        (
+            Daemon {
+                addr,
+                stop: Some(tx),
+                done,
+            },
+            worker,
+        )
     }
 
     /// POSTs `body`, signed with `SECRET` unless `signed` is false.
@@ -4837,6 +4852,51 @@ mod market_api {
         );
     }
 
+    /// OPS-1: probes answer anyone; metrics need a token from afar and count by route template.
+    #[tokio::test]
+    async fn probes_are_open_and_metrics_count_by_route() {
+        let (hook, _) = receiver().await;
+        let d = start(&hook).await;
+        let _ = get_json(d.addr, "/api/v1/flex/offers").await;
+        let remote = |path: &str| {
+            format!(
+                "GET {path} HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: 203.0.113.9\r\nConnection: close\r\n\r\n"
+            )
+        };
+        for (path, status) in [("/livez", "200"), ("/readyz", "200"), ("/metrics", "401")] {
+            let mut s = TcpStream::connect(d.addr).await.unwrap();
+            s.write_all(remote(path).as_bytes()).await.unwrap();
+            let mut out = Vec::new();
+            let _ = s.read_to_end(&mut out).await;
+            let text = String::from_utf8_lossy(&out);
+            assert!(
+                text.starts_with(&format!("HTTP/1.1 {status}")),
+                "{path}: {text}"
+            );
+        }
+        let (status, text) = request(d.addr, "GET", "/metrics", b"").await;
+        assert_eq!(status, 200, "{text}");
+        assert!(text.contains("flexpool_http_server_requests_total{method=\"GET\",route=\"/api/v1/flex/offers\",status=\"200\"}"), "{text}");
+        assert!(text.contains("flexpool_http_server_request_duration_seconds_bucket{method=\"GET\",route=\"/api/v1/flex/offers\",le=\"+Inf\"}"), "{text}");
+        assert!(text.contains("flexpool_outbox_deliveries"), "{text}");
+    }
+
+    /// 027-durable-outbox/SR-005: resend is a person's decision — no MCP tool; the list is read.
+    #[test]
+    fn resend_has_no_mcp_tool() {
+        let doc = serde_json::to_value(flexpoold::openapi()).unwrap();
+        let paths = &doc["paths"];
+        assert!(
+            paths["/api/v1/flex/deliveries/resend"]["post"]
+                .get("x-mcp")
+                .is_none()
+        );
+        assert_eq!(
+            paths["/api/v1/flex/deliveries"]["get"]["x-mcp"],
+            json!({"tool": "list_flex_deliveries", "level": "read"})
+        );
+    }
+
     /// 013-flex-market/SR-001: only a valid signature by a configured secret, made within
     /// the tolerance over exactly this body, proves the sender; a correct digest proves nothing.
     #[tokio::test]
@@ -5017,6 +5077,13 @@ mod market_api {
                 r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
             ),
             remote("POST", format!("/api/v1/flex/offers/{id}/send"), "{}"),
+            // 027-durable-outbox/SR-005: listing and resending need a token too.
+            remote("GET", "/api/v1/flex/deliveries".into(), ""),
+            remote(
+                "POST",
+                "/api/v1/flex/deliveries/resend".into(),
+                r#"{"id":1}"#,
+            ),
         ] {
             let mut s = TcpStream::connect(d.addr).await.unwrap();
             s.write_all(raw.as_bytes()).await.unwrap();
@@ -5205,6 +5272,561 @@ mod market_api {
         );
         let (_, text) = mcp(d.addr, &json!({"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "get_asset", "arguments": {"id": "x", "evil": 1}}})).await;
         assert_eq!(json_body(&text)["error"]["code"], -32602);
+    }
+
+    /// 027-durable-outbox: what the market sends survives a restart, exactly as recorded.
+    mod outbox {
+        use super::*;
+        use std::sync::atomic::{AtomicU16, Ordering};
+
+        /// A receiver answering `status` (shared, so a test can heal it); it keeps the bodies it
+        /// accepted and counts every attempt.
+        async fn switchable(status: u16) -> (String, Received, Arc<AtomicU16>, Arc<AtomicU16>) {
+            let got: Received = Arc::default();
+            let answer = Arc::new(AtomicU16::new(status));
+            let attempts = Arc::new(AtomicU16::new(0));
+            let (g, a, n) = (Arc::clone(&got), Arc::clone(&answer), Arc::clone(&attempts));
+            let app = axum::Router::new().route(
+                "/hook",
+                post(move |headers: http::HeaderMap, body: String| {
+                    let (g, a, n) = (Arc::clone(&g), Arc::clone(&a), Arc::clone(&n));
+                    async move {
+                        n.fetch_add(1, Ordering::SeqCst);
+                        let code = a.load(Ordering::SeqCst);
+                        if code < 300 {
+                            g.lock().unwrap().push((headers, body));
+                        }
+                        http::StatusCode::from_u16(code).unwrap()
+                    }
+                }),
+            );
+            let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}/hook?token=s3cr3t-token", l.local_addr().unwrap());
+            tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+            (url, got, answer, attempts)
+        }
+
+        async fn request_json(addr: SocketAddr, path: &str, body: &str) -> (u16, String) {
+            let mut s = TcpStream::connect(addr).await.unwrap();
+            s.write_all(
+                format!("POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                    .as_bytes(),
+            )
+            .await
+            .unwrap();
+            let mut out = Vec::new();
+            let _ = s.read_to_end(&mut out).await;
+            let text = String::from_utf8_lossy(&out).into_owned();
+            (
+                text.split(' ')
+                    .nth(1)
+                    .and_then(|c| c.parse().ok())
+                    .unwrap_or(0),
+                text,
+            )
+        }
+
+        async fn stop(mut d: Daemon, worker: tokio::task::AbortHandle) {
+            worker.abort();
+            d.stop.take().unwrap().send(()).unwrap();
+            let _ = (&mut d.done).await;
+        }
+
+        async fn until(what: &str, mut f: impl FnMut() -> bool) {
+            let end = Instant::now() + Duration::from_secs(10);
+            while !f() {
+                assert!(Instant::now() < end, "timed out waiting for {what}");
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        }
+
+        fn journal(dir: &std::path::Path) -> Vec<Value> {
+            std::fs::read_to_string(dir.join("journal.jsonl"))
+                .unwrap_or_default()
+                .lines()
+                .map(|l| serde_json::from_str(l).unwrap())
+                .collect()
+        }
+
+        fn of_kind(dir: &std::path::Path, kind: &str) -> Vec<Value> {
+            journal(dir)
+                .into_iter()
+                .filter(|r| r["kind"] == kind)
+                .collect()
+        }
+
+        fn spool(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+            std::fs::read_dir(dir.join("outbox"))
+                .map(|d| d.flatten().map(|e| e.path()).collect())
+                .unwrap_or_default()
+        }
+
+        fn sha(body: &str) -> String {
+            use sha2::Digest as _;
+            format!(
+                "sha256:{}",
+                sha2::Sha256::digest(body.as_bytes())
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect::<String>()
+            )
+        }
+
+        /// Posts a request (`message_id`, `revision`) and sends its draft; the offer id and status.
+        async fn offer_and_send(
+            addr: SocketAddr,
+            event_id: &str,
+            message_id: &str,
+            revision: u64,
+        ) -> (String, u16, String) {
+            let mut r = flex_request();
+            r["market"]["message_id"] = json!(message_id);
+            r["revision"] = json!(revision);
+            let ev = event(
+                event_id,
+                "urn:open-utility-stack:flex-request:1",
+                "internal",
+                r,
+            );
+            let (status, text) = post_events(addr, &ev.to_string(), true).await;
+            assert_eq!(status, 200, "{text}");
+            let offers = get_json(addr, "/api/v1/flex/offers").await;
+            let id = offers
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|o| o["request"] == message_id)
+                .unwrap()["message_id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let (status, text) =
+                request(addr, "POST", &format!("/api/v1/flex/offers/{id}/send"), b"").await;
+            (id, status, text)
+        }
+
+        /// 027-durable-outbox/SR-001, 027-durable-outbox/SR-003, 027-durable-outbox/SR-004: owed
+        /// before a restart, delivered once after it with the recorded bytes; a spool file nothing
+        /// owes is removed at start; the spool empties; the same offer cannot be sent again and a
+        /// new D-Prognosis takes the next revision.
+        #[tokio::test]
+        async fn a_sent_offer_survives_a_restart() {
+            let (hook, got, answer, attempts) = switchable(503).await;
+            let dir = tempfile::tempdir().unwrap();
+            let (d, w) = start_in(&hook, dir.path()).await;
+            let message_id = flex_request()["market"]["message_id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let (offer, status, text) = offer_and_send(d.addr, "req-1", &message_id, 1).await;
+            assert_eq!(status, 200, "{text}");
+            until("both first attempts", || {
+                attempts.load(Ordering::SeqCst) >= 2
+            })
+            .await;
+            stop(d, w).await;
+
+            let owed = of_kind(dir.path(), "owed");
+            assert_eq!(owed.len(), 2, "prognosis and offer are owed");
+            assert!(of_kind(dir.path(), "delivered").is_empty());
+            assert_eq!(spool(dir.path()).len(), 2);
+
+            let orphan = dir.path().join("outbox").join("orphan.json");
+            std::fs::write(&orphan, "{}").unwrap();
+            answer.store(204, Ordering::SeqCst);
+            let (d, w) = start_in(&hook, dir.path()).await;
+            assert!(
+                !orphan.exists(),
+                "a spool file nothing owes is removed at start"
+            );
+            until("both deliveries", || got.lock().unwrap().len() >= 2).await;
+            until("both outcomes", || {
+                of_kind(dir.path(), "delivered").len() == 2
+            })
+            .await;
+            let bodies: Vec<String> = got.lock().unwrap().iter().map(|(_, b)| b.clone()).collect();
+            for o in &owed {
+                let body = bodies
+                    .iter()
+                    .find(|b| serde_json::from_str::<Value>(b).unwrap()["id"] == o["event"])
+                    .expect("owed event delivered");
+                assert_eq!(json!(sha(body)), o["digest"], "exactly the recorded bytes");
+            }
+            assert!(bodies.iter().any(|b| b.contains(&offer)));
+            assert!(
+                spool(dir.path()).is_empty(),
+                "the spool empties once delivered"
+            );
+            let deliveries = get_json(d.addr, "/api/v1/flex/deliveries").await;
+            assert!(
+                deliveries
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|x| x["status"] == "delivered"),
+                "{deliveries}"
+            );
+
+            // The market forgot its draft; the same request drafts the same offer id again.
+            let (again, status, text) = offer_and_send(d.addr, "req-1", &message_id, 1).await;
+            assert_eq!(again, offer);
+            assert_eq!(status, 409, "{text}");
+            assert!(text.contains("already sent"), "{text}");
+            // A revised request for the same point and day: its D-Prognosis is revision 2.
+            let (_, status, text) =
+                offer_and_send(d.addr, "req-2", "3f2b8c1e-4d5a-4b6c-9e7f-0a1b2c3d4e60", 2).await;
+            assert_eq!(status, 200, "{text}");
+            until("the new prognosis", || got.lock().unwrap().len() >= 4).await;
+            let prognosis = got
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|(_, b)| serde_json::from_str::<Value>(b).unwrap())
+                .rfind(|e| e["dataschema"] == "urn:open-utility-stack:flex-prognosis:1")
+                .unwrap();
+            assert_eq!(prognosis["data"]["revision"], 2);
+            stop(d, w).await;
+        }
+
+        /// 027-durable-outbox/SR-002, 027-durable-outbox/SR-005: altered or removed spooled bytes
+        /// are never sent; the failure is listed and resendable once the bytes match again; a
+        /// delivered event is not resent.
+        #[tokio::test]
+        async fn altered_bytes_are_not_sent() {
+            let (hook, got, answer, attempts) = switchable(503).await;
+            let dir = tempfile::tempdir().unwrap();
+            let (d, w) = start_in(&hook, dir.path()).await;
+            let message_id = flex_request()["market"]["message_id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let (offer, status, text) = offer_and_send(d.addr, "req-1", &message_id, 1).await;
+            assert_eq!(status, 200, "{text}");
+            until("both first attempts", || {
+                attempts.load(Ordering::SeqCst) >= 2
+            })
+            .await;
+            stop(d, w).await;
+
+            let offer_file = spool(dir.path())
+                .into_iter()
+                .find(|p| std::fs::read_to_string(p).unwrap().contains("flex-offer"))
+                .unwrap();
+            let original = std::fs::read_to_string(&offer_file).unwrap();
+            std::fs::write(&offer_file, original.replace("\"power\":", "\"power\": ")).unwrap();
+            let prognosis_file = spool(dir.path())
+                .into_iter()
+                .find(|p| p != &offer_file)
+                .unwrap();
+            std::fs::remove_file(&prognosis_file).unwrap();
+
+            answer.store(200, Ordering::SeqCst);
+            let (d, w) = start_in(&hook, dir.path()).await;
+            until("both failures", || of_kind(dir.path(), "failed").len() == 2).await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert!(
+                got.lock().unwrap().is_empty(),
+                "nothing left: one altered, one removed"
+            );
+            assert!(
+                of_kind(dir.path(), "failed")
+                    .iter()
+                    .any(|r| r["text"] == "the spooled bytes are missing"),
+                "the removed file is named"
+            );
+            assert!(
+                got.lock()
+                    .unwrap()
+                    .iter()
+                    .all(|(_, b)| !b.contains(&format!("\"id\":\"{offer}\""))),
+                "the altered offer never left"
+            );
+            assert!(
+                of_kind(dir.path(), "failed")
+                    .iter()
+                    .any(|r| r["text"] == "the spooled bytes do not match the journal")
+            );
+            let list = get_json(d.addr, "/api/v1/flex/deliveries").await;
+            let row = list
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["event_id"] == json!(offer))
+                .unwrap()
+                .clone();
+            assert_eq!(row["status"], "failed");
+            let resend = |id: &Value| json!({"id": id}).to_string();
+            let (status, text) = request_json(
+                d.addr,
+                "/api/v1/flex/deliveries/resend",
+                &resend(&row["id"]),
+            )
+            .await;
+            assert_eq!(status, 409, "not as recorded: {text}");
+
+            std::fs::write(&offer_file, &original).unwrap();
+            let (status, text) = request_json(
+                d.addr,
+                "/api/v1/flex/deliveries/resend",
+                &resend(&row["id"]),
+            )
+            .await;
+            assert_eq!(status, 200, "{text}");
+            until("the resent offer", || {
+                got.lock()
+                    .unwrap()
+                    .iter()
+                    .any(|(_, b)| b.contains(&format!("\"id\":\"{offer}\"")))
+            })
+            .await;
+            until("the delivered offer", || {
+                of_kind(dir.path(), "delivered").len() == 1
+            })
+            .await;
+            let list = get_json(d.addr, "/api/v1/flex/deliveries").await;
+            let delivered = list
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["event_id"] == json!(offer) && x["status"] == "delivered")
+                .unwrap();
+            let (status, _) = request_json(
+                d.addr,
+                "/api/v1/flex/deliveries/resend",
+                &resend(&delivered["id"]),
+            )
+            .await;
+            assert_eq!(status, 409, "it arrived");
+            stop(d, w).await;
+        }
+
+        /// 027-durable-outbox/SR-003: an erasure confirmation arrives and afterwards neither the journal nor the
+        /// spool names the person; no receiver URL or its token is journaled.
+        #[tokio::test]
+        async fn an_erasure_confirmation_leaves_no_trace() {
+            let (hook, got, _, _) = switchable(200).await;
+            let dir = tempfile::tempdir().unwrap();
+            let (d, w) = start_in(&hook, dir.path()).await;
+            let erasure = json!({"profile": "erasure@1", "subject": {"kind": "party", "id": "p-secret-ref-42", "scheme": "esales"},
+                "also_known_as": [{"kind": "unit", "id": "unit-never-held"}], "basis": "request", "erased_at": "2026-11-29T09:30:00Z"});
+            let mut er = event(
+                "er-42",
+                "urn:open-utility-stack:erasure:1",
+                "confidential",
+                erasure,
+            );
+            er["dataregulation"] = json!("GDPR");
+            er["datacategory"] = json!("standard");
+            let (status, text) = post_events(d.addr, &er.to_string(), true).await;
+            assert_eq!(status, 200, "{text}");
+            until("the confirmation", || !got.lock().unwrap().is_empty()).await;
+            assert!(
+                got.lock().unwrap()[0].1.contains("p-secret-ref-42"),
+                "the receiver gets it"
+            );
+            until("its outcome", || {
+                !of_kind(dir.path(), "delivered").is_empty()
+            })
+            .await;
+            let text = std::fs::read_to_string(dir.path().join("journal.jsonl")).unwrap();
+            for secret in ["p-secret-ref-42", "s3cr3t-token", "127.0.0.1", "/hook"] {
+                assert!(!text.contains(secret), "the journal holds {secret}");
+            }
+            assert!(spool(dir.path()).is_empty());
+            stop(d, w).await;
+        }
+
+        /// 027-durable-outbox/SR-001: outside scenario mode, webhooks without a journal file refuse
+        /// the start.
+        #[test]
+        fn webhooks_need_a_journal() {
+            let env = [
+                ("FLEXPOOL_EVENTS_WEBHOOKS", "https://dso.example/hook"),
+                ("FLEXPOOL_EVENTS_WEBHOOK_SECRET", SECRET),
+            ]
+            .map(|(k, v)| (k.to_owned(), v.to_owned()));
+            let resolved =
+                flexpool_service::config::resolve(&flexpoold::schema(), None, env).unwrap();
+            let portfolio = demo();
+            let telemetry =
+                flexpoold::telemetry::Telemetry::for_parts(Arc::clone(&portfolio), None);
+            let alarms =
+                flexpoold::alarms::Alarms::open(Arc::clone(&telemetry), None, None).unwrap();
+            let err = flexpoold::market_parts(
+                &resolved,
+                &portfolio,
+                Some(telemetry),
+                Some(alarms),
+                false,
+            )
+            .err()
+            .unwrap();
+            assert!(
+                err.contains("events.webhooks") && err.contains("journal.path"),
+                "{err}"
+            );
+        }
+
+        /// 027-durable-outbox/SR-006, FR-012: a durable pager refuses when 1,000 wait and drops
+        /// nothing; the alarm pager still drops the oldest.
+        #[test]
+        fn a_full_outbox_refuses_and_pages_still_drop() {
+            let cfg = |durable| flexpoold::pager::PagerConfig {
+                urls: vec!["https://dso.example/hook".into()],
+                secret: SECRET.into(),
+                max_priority: 3,
+                desk_url: None,
+                sandbox: false,
+                source: "https://estate.example/tenants/swm/flexpool".into(),
+                durable,
+            };
+            let durable = flexpoold::pager::Pager::new(cfg(true)).unwrap();
+            let key = durable.receivers();
+            for i in 0..flexpoold::pager::MAX_PENDING {
+                let e = json!({"id": format!("e{i}"), "type": "t", "subject": "s"});
+                durable
+                    .queue_recorded(&e, &e.to_string(), &key, Default::default())
+                    .unwrap();
+            }
+            let e = json!({"id": "one-too-many", "type": "t", "subject": "s"});
+            assert!(
+                durable
+                    .queue_recorded(&e, &e.to_string(), &key, Default::default())
+                    .is_err()
+            );
+            let all = durable.deliveries();
+            assert_eq!(all.len(), flexpoold::pager::MAX_PENDING);
+            assert!(
+                all.iter()
+                    .all(|d| d.status == flexpoold::pager::Status::Pending)
+            );
+
+            let pages = flexpoold::pager::Pager::new(cfg(false)).unwrap();
+            for i in 0..=flexpoold::pager::MAX_PENDING {
+                pages.enqueue(
+                    &json!({"id": format!("p{i}"), "type": "t", "subject": "s"}),
+                    None,
+                );
+            }
+            assert!(
+                pages
+                    .deliveries()
+                    .iter()
+                    .any(|d| d.status == flexpoold::pager::Status::Dropped && d.event_id == "p0")
+            );
+        }
+        fn outbox_over(
+            dir: &std::path::Path,
+        ) -> (Arc<flexpoold::outbox::Outbox>, Arc<flexpoold::pager::Pager>) {
+            let portfolio = demo();
+            let telemetry =
+                flexpoold::telemetry::Telemetry::for_parts(Arc::clone(&portfolio), None);
+            let alarms =
+                flexpoold::alarms::Alarms::open(telemetry, Some(&dir.join("journal.jsonl")), None)
+                    .unwrap();
+            let pager = flexpoold::pager::Pager::new(flexpoold::pager::PagerConfig {
+                urls: vec!["https://dso.example/hook".into()],
+                secret: SECRET.into(),
+                max_priority: 3,
+                desk_url: None,
+                sandbox: false,
+                source: "https://estate.example/tenants/swm/flexpool".into(),
+                durable: true,
+            })
+            .unwrap();
+            (
+                flexpoold::outbox::Outbox::new(Arc::clone(&pager), alarms),
+                pager,
+            )
+        }
+
+        /// 027-durable-outbox/SR-006: with 1,000 waiting, an event is refused before anything is
+        /// recorded, and every waiting delivery stays.
+        #[test]
+        fn a_full_outbox_records_nothing() {
+            let dir = tempfile::tempdir().unwrap();
+            let (outbox, pager) = outbox_over(dir.path());
+            let key = pager.receivers();
+            for i in 0..flexpoold::pager::MAX_PENDING {
+                let e = json!({"id": format!("e{i}"), "type": "t", "subject": "s"});
+                pager
+                    .queue_recorded(&e, &e.to_string(), &key, Default::default())
+                    .unwrap();
+            }
+            let offer =
+                json!({"id": "offer-x", "type": "de.flexpool.flex.offer.sent", "subject": "cp"});
+            assert_eq!(
+                outbox.emit(&offer, None),
+                Err(flexpoold::outbox::Refused::Full)
+            );
+            assert!(of_kind(dir.path(), "owed").is_empty(), "nothing recorded");
+            assert!(spool(dir.path()).is_empty(), "nothing spooled");
+            assert_eq!(pager.deliveries().len(), flexpoold::pager::MAX_PENDING);
+        }
+
+        /// 027-durable-outbox/SR-001: storage that cannot be written refuses the send; the offer
+        /// stays a draft and nothing leaves.
+        #[tokio::test]
+        async fn unwritable_storage_keeps_the_draft() {
+            let (hook, got, _, attempts) = switchable(200).await;
+            let dir = tempfile::tempdir().unwrap();
+            // The spool's place is taken by a file: it cannot become a directory.
+            std::fs::write(dir.path().join("outbox"), "not a directory").unwrap();
+            let (d, w) = start_in(&hook, dir.path()).await;
+            let message_id = flex_request()["market"]["message_id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let (_, status, text) = offer_and_send(d.addr, "req-1", &message_id, 1).await;
+            assert_eq!(status, 503, "{text}");
+            assert!(text.contains("could not be recorded"), "{text}");
+            let offers = get_json(d.addr, "/api/v1/flex/offers").await;
+            assert_eq!(offers[0]["status"], "draft");
+            assert!(of_kind(dir.path(), "owed").is_empty());
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert_eq!(attempts.load(Ordering::SeqCst), 0, "nothing left");
+            assert!(got.lock().unwrap().is_empty());
+            stop(d, w).await;
+        }
+        /// 027-durable-outbox (edge case): what is owed to a receiver no longer configured waits,
+        /// listed as pending with the reason, and goes nowhere else.
+        #[tokio::test]
+        async fn a_removed_receiver_keeps_its_events_waiting() {
+            let (first, _, _, attempts) = switchable(503).await;
+            let dir = tempfile::tempdir().unwrap();
+            let (d, w) = start_in(&first, dir.path()).await;
+            let message_id = flex_request()["market"]["message_id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let (_, status, text) = offer_and_send(d.addr, "req-1", &message_id, 1).await;
+            assert_eq!(status, 200, "{text}");
+            until("both first attempts", || {
+                attempts.load(Ordering::SeqCst) >= 2
+            })
+            .await;
+            stop(d, w).await;
+
+            let (other, got, _, _) = switchable(200).await;
+            let (d, w) = start_in(&other, dir.path()).await;
+            let list = get_json(d.addr, "/api/v1/flex/deliveries").await;
+            let rows = list.as_array().unwrap();
+            assert_eq!(rows.len(), 2, "{list}");
+            assert!(
+                rows.iter().all(|r| r["status"] == "pending"
+                    && r["last_error"]
+                        .as_str()
+                        .unwrap()
+                        .contains("no longer configured")),
+                "{list}"
+            );
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert!(
+                got.lock().unwrap().is_empty(),
+                "nothing goes to another receiver"
+            );
+            stop(d, w).await;
+        }
     }
 }
 

@@ -10,9 +10,9 @@ model to trust.
 
 ## In the desk
 
-{{ <screenshot view="zeitstrahl" alt="Timeline: the day's prices as a step line inside the forecast's 50 % and 80 % bands, the gates as markers, the now line, and a table scoring three forecast models over 14 days." eager={true} lang="en" /> }}
+{{ <screenshot view="timeline" alt="Timeline: the day's prices as a step line inside the forecast's 50 % and 80 % bands, the gates as markers, the now line, and a table scoring three forecast models over 14 days." eager={true} lang="en" /> }}
 
-*Zeitstrahl* (<kbd>g</kbd> <kbd>z</kbd>) draws the forecast for the replayed day as soon as there is
+*Timeline* (<kbd>g</kbd> <kbd>z</kbd>) draws the forecast for the replayed day as soon as there is
 one — before the prices. After publication the prices are drawn over the fan, and one sentence says
 how the forecast did that day:
 
@@ -51,7 +51,7 @@ Any model can join the comparison. Submit one `[q10, q25, q50, q75, q90]` per ma
 day, in €/MWh:
 
 ```sh
-curl -X POST http://127.0.0.1:8080/api/v1/forecasts/day-ahead \
+curl -X POST http://127.0.0.1:8380/api/v1/forecasts/day-ahead \
   -H 'content-type: application/json' \
   -d '{"day":"2025-10-02","model":"my-gbm","quantiles":[[78.1,84.9,93.9,104.7,113.0], …]}'
 ```

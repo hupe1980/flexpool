@@ -7,7 +7,7 @@ Eine Meldung in flexpool ist etwas, worauf jemand handeln muss. Jede Meldungsart
 ist, was folgt, wenn niemand handelt, was zu tun ist und wie schnell; alles andere ist ein Ereignis
 im Verlauf.
 
-{{ <screenshot view="meldungen" alt="Meldungen: eine mittlere Meldung, „Pool Nord: Lieferung weicht vom Fahrplan ab“, mit betroffenen Anlagen, Reaktionszeit und den Knöpfen Quittieren und Zurückstellen." eager={true} lang="de" /> }}
+{{ <screenshot view="alarms" alt="Meldungen: eine mittlere Meldung, „Pool Nord: Lieferung weicht vom Fahrplan ab“, mit betroffenen Anlagen, Reaktionszeit und den Knöpfen Quittieren und Zurückstellen." eager={true} lang="de" /> }}
 
 ## Meldungsarten
 
@@ -39,12 +39,14 @@ getrennten Verbindung werden unterdrückt: eine Ursache, eine Meldung.
 ## Das Journal
 
 Jede ausgelöste und erledigte Meldung, jedes Quittieren, Zurückstellen, jede Notiz und jede Übernahme
-— und jedes [Handelsereignis](@/book.de.md) (Freigabe, Rücknahme, Anhalten, Fortsetzen) — ist eine
-Zeile im Journal, jede per SHA-256 mit der vorigen verkettet. Mit `alarms.journal`
-überlebt es Neustarts:
+— und jedes [Handelsereignis](@/book.de.md) (Freigabe, Rücknahme, Anhalten, Fortsetzen) und jedes
+Ereignis, das der Markt einem [Empfänger schuldet](@/flexibility.de.md#zugestellt-wie-festgehalten) —
+ist eine Zeile im Journal, jede per SHA-256 mit der vorigen verkettet. Es ist flexpoolds System of
+Record; eine Datenbank gibt es nicht. Mit `journal.path` überlebt es Neustarts (nötig mit
+`events.webhooks`):
 
 ```sh
-FLEXPOOL_ALARMS_JOURNAL=/var/lib/flexpool/journal.jsonl flexpoold
+FLEXPOOL_JOURNAL_PATH=/var/lib/flexpool/journal.jsonl flexpoold
 flexpool alarms verify /var/lib/flexpool/journal.jsonl   # ✓ 1,204 records, chain intact
 ```
 

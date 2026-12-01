@@ -4,11 +4,11 @@ description = "The operator's surface: Lage, Zeitstrahl, Plan, Buch, Flexibilit�
 +++
 
 `flexpoold` serves the desk at `/` when `desk.dir` names a built desk — the container image does this
-by default, so `docker compose up` opens it at [localhost:8080](http://localhost:8080).
+by default, so `docker compose up` opens it at [localhost:8380](http://localhost:8380).
 
 ## Lage
 
-{{ <screenshot view="lage" alt="Overview: the open alarm, the connection to flexpoold, the sandbox scenario, the next gate with the time remaining, and the portfolio's feed-in, consumption and stored energy." dark={true} eager={true} lang="en" /> }}
+{{ <screenshot view="overview" alt="Overview: the open alarm, the connection to flexpoold, the sandbox scenario, the next gate with the time remaining, and the portfolio's feed-in, consumption and stored energy." dark={true} eager={true} lang="en" /> }}
 
 What matters now, readable in five seconds: whether flexpoold is reachable, which mode it runs in,
 the next gate and the time remaining, and whether the day-ahead prices are known yet. Every value
@@ -19,7 +19,7 @@ and how many assets are in those totals; assets without data are one click away.
 
 ## Zeitstrahl
 
-{{ <screenshot view="zeitstrahl" alt="Timeline: the day's prices as a step line inside the forecast's 50 % and 80 % bands, the gates as markers, the now line, and a table scoring three forecast models over 14 days." lang="en" /> }}
+{{ <screenshot view="timeline" alt="Timeline: the day's prices as a step line inside the forecast's 50 % and 80 % bands, the gates as markers, the now line, and a table scoring three forecast models over 14 days." lang="en" /> }}
 
 The replayed day on one time axis in Berlin time: the day-ahead prices as a step line, a dashed
 marker at every gate, the now line at the test clock. Before publication the chart says when prices
@@ -40,7 +40,7 @@ it earned against perfect foresight. See [Plan](@/plan.md).
 
 ## Buch
 
-{{ <screenshot view="buch" alt="Book during delivery: the release of 68 orders with its digest, positions after the auction per pool, and a battery trip in Pool Nord with buy proposals for the next hour." lang="en" /> }}
+{{ <screenshot view="book" alt="Book during delivery: the release of 68 orders with its digest, positions after the auction per pool, and a battery trip in Pool Nord with buy proposals for the next hour." lang="en" /> }}
 
 The pre-trade checks of the chosen plan, the release with its digest, the kill switch (a red banner on
 every view while halted) and, after the auction, positions per pool, where each Fahrplan goes, the CSV and the nomination; during delivery the Fahrplan
@@ -58,7 +58,7 @@ differing quarter hour marked. Erasures that wait for a person are listed on top
 
 ## Anlagen
 
-{{ <screenshot view="anlagen" alt="Assets: the two pools with their power and energy, and a searchable table of batteries, heat pumps, EV chargers and PV systems with the status of their latest value." lang="en" /> }}
+{{ <screenshot view="assets" alt="Assets: the two pools with their power and energy, and a searchable table of batteries, heat pumps, EV chargers and PV systems with the status of their latest value." lang="en" /> }}
 
 The [portfolio](@/portfolio.md) as a list: totals per pool, filters for pool and kind, and one search
 field for id, MaLo, SR-ID and TR-ID. Selecting an asset opens its detail — technical unit, reserve
@@ -69,14 +69,14 @@ portfolio the view says how to configure one.
 
 ## Meldungen
 
-{{ <screenshot view="meldungen" alt="Alarms: one medium alarm, 'Pool Nord: delivery deviates from the schedule', with the affected assets, the response time and the Acknowledge and Shelve buttons." lang="en" /> }}
+{{ <screenshot view="alarms" alt="Alarms: one medium alarm, 'Pool Nord: delivery deviates from the schedule', with the affected assets, the response time and the Acknowledge and Shelve buttons." lang="en" /> }}
 
 What needs attention, one cause at a time — highest priority first, priority as shape and word
 (▲ high, ◆ medium, ● low), never colour alone. Acknowledging is one tap; details fold out with what to
 do, the cause, the consequence and how fast to respond. Shelving asks for a reason and a duration
 (at most one shift) and the alarm comes back by itself. In a flood, low alarms fold away. A strip
 shows how the alarm system performs against its targets. The nav badge counts unacknowledged high
-and medium alarms; *Ton an* plays a short tone for new ones (armed by the operator — browsers allow
+and medium alarms; *Sound on* plays a short tone for new ones (armed by the operator — browsers allow
 no sound before a click). It works on a phone: a page links straight to its alarm. See
 [Alarms](@/alarms.md).
 
@@ -87,7 +87,7 @@ cleared during the shift, notes, and the incoming operator's acceptance. It prin
 
 ## Integrationen
 
-{{ <screenshot view="integrationen" alt="Integrations: the sandbox simulator, connected, with its recent fault messages, and the outgoing paging, which is not set up." lang="en" /> }}
+{{ <screenshot view="integrations" alt="Integrations: the sandbox simulator, connected, with its recent fault messages, and the outgoing paging, which is not set up." lang="en" /> }}
 
 Every connection to devices: protocol and address, connected or down and since when, the age of the
 last value, counters and the last errors — so "is it the asset or the link?" has an answer without a
@@ -115,7 +115,7 @@ connection, and the scenario's faults are its messages. See [Telemetry](@/teleme
 
 Shortcuts never fire while a form control has focus, and the shortcut sheet can turn them off
 (WCAG 2.1.4). Screen, day, language, filters and the selected asset are in the URL
-(`/?view=anlagen&pool=nord&asset=bess-hamburg-1`), so every view can be linked.
+(`/?view=assets&pool=nord&asset=bess-hamburg-1`), so every view can be linked.
 
 ## Develop
 

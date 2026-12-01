@@ -33,7 +33,7 @@ enum Command {
     /// Probe a running daemon's /healthz.
     Health {
         /// The health URL.
-        #[arg(long, default_value = "http://127.0.0.1:8080/healthz")]
+        #[arg(long, default_value = "http://127.0.0.1:8380/healthz")]
         url: String,
     },
     /// Check or run a scenario file.

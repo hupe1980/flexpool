@@ -9,7 +9,7 @@ where the running quarter will end, who is off, and what to trade back in the ne
 
 ## In the desk
 
-*Lieferung* in *Buch* opens each pool with **Jetzt**:
+*Delivery* in *Book* opens each pool with **Now**:
 
 - **The running quarter** — projected from the energy measured so far and the latest power for the
   rest: *Laufende Viertelstunde 18:45: voraussichtlich −3,74 MWh*.

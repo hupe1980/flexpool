@@ -1,6 +1,6 @@
 +++
 title = "Agenten und MCP"
-description = "flexpools Model-Context-Protocol-Endpunkt: sechzehn nur lesende Werkzeuge, in der API-Beschreibung deklariert, die die Fragen der Leitwarte beantworten und nie handeln, anbieten oder ein Gerät steuern."
+description = "flexpools Model-Context-Protocol-Endpunkt: siebzehn nur lesende Werkzeuge, in der API-Beschreibung deklariert, die die Fragen der Leitwarte beantworten und nie handeln, anbieten oder ein Gerät steuern."
 +++
 
 Ein KI-Assistent kann die Fragen einer Bedienerin über flexpool beantworten, etwa „welche
@@ -34,7 +34,7 @@ Endpunkt antwortet. Eine zweite Implementierung, die davon abweichen könnte, gi
 | Meldungen | `list_alarms`, `get_handover` |
 | Plan | `get_day_ahead_plan`, `explain_plan_step`, `get_price_forecast` |
 | Buch | `get_book`, `get_delivery` |
-| Flexibilitätsmarkt | `list_flex_requests`, `list_flex_offers`, `list_flex_orders`, `list_flex_settlements` |
+| Flexibilitätsmarkt | `list_flex_requests`, `list_flex_offers`, `list_flex_orders`, `list_flex_settlements`, `list_flex_deliveries` |
 | Datenschutz | `list_erasures` |
 
 ## Lesen, nie handeln
@@ -57,11 +57,11 @@ Client.
 ## Ausprobieren
 
 ```sh
-curl -s localhost:8080/mcp -H 'content-type: application/json' \
+curl -s localhost:8380/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-curl -s localhost:8080/mcp -H 'content-type: application/json' \
+curl -s localhost:8380/mcp -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_asset","arguments":{"id":"bess-kiel-1"}}}'
 ```
 
-Einen Client verbindet man mit `http://127.0.0.1:8080/mcp`. Von einem anderen Rechner aus
+Einen Client verbindet man mit `http://127.0.0.1:8380/mcp`. Von einem anderen Rechner aus
 braucht er ein Bearer-Token (`flexpool token new`).

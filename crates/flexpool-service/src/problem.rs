@@ -205,7 +205,8 @@ impl IntoResponse for Internal {
 }
 
 /// Client-facing detail carried as a response extension; the problem middleware puts it into
-/// `detail` (and `available_at`). Only client errors (4xx) may carry detail.
+/// `detail` (and `available_at`). Only client errors (4xx) and deliberate `overloaded` refusals
+/// may carry detail.
 #[derive(Debug, Clone)]
 pub struct ProblemDetail {
     /// What to change.
@@ -251,7 +252,9 @@ impl IntoResponse for ClientError {
     fn into_response(self) -> Response {
         let status = self.code.status();
         let mut response = status.into_response();
-        if status.is_client_error() {
+        // A refusal written for the caller ("the outbox is full") keeps its reason even as 503;
+        // other server errors never carry detail.
+        if status.is_client_error() || self.code == ErrorCode::Overloaded {
             response.extensions_mut().insert(ProblemDetail {
                 detail: self.detail,
                 available_at: self.available_at,

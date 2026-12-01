@@ -126,7 +126,7 @@ async fn problems(State(docs): State<String>, request: Request, next: Next) -> R
             if status == StatusCode::BAD_REQUEST && problem.detail.is_none() {
                 problem.detail = Some("the request body is not the documented JSON".to_owned());
             }
-            if status.is_client_error()
+            if (status.is_client_error() || status == StatusCode::SERVICE_UNAVAILABLE)
                 && let Some(d) = response.extensions_mut().remove::<ProblemDetail>()
             {
                 problem.detail = Some(d.detail);
@@ -185,6 +185,8 @@ pub fn harden(
         .layer(middleware::from_fn(crate::trace::propagate))
         .layer(SetRequestIdLayer::new(REQUEST_ID, Ulids))
         .layer(middleware::from_fn(sanitise_request_id))
+        // Outermost: every answer is counted and timed, refusals included (OPS-1).
+        .layer(middleware::from_fn(crate::metrics::record))
 }
 
 /// Serves `app` on `listener` until `shutdown` resolves, then drains within the grace period.

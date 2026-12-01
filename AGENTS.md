@@ -14,7 +14,7 @@ agent may read and explain them, never make one.
 | `crates/flexpool-files` | Bounded, contained reads of the portfolio, scenarios and the alarm journal |
 | `crates/flexpool-service` | The HTTP shell: configuration, authentication, limits, problem documents, W3C Trace Context |
 | `crates/flexpool` | The offline command line. It never links the daemon (`check-layering`) |
-| `services/flexpoold` | The daemon: REST (`openapi/flexpoold.json`), MCP (`/mcp`), signed webhooks, the event catalogue (`src/events.rs`), the stack's documents (`src/profiles/`), the flexibility market (`src/market/`), erasure (`src/erasure.rs`) |
+| `services/flexpoold` | The daemon: REST (`openapi/flexpoold.json`), MCP (`/mcp`), signed webhooks, the event catalogue (`src/events.rs`), the stack's documents (`src/profiles/`), the flexibility market (`src/market/`), its journal outbox (`src/outbox.rs`), erasure (`src/erasure.rs`) |
 | `desk/` | The operator desk (React, TypeScript, Playwright) |
 | `rules/` | Dated market and alarm rules, each citing its source |
 | `site/` | The Zola site; event schemas under `site/static/schemas/events/v1/` |
@@ -59,8 +59,8 @@ The `profiles` tests run the umbrella's `contracts/check.py` when `../open-utili
 
 - **The command direction to devices.** `flexpool-adapters` reads only; adding a write, a
   setpoint or a command is a decision for people.
-- **The alarm journal** (any `*.jsonl` journal and its hash chain). Never rewrite, truncate or
-  "fix" a record.
+- **The journal** (any `*.jsonl` journal and its hash chain) and the `outbox/` spool beside it.
+  Never rewrite, truncate or "fix" a record or a spooled event.
 - **Dated rule packs** (`rules/*.toml`). They are legal and market data with validity dates; a
   new edition is a new entry, never an edit to a published one.
 - **The portfolio files** (`portfolio.toml`, `assets.csv`): reviewed operator data.

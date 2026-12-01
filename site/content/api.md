@@ -88,7 +88,8 @@ See [Events](@/events.md) and [Flexibility market](@/flexibility.md).
 | `POST` | `/api/v1/flex/offers/{id}/send` | Send a draft (a person's decision) |
 | `GET` | `/api/v1/flex/orders` | Received orders |
 | `GET` | `/api/v1/flex/settlements` | Settlements and the verdict on each |
-| `GET` | `/api/v1/flex/deliveries` | The market webhooks' delivery log |
+| `GET` | `/api/v1/flex/deliveries` | What the market sent, per receiver: pending, delivered or failed — rebuilt from the journal after a restart |
+| `POST` | `/api/v1/flex/deliveries/resend` | Send a failed delivery again, same id and bytes (a person's decision) |
 | `GET` | `/api/v1/erasures` | Erasures and where each stands ([Data protection](@/privacy.md)) |
 
 ## MCP

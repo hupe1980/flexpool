@@ -77,8 +77,8 @@ Ein schon gesendeter Plan für Engpasspunkt und Tag geht nicht noch einmal hinau
 geht als nächste `revision`.
 
 ```sh
-curl -s localhost:8080/api/v1/flex/requests     # Anfragen und der Entwurf zu jeder
-curl -s localhost:8080/api/v1/flex/offers       # Entwürfe und versendete Angebote, mit Aufteilung je Speicher
+curl -s localhost:8380/api/v1/flex/requests     # Anfragen und der Entwurf zu jeder
+curl -s localhost:8380/api/v1/flex/offers       # Entwürfe und versendete Angebote, mit Aufteilung je Speicher
 ```
 
 ## Ein Mensch versendet das Angebot
@@ -86,7 +86,7 @@ curl -s localhost:8080/api/v1/flex/offers       # Entwürfe und versendete Angeb
 Ein Angebot sagt einen Preis zu; das entscheidet ein Mensch, kein Agent:
 
 ```sh
-curl -s -X POST localhost:8080/api/v1/flex/offers/<message-id>/send
+curl -s -X POST localhost:8380/api/v1/flex/offers/<message-id>/send
 ```
 
 flexpoold versendet ein Angebot nicht zweimal, nicht nach Ablauf seiner Anfrage und nicht,
@@ -97,6 +97,35 @@ nicht höher ist, wird abgelehnt. Es geht über
 `events.webhooks` als `flex-offer@1` hinaus, signiert nach Standard Webhooks. Es trägt die
 Kette der Anfrage als `correlationid` und `causationid` und die Spur, die die Kette begann,
 als `traceparent`.
+
+## Zugestellt, wie festgehalten
+
+Was an einen Netzbetreiber oder einen Energiemanager geht — die D-Prognose, das Angebot, eine
+Löschbestätigung —, hält flexpoold vor dem Versand im [Journal](@/alarms.de.md#das-journal) fest:
+seine Kennung, seinen Typ, den SHA-256 seiner Bytes und die Empfänger, jeder mit einem Schlüssel
+aus seiner URL (nie die URL: sie kann ein Geheimnis tragen). Die Bytes warten in `outbox/` neben dem
+Journal, bis jeder Empfänger sie hat; jede Antwort ist ebenfalls ein Journaleintrag.
+
+- **Ein Neustart verliert nichts.** flexpoold stellt alles, was das Journal noch schuldet, mit den
+  gespeicherten Bytes erneut zu und sendet keine Bytes, deren SHA-256 vom Eintrag abweicht.
+- **Unter einer Kennung geht nichts zweimal hinaus.** Ein als versendet festgehaltenes Angebot
+  wird nach einem Neustart abgelehnt (`409`); eine schon festgehaltene D-Prognose geht als nächste
+  Revision hinaus.
+- **Nichts wird verworfen.** Warten 1.000 Zustellungen, wird das Versenden abgelehnt (`503`), das
+  Angebot bleibt Entwurf.
+- **Ein Fehlschlag ist laut.** Nach dem letzten von acht Versuchen (etwa 7,7 Stunden) wird die
+  Zustellung als fehlgeschlagen festgehalten. *Flexibilität* zählt Fehlschläge neben dem Titel und
+  listet jede Zustellung unter *Versand*; *Erneut senden* hält das Ereignis wieder als geschuldet
+  fest und sendet dieselben Bytes:
+
+```sh
+curl -s localhost:8380/api/v1/flex/deliveries
+curl -s -X POST localhost:8380/api/v1/flex/deliveries/resend -d '{"id": 7}' -H 'content-type: application/json'
+```
+
+Das Journal enthält nie die Bytes: Eine Löschbestätigung nennt eine Person, und das Journal wird nie
+umgeschrieben. Nach der Zustellung ist die Datei in `outbox/` gelöscht. `events.webhooks` braucht
+deshalb `journal.path`; ohne startet flexpoold nicht.
 
 ## Bestellungen
 
@@ -126,7 +155,7 @@ negativer Betrag. Der Digest ist SHA-256 über das kanonische JSON (RFC 8785) de
 ohne sein `settlement_digest`.
 
 ```sh
-curl -s localhost:8080/api/v1/flex/settlements
+curl -s localhost:8380/api/v1/flex/settlements
 ```
 
 ## In der Sandbox ausprobieren
@@ -157,8 +186,8 @@ das ganze Angebot als Fehlmenge.
 | `flex.domain` | — | Unsere UFTP-Domain, Absender der Angebote (leer: keine Angebote) |
 | `flex.price_eur_per_mwh` | `150` | Angebotspreis je MWh angebotener Flexibilität |
 | `flex.min_activation_factor` | `1` | Kleinster Anteil, den der Netzbetreiber bestellen darf, 0 bis 1 |
-| `events.webhooks`, `events.webhook_secret` | — | Wohin Angebote gehen, und das Geheimnis, das sie signiert |
+| `events.webhooks`, `events.webhook_secret` | — | Wohin Angebote gehen, und das Geheimnis, das sie signiert; braucht `journal.path` |
 | `events.inbound_secrets` | — | Geheimnisse, die an flexpool gesendete Ereignisse signieren dürfen |
 
-Der Zustand liegt im Speicher, die jüngsten 500 je Art: Ein Neustart vergisst Entwürfe und
-Ergebnisse.
+Anfragen, Entwürfe und Ergebnisse liegen im Speicher, die jüngsten 500 je Art: Ein Neustart
+vergisst sie. Was versendet wurde, steht im Journal.

@@ -16,6 +16,7 @@ pub mod events;
 pub mod forecast;
 pub mod market;
 pub mod mcp;
+pub mod outbox;
 pub mod pager;
 pub mod plan;
 pub mod portfolio;
@@ -90,6 +91,35 @@ async fn healthz() -> Json<Health> {
     })
 }
 
+/// Liveness (OPS-1): the process answers.
+#[utoipa::path(get, path = "/livez", tag = "meta",
+    responses((status = 200, description = "The daemon is alive", body = Health)))]
+async fn livez() -> Json<Health> {
+    healthz().await
+}
+
+/// Readiness (OPS-1): the journal was verified and replayed and every part is wired — the
+/// listener only opens after that.
+#[utoipa::path(get, path = "/readyz", tag = "meta",
+    responses((status = 200, description = "The daemon takes requests", body = Health)))]
+async fn readyz() -> Json<Health> {
+    healthz().await
+}
+
+/// Metrics in the Prometheus text format (OPS-1): requests by method, route and status, their
+/// duration, and the outbox and alarm gauges. Authenticated like the API.
+#[utoipa::path(get, path = "/metrics", tag = "meta",
+    responses((status = 200, description = "Prometheus text exposition 0.0.4", content_type = "text/plain", body = String)))]
+async fn metrics() -> impl axum::response::IntoResponse {
+    (
+        [(
+            http::header::CONTENT_TYPE,
+            "text/plain; version=0.0.4; charset=utf-8",
+        )],
+        flexpool_service::metrics::render(VERSION),
+    )
+}
+
 /// This document.
 #[utoipa::path(get, path = "/api/v1/openapi.json", tag = "meta",
     responses((status = 200, description = "OpenAPI 3.1 description of this daemon")))]
@@ -101,9 +131,9 @@ async fn openapi_json() -> Json<utoipa::openapi::OpenApi> {
 #[openapi(
     info(title = "flexpoold", description = "flexpool planning-plane daemon. Every error is an RFC 9457 problem document (`application/problem+json`) whose `type` links to its documentation page.",
         license(name = "MIT OR Apache-2.0")),
-    paths(healthz, openapi_json),
+    paths(healthz, livez, readyz, metrics, openapi_json),
     components(schemas(Health, ProblemSchema)),
-    tags((name = "meta", description = "Health and API description"))
+    tags((name = "meta", description = "Health, probes, metrics and API description"))
 )]
 struct ApiDoc;
 
@@ -212,8 +242,8 @@ pub const DAEMON_SETTINGS: &[Setting] = &[
         kind: Kind::Text,
     },
     Setting {
-        key: "alarms.journal",
-        help: "Alarm journal file, append-only JSON Lines (empty: in memory; always in memory in scenario mode)",
+        key: "journal.path",
+        help: "The journal, flexpoold's system of record (append-only, hash-chained); undelivered events wait in `outbox/` beside it. Empty: in memory (not allowed with events.webhooks outside the sandbox)",
         default: Some(""),
         secret: false,
         kind: Kind::Text,
@@ -279,6 +309,13 @@ pub const DAEMON_SETTINGS: &[Setting] = &[
             min: 0,
             max: 100_000_000,
         },
+    },
+    Setting {
+        key: "ops.listen",
+        help: "A second listener serving only /livez, /readyz and /metrics, without authentication, e.g. 127.0.0.1:8381 (empty: off)",
+        default: Some(""),
+        secret: false,
+        kind: Kind::Text,
     },
     Setting {
         key: "sandbox.allow_remote",
@@ -490,32 +527,41 @@ pub type MarketParts = (
 pub const SANDBOX_DOMAIN: &str = "aggregator.sandbox.example";
 
 /// The flexibility market and the erasure service over `portfolio`, as configured, with the
-/// outbox their events leave through (to run with [`pager::Pager::run`]).
+/// outbox their events leave through (to run with [`pager::Pager::run`]). The outbox records
+/// in `alarms`' journal what it owes (027) and is resumed from it here.
 ///
 /// # Errors
-/// An outbox that cannot be built (a bad URL or secret).
+/// An outbox that cannot be built (a bad URL or secret), or `events.webhooks` outside scenario
+/// mode without `journal.path` (027/SR-001).
 pub fn market_parts(
     r: &Resolved,
     portfolio: &Arc<flexpool_portfolio::Portfolio>,
     telemetry: Option<Arc<telemetry::Telemetry>>,
+    alarms: Option<Arc<alarms::Alarms>>,
     sandbox: bool,
 ) -> Result<MarketParts, String> {
     let source = event_source(r);
     let hooks = list(r, "events.webhooks");
-    let outbox = if hooks.is_empty() {
-        None
+    let (pager, outbox) = if hooks.is_empty() {
+        (None, None)
     } else {
-        Some(
-            pager::Pager::new(pager::PagerConfig {
-                urls: hooks,
-                secret: r.text("events.webhook_secret"),
-                max_priority: 3,
-                desk_url: None,
-                sandbox,
-                source: source.clone(),
-            })
-            .map_err(|e| e.replace("alarms.webhook_secret", "events.webhook_secret"))?,
-        )
+        let alarms = alarms
+            .filter(|a| sandbox || a.journal_path().is_some())
+            .ok_or(
+                "events.webhooks needs journal.path: what the market sends must survive a restart",
+            )?;
+        let pager = pager::Pager::new(pager::PagerConfig {
+            urls: hooks,
+            secret: r.text("events.webhook_secret"),
+            max_priority: 3,
+            desk_url: None,
+            sandbox,
+            source: source.clone(),
+            durable: true,
+        })
+        .map_err(|e| e.replace("alarms.webhook_secret", "events.webhook_secret"))?;
+        let outbox = outbox::Outbox::new(Arc::clone(&pager), alarms);
+        (Some(pager), Some(outbox))
     };
     let path = |key: &str| {
         Some(r.text(key))
@@ -526,15 +572,20 @@ pub fn market_parts(
         erasure::Settings {
             consumer: r.text("erasure.consumer"),
             source: source.clone(),
-            journal: path("alarms.journal").filter(|_| !sandbox),
+            journal: path("journal.path").filter(|_| !sandbox),
             pending_file: path("erasure.pending_file").filter(|_| !sandbox),
         },
         Arc::clone(portfolio),
         outbox.clone(),
     );
+    // Each sender is named by a key of its secret, never by the secret (CE-1).
     let inbound = list(r, "events.inbound_secrets")
         .iter()
-        .filter_map(|s| standardwebhooks::Webhook::new(s).ok())
+        .filter_map(|s| {
+            standardwebhooks::Webhook::new(s)
+                .ok()
+                .map(|w| (pager::receiver_key(s), w))
+        })
         .collect();
     let market = market::Market::new(
         market::Settings {
@@ -556,14 +607,29 @@ pub fn market_parts(
         Some(Arc::clone(&erasures)),
         sandbox,
     );
+    if let Some(o) = &outbox {
+        o.resume();
+    }
     erasures.resume(&|ids| market.offered(ids));
-    Ok((market, erasures, outbox))
+    Ok((market, erasures, pager))
+}
+
+/// The operations listener's routes (OPS-1): probes and metrics, counted like the API.
+pub fn ops_routes() -> Router {
+    Router::new()
+        .route("/livez", get(livez))
+        .route("/readyz", get(readyz))
+        .route("/metrics", get(metrics))
+        .layer(axum::middleware::from_fn(flexpool_service::metrics::record))
 }
 
 /// The routes, without hardening — tests extend this before hardening.
 pub fn routes() -> Router {
     Router::new()
         .route("/healthz", get(healthz))
+        .route("/livez", get(livez))
+        .route("/readyz", get(readyz))
+        .route("/metrics", get(metrics))
         .route("/api/v1/openapi.json", get(openapi_json))
 }
 

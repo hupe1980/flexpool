@@ -78,6 +78,10 @@ dessen Subjekt als Subjekt; die `pending`-Antwort hat eine eigene ID, damit ein 
 nach `source` + `id` dedupliziert, die endgültige behält. Referenzen der Art `device` werden
 angenommen; flexpool hält keine.
 
+Bis sie ankommt, wartet eine Bestätigung in `outbox/` neben dem Journal, damit ein Neustart sie nicht
+verliert; das Journal selbst hält nur ihre ID, den SHA-256 ihrer Bytes und den Schlüssel des
+Empfängers fest — nie das Subjekt. Hat jeder Empfänger sie, wird die Datei gelöscht.
+
 ## Einstellungen
 
 | Schlüssel | Standard | Bedeutung |

@@ -8,15 +8,15 @@ description = "Run flexpoold in three minutes with Docker, then from source."
 ```sh
 git clone https://github.com/hupe1980/flexpool && cd flexpool
 docker compose up -d --wait
-curl -s localhost:8080/healthz
+curl -s localhost:8380/healthz
 # {"status":"ok","version":"0.5.0","service":"flexpoold"}
 ```
 
-The daemon listens on `127.0.0.1:8080` only. Every response carries an `x-request-id`; every error
+The daemon listens on `127.0.0.1:8380` only. Every response carries an `x-request-id`; every error
 is a [problem document](@/problems/_index.md) whose `type` links to the page that explains it.
 
 ```sh
-curl -si localhost:8080/does-not-exist
+curl -si localhost:8380/does-not-exist
 # HTTP/1.1 404 Not Found
 # content-type: application/problem+json
 # {"type":".../problems/not-found/","title":"Not found","status":404,"code":"not-found",...}
@@ -25,14 +25,14 @@ docker compose down
 
 The demo stack replays a market day on a test clock — see [Sandbox and scenarios](@/sandbox.md).
 
-{{ <screenshot view="lage" alt="Overview: the open alarm, the connection to flexpoold, the sandbox scenario, the next gate with the time remaining, and the portfolio's feed-in, consumption and stored energy." dark={true} lang="en" /> }}
+{{ <screenshot view="overview" alt="Overview: the open alarm, the connection to flexpoold, the sandbox scenario, the next gate with the time remaining, and the portfolio's feed-in, consumption and stored energy." dark={true} lang="en" /> }}
 
 ## From source
 
 With Rust 1.100 and [`just`](https://just.systems):
 
 ```sh
-just run                 # flexpoold on 127.0.0.1:8080
+just run                 # flexpoold on 127.0.0.1:8380
 just ci                  # the full gate
 ```
 
@@ -58,7 +58,7 @@ FLEXPOOL_LOG_LEVEL=debug flexpoold check-config
 
 | Key | Default | Meaning |
 |---|---|---|
-| `http.listen` | `127.0.0.1:8080` | Listen address |
+| `http.listen` | `127.0.0.1:8380` | Listen address |
 | `http.body_limit_bytes` | `1048576` | Maximum request body |
 | `http.request_timeout_secs` | `30` | Maximum request duration |
 | `http.header_read_timeout_secs` | `10` | Maximum time to read request headers |
@@ -75,13 +75,13 @@ FLEXPOOL_LOG_LEVEL=debug flexpoold check-config
 | `auth.token_hashes` | — | SHA-256 of accepted bearer tokens, comma-separated (secret) |
 | `auth.proxy_user_header` | — | Identity header set by a trusted reverse proxy |
 | `http.allowed_hosts` | `localhost,127.0.0.1,::1` | Host names answered to — add the public name behind a proxy (guards against DNS rebinding) |
-| `alarms.journal` | — | Alarm journal file, kept across restarts ([Alarms](@/alarms.md#the-journal)) |
+| `journal.path` | — | The journal: alarms, trading and what the market owes its receivers, kept across restarts; required with `events.webhooks` ([Alarms](@/alarms.md#the-journal)) |
 | `alarms.webhooks` | — | Webhook URLs for paging, comma-separated ([Alarms](@/alarms.md#paging)) |
 | `alarms.webhook_secret` | — | Standard Webhooks secret `whsec_…` (secret) |
 | `alarms.webhook_priority` | `2` | Page priorities up to this number |
 | `alarms.desk_url` | — | Desk URL for links in pages |
 | `events.source` | — | CloudEvents `source`: a URI naming this deployment; required once events are sent ([Events](@/events.md)) |
-| `events.webhooks` | — | Webhook URLs for market events (offers, erasure confirmations), comma-separated |
+| `events.webhooks` | — | Webhook URLs for market events (prognoses, offers, erasure confirmations), comma-separated; delivered from the journal ([Flexibility market](@/flexibility.md#delivered-exactly-as-recorded)) |
 | `events.webhook_secret` | — | Standard Webhooks secret signing them (secret) |
 | `events.inbound_secrets` | — | Secrets that may sign events sent to `POST /api/v1/events` (secret) |
 | `flex.domain` | — | Our UFTP domain; empty: no offers ([Flexibility market](@/flexibility.md)) |

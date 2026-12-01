@@ -33,8 +33,8 @@ In scenario mode `flexpoold` runs on a **test clock** that only moves forward. J
 instead of waiting a real day:
 
 ```sh
-curl -s localhost:8080/api/v1/sandbox/clock
-curl -s -XPOST localhost:8080/api/v1/sandbox/clock/advance \
+curl -s localhost:8380/api/v1/sandbox/clock
+curl -s -XPOST localhost:8380/api/v1/sandbox/clock/advance \
      -H 'content-type: application/json' -d '{"to":"next-gate"}'
 ```
 
@@ -49,7 +49,7 @@ known. Asking for day-ahead prices before their publication answers
 later decision is held to.
 
 ```sh
-curl -s 'localhost:8080/api/v1/market/day-ahead/prices?day=2025-10-02'
+curl -s 'localhost:8380/api/v1/market/day-ahead/prices?day=2025-10-02'
 ```
 
 The answer names the market time unit and the rule that set it: 15 minutes from delivery day

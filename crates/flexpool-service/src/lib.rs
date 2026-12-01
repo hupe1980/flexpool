@@ -10,6 +10,7 @@
 pub mod auth;
 pub mod config;
 pub mod http;
+pub mod metrics;
 pub mod problem;
 pub mod telemetry;
 pub mod trace;

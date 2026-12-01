@@ -9,7 +9,7 @@ intraday trade can still close the gap.
 
 ## In the desk
 
-Once the auction is done, *Buch* (<kbd>g</kbd> <kbd>b</kbd>) gains *Lieferung*. Per pool:
+Once the auction is done, *Book* (<kbd>g</kbd> <kbd>b</kbd>) gains *Delivery*. Per pool:
 
 - **Delivered short** and **delivered long** so far, in MWh.
 - **Valued at the day-ahead price** — an orientation only: the imbalance price (reBAP) is calculated
@@ -49,16 +49,16 @@ from  = "2025-10-02T18:45:00+02:00"
 to    = "2025-10-02T19:30:00+02:00"
 ```
 
-Release in *Buch*, advance the clock into the evening — at 18:46 *Jetzt* already names Kiel and proposes
+Release in *Book*, advance the clock into the evening — at 18:46 *Now* already names Kiel and proposes
 what to buy back ([Imbalance](@/imbalance.md)) — (`n` or
 `POST /api/v1/sandbox/clock/advance {"to":"2025-10-02T19:15:00+02:00"}`): Pool Nord is about 7.5 MWh
-short and *Meldungen* has the alarm. With real devices flexpool only measures — it never sends a
+short and *Alarms* has the alarm. With real devices flexpool only measures — it never sends a
 setpoint.
 
 ## API
 
 ```sh
-curl -s localhost:8080/api/v1/book/day-ahead/delivery | jq '.pools[] | {name, short_mwh, value_eur}'
+curl -s localhost:8380/api/v1/book/day-ahead/delivery | jq '.pools[] | {name, short_mwh, value_eur}'
 ```
 
 Per pool and completed unit: `scheduled_mw`, `measured_mw`, `share`, `deviation_mwh`, `price`, and the

@@ -9,8 +9,8 @@ lede = "flexpool bündelt Batteriespeicher, Haushalte und Depots, plant sie gege
 demo_anchor = "mit-docker-drei-minuten"
 terminal_label = "Die Demo starten"
 terminal = """<span class="c">$</span> docker compose up -d --wait
-<span class="c">$</span> curl -s localhost:8080/healthz
-{"status":"ok","version":"0.5.0","service":"flexpoold"}
+<span class="c">$</span> curl -s localhost:8380/healthz
+{"status":"ok","version":"0.6.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run scenarios/demo.toml
 day       2025-10-02
 events
@@ -58,7 +58,7 @@ link = "@/delivery.md"
 
 [[extra.features]]
 title = "Lokaler Flexibilitätsmarkt"
-text = "Anfragen von Netzbetreibern werden zu Angeboten aus den Einheiten hinter dem Engpass. Jede Abrechnung wird nachgerechnet und ihr Digest verglichen, bevor sie gilt."
+text = "Anfragen von Netzbetreibern werden zu Angeboten aus den Einheiten hinter dem Engpass, zugestellt wie festgehalten, auch über Neustarts. Jede Abrechnung wird nachgerechnet, bevor sie gilt."
 link = "@/flexibility.md"
 
 [[extra.features]]
@@ -68,7 +68,7 @@ link = "@/alarms.md"
 
 [[extra.features]]
 title = "Agenten, nur lesend"
-text = "Fünfzehn MCP-Werkzeuge beantworten die Fragen der Leitwarte aus derselben API. Nichts, was ein Agent aufrufen kann, handelt, bietet an oder schaltet ein Gerät."
+text = "Nur lesende MCP-Werkzeuge beantworten die Fragen der Leitwarte aus derselben API. Nichts, was ein Agent aufrufen kann, handelt, bietet an oder schaltet ein Gerät."
 link = "@/agents.md"
 
 [[extra.flow]]
@@ -96,13 +96,13 @@ title = "Abrechnung"
 text = "nachgerechnet, Digest verglichen"
 
 [[extra.shots]]
-view = "buch"
+view = "book"
 title = "Buch und Lieferung"
 text = "Die Freigabe mit Prüfsumme, die Positionen nach der Auktion und der Fahrplan gegen gemessene Leistung – mit dem, was nachzuhandeln ist."
 alt = "Die Buch-Ansicht während der Lieferung: 68 freigegebene Gebote mit Prüfsumme, Positionen je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde."
 
 [[extra.shots]]
-view = "zeitstrahl"
+view = "timeline"
 title = "Zeitstrahl"
 text = "Day-Ahead-Preise auf einer Achse in Berliner Zeit, darunter der Prognosefächer, und jedes Modell über die letzten 14 Tage bewertet."
 alt = "Die Zeitstrahl-Ansicht: die Preise des Tages als Stufenlinie in den 50- und 80-%-Bändern der Prognose, die Gates als Marker und eine Tabelle, die drei Prognosemodelle bewertet."

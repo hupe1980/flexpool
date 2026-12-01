@@ -81,7 +81,7 @@ flexpool portfolio summary portfolio/demo    # Pools, Arten, MW, MWh
 flexpool portfolio demo /tmp/pf --assets 5000 --seed 7
 ```
 
-{{ <screenshot view="anlagen" alt="Anlagen: die zwei Pools mit Leistung und Energie und eine durchsuchbare Tabelle aus Speichern, Wärmepumpen, Ladepunkten und PV-Anlagen mit dem Status ihres letzten Werts." lang="de" /> }}
+{{ <screenshot view="assets" alt="Anlagen: die zwei Pools mit Leistung und Energie und eine durchsuchbare Tabelle aus Speichern, Wärmepumpen, Ladepunkten und PV-Anlagen mit dem Status ihres letzten Werts." lang="de" /> }}
 
 ## Ausliefern
 

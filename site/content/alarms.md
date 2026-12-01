@@ -6,7 +6,7 @@ description = "An alarm philosophy as rules (ISA-18.2 / EEMUA 191): one alarm pe
 An alarm in flexpool is something an operator must act on. Every alarm type says what happened, what
 it means if nobody acts, what to do, and how fast; everything else is an event in the history.
 
-{{ <screenshot view="meldungen" alt="Alarms: one medium alarm, 'Pool Nord: delivery deviates from the schedule', with the affected assets, the response time and the Acknowledge and Shelve buttons." eager={true} lang="en" /> }}
+{{ <screenshot view="alarms" alt="Alarms: one medium alarm, 'Pool Nord: delivery deviates from the schedule', with the affected assets, the response time and the Acknowledge and Shelve buttons." eager={true} lang="en" /> }}
 
 ## Alarm types
 
@@ -38,11 +38,13 @@ suppressed: one cause, one alarm.
 ## The journal
 
 Every alarm raised and cleared, every acknowledgement, shelving, note and handover acceptance — and
-every [trading event](@/book.md) (release, withdrawal, halt, resume) — is a line in the journal, each chained to the one before by SHA-256. Set `alarms.journal` to keep it in a
-file across restarts:
+every [trading event](@/book.md) (release, withdrawal, halt, resume) and every event the market
+[owes a receiver](@/flexibility.md#delivered-exactly-as-recorded) — is a line in the journal, each
+chained to the one before by SHA-256. It is flexpoold's system of record; there is no database. Set
+`journal.path` to keep it in a file across restarts (required with `events.webhooks`):
 
 ```sh
-FLEXPOOL_ALARMS_JOURNAL=/var/lib/flexpool/journal.jsonl flexpoold
+FLEXPOOL_JOURNAL_PATH=/var/lib/flexpool/journal.jsonl flexpoold
 flexpool alarms verify /var/lib/flexpool/journal.jsonl   # ✓ 1,204 records, chain intact
 ```
 
@@ -51,7 +53,7 @@ on it. In the sandbox the journal stays in memory.
 
 ## Handover
 
-*Übergabe* (<kbd>g</kbd> <kbd>u</kbd>) is generated from the journal: active alarms, shelved ones with
+*Handover* (<kbd>g</kbd> <kbd>u</kbd>) is generated from the journal: active alarms, shelved ones with
 their return time, what was raised and cleared during the shift, and the notes. The incoming operator
 accepts it — on the record. It prints cleanly.
 
@@ -60,7 +62,7 @@ accepts it — on the record. It prints cleanly.
 High and medium alarms (configurable) are sent to webhooks as [CloudEvents 1.0](https://cloudevents.io)
 signed per [Standard Webhooks](https://www.standardwebhooks.com) — what PagerDuty, Opsgenie or Teams
 integrations accept. A failed delivery is retried after 5 s, 30 s, 2 min, 10 min, 30 min, 1 h, 2 h and
-4 h; *Integrationen* lists every delivery and can send one again. The sandbox never pages.
+4 h; *Integrations* lists every delivery and can send one again. The sandbox never pages.
 
 ```sh
 flexpool alarms secret            # prints a whsec_… secret for the receiver and the configuration
@@ -86,7 +88,7 @@ export FLEXPOOL_ALARMS_DESK_URL=https://desk.example     # pages link to the ala
     "respond_minutes": 15,
     "since": "2025-10-01T10:08:01Z",
     "affected": 4,
-    "link": "https://desk.example/?view=meldungen&alarm=alarm.pool-availability/sued"
+    "link": "https://desk.example/?view=alarms&alarm=alarm.pool-availability/sued"
   }
 }
 ```
@@ -97,7 +99,7 @@ library verifies it. URLs must be HTTPS (HTTP only to loopback) and redirects ar
 
 ## Measured
 
-*Meldungen* shows the alarm system against its philosophy over the last 24 hours: alarms per 10
+*Alarms* shows the alarm system against its philosophy over the last 24 hours: alarms per 10
 minutes against the target of 1, the busiest 10 minutes and whether that was a flood (10 or more),
 alarms standing longer than 24 hours, and the most frequent ones — chattering ones marked.
 

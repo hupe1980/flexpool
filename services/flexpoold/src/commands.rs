@@ -209,6 +209,7 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
                 desk_url: Some(resolved.text("alarms.desk_url")).filter(|u| !u.is_empty()),
                 sandbox: sandbox.is_some(),
                 source: crate::event_source(&resolved),
+                durable: false,
             }) {
                 Ok(p) => Some(p),
                 Err(e) => {
@@ -217,10 +218,10 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
                 }
             }
         };
-        let journal = resolved.text("alarms.journal");
+        let journal = resolved.text("journal.path");
         let journal = (!journal.is_empty()).then(|| std::path::PathBuf::from(journal));
         if journal.is_some() && sandbox.is_some() {
-            tracing::warn!("alarms.journal is ignored in scenario mode: the sandbox journal stays in memory");
+            tracing::warn!("journal.path is ignored in scenario mode: the sandbox journal stays in memory");
         }
         let alarms = match telemetry
             .clone()
@@ -240,7 +241,7 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
             tokio::spawn(p.run());
         }
         // The flexibility market and erasure, over the portfolio (FX3, N6).
-        let (market, erasures) = match portfolio.as_ref().map(|(p, _)| crate::market_parts(&resolved, p, telemetry.clone(), sandbox.is_some())).transpose() {
+        let (market, erasures) = match portfolio.as_ref().map(|(p, _)| crate::market_parts(&resolved, p, telemetry.clone(), alarms.clone(), sandbox.is_some())).transpose() {
             Ok(Some((m, e, outbox))) => {
                 if let Some(o) = outbox {
                     tokio::spawn(o.run());
@@ -272,6 +273,26 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
                 return ExitCode::from(EXIT_BIND);
             }
         };
+        let ops = resolved.text("ops.listen");
+        if !ops.is_empty() {
+            let addr: std::net::SocketAddr = match ops.parse() {
+                Ok(a) => a,
+                Err(_) => {
+                    let _ = writeln!(std::io::stderr(), "✗ ops.listen: {ops:?} is not a socket address like 127.0.0.1:8381");
+                    return ExitCode::from(EXIT_CONFIG);
+                }
+            };
+            match tokio::net::TcpListener::bind(addr).await {
+                Ok(l) => {
+                    tracing::info!(listen = %addr, "operations listener: /livez, /readyz, /metrics");
+                    tokio::spawn(async move { axum::serve(l, crate::ops_routes()).await });
+                }
+                Err(e) => {
+                    let _ = writeln!(std::io::stderr(), "✗ cannot listen on {addr} (ops.listen): {e}");
+                    return ExitCode::from(EXIT_BIND);
+                }
+            }
+        }
         tracing::info!(listen = %config.listen, version = crate::VERSION, "flexpoold ready");
         let drained = flexpool_service::http::serve(
             listener,

@@ -30,7 +30,7 @@ use sha2::{Digest as _, Sha256};
 use utoipa::ToSchema;
 
 use crate::events::{self, Inbound, consumed};
-use crate::pager::Pager;
+use crate::outbox::{Outbox, Refused};
 use crate::profiles::erasure::{self, Action, Answer, Confirmation, Holding, Kind, Reference};
 
 /// The delivery days of offers that named any of the given asset ids.
@@ -80,7 +80,7 @@ struct ErasureState {
 pub struct Erasures {
     settings: Settings,
     portfolio: Arc<Portfolio>,
-    outbox: Option<Arc<Pager>>,
+    outbox: Option<Arc<Outbox>>,
     state: Mutex<ErasureState>,
 }
 
@@ -104,7 +104,7 @@ impl Erasures {
     pub fn new(
         settings: Settings,
         portfolio: Arc<Portfolio>,
-        outbox: Option<Arc<Pager>>,
+        outbox: Option<Arc<Outbox>>,
     ) -> Arc<Self> {
         Arc::new(Self {
             settings,
@@ -290,7 +290,16 @@ impl Erasures {
             in_home: false,
         })?;
         if let Some(outbox) = &self.outbox {
-            outbox.enqueue(&event, inbound.trace);
+            match outbox.emit(&event, inbound.trace) {
+                // Recorded before a restart: the confirmation is owed already (027).
+                Ok(()) | Err(Refused::Recorded(_)) => {}
+                Err(e) => {
+                    if final_answer {
+                        self.keep_pending(inbound);
+                    }
+                    return Err(format!("not confirmed: {e}"));
+                }
+            }
         }
         if final_answer {
             self.drop_pending(&inbound.source, &inbound.id);

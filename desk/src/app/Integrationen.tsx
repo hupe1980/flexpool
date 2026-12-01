@@ -6,6 +6,7 @@ import type { Live } from "../data/poll.ts";
 import type { ConnectionsView, ConnectionView, DeliveriesView } from "../data/schema.ts";
 import { berlinDateTime } from "../format/time.ts";
 import { type Catalogue, type Lang, locale, useT } from "../i18n/index.ts";
+import { DeliveryList } from "./Deliveries.tsx";
 import { ProblemView } from "./ProblemView.tsx";
 import { ageSecs } from "./parts.tsx";
 
@@ -57,10 +58,6 @@ function Outgoing({
   onResent: () => void;
 }) {
   if (!d) return null;
-  const word = (s: string) => {
-    const v = (t as unknown as Record<string, unknown>)[`delivery.${s}`];
-    return typeof v === "string" ? v : s;
-  };
   return (
     <section aria-labelledby="out-h" className="flex flex-col gap-2">
       <h2 id="out-h" className="m-0 text-lg font-semibold">
@@ -81,33 +78,15 @@ function Outgoing({
       {d.webhooks.length > 0 && d.deliveries.length === 0 ? (
         <p className="m-0 text-sm text-[var(--text-2)]">{t["int.out.empty"]}</p>
       ) : null}
-      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
-        {d.deliveries.map((x) => (
-          <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span
-              className={`font-medium ${x.status === "failed" || x.status === "dropped" ? "text-[var(--p1)]" : x.status === "delivered" ? "text-[var(--done)]" : ""}`}
-            >
-              {word(x.status)}
-            </span>
-            <span className="font-mono text-xs">{x.alarm}</span>
-            <span className="text-[var(--text-2)]">{x.event_type.split(".").pop()}</span>
-            <span className="text-[var(--text-2)]">{t["int.out.attempts"](x.attempts)}</span>
-            <span className="text-[var(--text-2)]">
-              {berlinDateTime(new Date(x.created_at * 1000).toISOString(), loc)}
-            </span>
-            {x.last_error ? <span className="text-[var(--text-2)]">{x.last_error}</span> : null}
-            {x.status === "failed" || x.status === "delivered" || x.status === "dropped" ? (
-              <button
-                type="button"
-                onClick={() => void api.resend(x.id).then(onResent)}
-                className="text-[var(--accent)]"
-              >
-                {t["int.out.resend"]}
-              </button>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+      <DeliveryList
+        t={t}
+        loc={loc}
+        deliveries={d.deliveries}
+        label={(x) => `${x.alarm} · ${x.event_type.split(".").pop()}`}
+        canResend={(x) => ["failed", "delivered", "dropped"].includes(x.status)}
+        resend={api.resend}
+        onResent={onResent}
+      />
     </section>
   );
 }

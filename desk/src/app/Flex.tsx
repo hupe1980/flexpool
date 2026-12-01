@@ -6,6 +6,7 @@ import type { Problem } from "../data/api.ts";
 import { api } from "../data/api.ts";
 import { usePoll } from "../data/poll.ts";
 import type {
+  Delivery,
   ErasureView,
   FlexOfferView,
   FlexOrderView,
@@ -17,6 +18,7 @@ import { amount, euros } from "../format/number.ts";
 import { berlinDateTime, berlinTime, ispStart } from "../format/time.ts";
 import type { Catalogue } from "../i18n/index.ts";
 import { type Lang, locale, useT } from "../i18n/index.ts";
+import { DeliveryList } from "./Deliveries.tsx";
 import { ProblemView } from "./ProblemView.tsx";
 
 type Props = { lang: Lang; clockNow: string | undefined };
@@ -58,12 +60,13 @@ export function Flex({ lang, clockNow }: Props) {
   const t = useT();
   const loc = locale(lang);
   const fetchAll = useCallback(async () => {
-    const [requests, offers, orders, settlements, erasures] = await Promise.all([
+    const [requests, offers, orders, settlements, erasures, deliveries] = await Promise.all([
       api.flexRequests(),
       api.flexOffers(),
       api.flexOrders(),
       api.flexSettlements(),
       api.erasures(),
+      api.flexDeliveries(),
     ]);
     if (!requests.ok) return requests;
     return {
@@ -74,6 +77,7 @@ export function Flex({ lang, clockNow }: Props) {
         orders: orders.ok ? orders.data : [],
         settlements: settlements.ok ? settlements.data : [],
         erasures: erasures.ok ? erasures.data : [],
+        deliveries: deliveries.ok ? deliveries.data : [],
       },
     };
   }, []);
@@ -97,13 +101,21 @@ export function Flex({ lang, clockNow }: Props) {
     [m?.requests],
   );
   const pending = (m?.erasures ?? []).filter((e) => e.status === "action-required");
+  const failed = (m?.deliveries ?? []).filter((d) => d.status === "failed").length;
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6">
       <div>
-        <h1 tabIndex={-1} className="m-0 text-2xl font-semibold tracking-tight">
-          {t["flex.heading"]}
-        </h1>
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h1 tabIndex={-1} className="m-0 text-2xl font-semibold tracking-tight">
+            {t["flex.heading"]}
+          </h1>
+          {failed > 0 ? (
+            <a href="#flex-out-h" className="text-sm font-medium text-[var(--p1)]">
+              {t["flex.out.failed"](failed)}
+            </a>
+          ) : null}
+        </div>
         <p className="m-0 mt-1 text-sm text-[var(--text-2)]">{t["flex.lede"]}</p>
       </div>
       {market.problem && !m ? <ProblemView problem={market.problem} /> : null}
@@ -121,6 +133,9 @@ export function Flex({ lang, clockNow }: Props) {
           onSend={(offer) => setSending({ req: r, offer })}
         />
       ))}
+      {m && m.deliveries.length > 0 ? (
+        <Outbox t={t} loc={loc} deliveries={m.deliveries} onResent={() => void refresh()} />
+      ) : null}
       {sending ? (
         <SendDialog
           t={t}
@@ -634,5 +649,43 @@ function SendDialog({
         </button>
       </div>
     </dialog>
+  );
+}
+
+/** What the market sent and where each delivery stands; recorded in the journal, so a restart
+ * neither loses nor repeats it. A failed one can be sent again, with the same id and bytes. */
+function Outbox({
+  t,
+  loc,
+  deliveries,
+  onResent,
+}: {
+  t: Catalogue;
+  loc: string;
+  deliveries: Delivery[];
+  onResent: () => void;
+}) {
+  const kind = (d: Delivery) => {
+    const v = (t as unknown as Record<string, unknown>)[
+      `flex.out.type.${d.event_type.split(".").at(-2)}`
+    ];
+    return typeof v === "string" ? v : d.event_type;
+  };
+  return (
+    <section aria-labelledby="flex-out-h" className="flex flex-col gap-2">
+      <h2 id="flex-out-h" className="m-0 text-lg font-semibold">
+        {t["flex.out"]}
+      </h2>
+      <p className="m-0 max-w-3xl text-sm text-[var(--text-2)]">{t["flex.out.lede"]}</p>
+      <DeliveryList
+        t={t}
+        loc={loc}
+        deliveries={deliveries}
+        label={(d) => `${kind(d)} · ${d.alarm || d.event_id}`}
+        canResend={(d) => d.status === "failed"}
+        resend={api.flexResend}
+        onResent={onResent}
+      />
+    </section>
   );
 }

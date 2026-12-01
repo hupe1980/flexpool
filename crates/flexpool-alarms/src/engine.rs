@@ -10,6 +10,7 @@ use serde::Serialize;
 use time::Date;
 
 use crate::journal::{Body, Journal, Kind, Record};
+use crate::outbox::{Conflict, Obligations};
 
 /// Longest note, characters (SR-008).
 pub const MAX_NOTE: usize = 2_000;
@@ -196,6 +197,17 @@ pub enum Action {
     },
 }
 
+/// Why an outbox record was not written.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum DeliveryError {
+    /// It contradicts what the journal holds.
+    #[error("{0}")]
+    Conflict(Conflict),
+    /// The journal could not be written; nothing changed.
+    #[error("the journal could not be written, nothing changed: {0}")]
+    Storage(String),
+}
+
 /// Trading is halted (the kill switch, 009) — folded from the journal.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Halt {
@@ -243,6 +255,9 @@ pub struct Engine {
     observing_since: Option<i64>,
     /// The kill switch: kept as state so it survives records leaving the in-memory window.
     halt: Option<Halt>,
+    /// What the outbox owes its receivers: kept as state, so an obligation outlives the
+    /// in-memory window of the journal.
+    obligations: Obligations,
     journal: Journal,
 }
 
@@ -261,6 +276,29 @@ impl Engine {
     /// Dates no raise before `t`: the instant the engine started watching (start-up, scenario start).
     pub fn observe_from(&mut self, t: i64) {
         self.observing_since = Some(t);
+    }
+
+    /// What the outbox owes its receivers.
+    #[must_use]
+    pub const fn obligations(&self) -> &Obligations {
+        &self.obligations
+    }
+
+    /// Records an outbox fact (`owed`, `delivered`, `failed`) written by the daemon, not by an
+    /// operator. Checked first: an id keeps its digest, an outcome answers what is owed.
+    ///
+    /// # Errors
+    /// The [`Conflict`], or the sink's error when the journal cannot be written.
+    pub fn record_delivery(&mut self, body: Body, sink: Sink<'_>) -> Result<Record, DeliveryError> {
+        if !body.kind.is_some_and(Kind::is_delivery) {
+            return Err(DeliveryError::Conflict(Conflict::Malformed(
+                "not an outbox kind",
+            )));
+        }
+        self.obligations
+            .check(&body)
+            .map_err(DeliveryError::Conflict)?;
+        self.record(body, sink).map_err(DeliveryError::Storage)
     }
 
     /// Whether trading is halted, by whom and why.
@@ -306,6 +344,7 @@ impl Engine {
                 });
             }
             Some(Kind::Resumed) => self.halt = None,
+            Some(Kind::Owed | Kind::Delivered | Kind::Failed) => self.obligations.apply(r),
             _ => {}
         }
         let Some(id) = b.alarm.clone() else { return };
@@ -381,7 +420,10 @@ impl Engine {
                 }
             }
             Some(
-                Kind::Note
+                Kind::Owed
+                | Kind::Delivered
+                | Kind::Failed
+                | Kind::Note
                 | Kind::HandoverAccepted
                 | Kind::Released
                 | Kind::Withdrawn

@@ -39,6 +39,14 @@ pub enum Kind {
     Halted,
     /// A trader resumed trading; `text` is the reason.
     Resumed,
+    /// An event is owed to `receivers` with exactly the bytes whose SHA-256 is `digest`; `text`
+    /// is its type. Again for one receiver when a person resends it.
+    Owed,
+    /// `receiver` accepted `event` with HTTP `status`.
+    Delivered,
+    /// `event` did not reach `receiver`: out of retries, or the spooled bytes were missing or
+    /// altered; `status` is the last HTTP status, if any, `text` the reason.
+    Failed,
 }
 
 impl Kind {
@@ -49,6 +57,12 @@ impl Kind {
             self,
             Self::Released | Self::Withdrawn | Self::Halted | Self::Resumed
         )
+    }
+
+    /// A fact of the outbox: what is owed to a receiver and what came of it.
+    #[must_use]
+    pub const fn is_delivery(self) -> bool {
+        matches!(self, Self::Owed | Self::Delivered | Self::Failed)
     }
 }
 
@@ -77,6 +91,21 @@ pub struct Body {
     /// Affected assets (raised).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub affected: Option<u32>,
+    /// The event's id (outbox records). Never its bytes: they may name a person (Art. 17 GDPR).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub event: Option<String>,
+    /// `sha256:<hex>` of the event's exact bytes (owed).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub digest: Option<String>,
+    /// The receivers it is owed to, by key — never a URL, which may carry a credential (owed).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub receivers: Option<Vec<String>>,
+    /// One receiver, by key (delivered, failed).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub receiver: Option<String>,
+    /// The receiver's HTTP status (delivered, failed).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub status: Option<u16>,
 }
 
 /// A chained record, one JSON line in the journal file.

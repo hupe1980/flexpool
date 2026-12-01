@@ -9,8 +9,8 @@ lede = "flexpool pools batteries, homes and depots, plans them against day-ahead
 demo_anchor = "with-docker-three-minutes"
 terminal_label = "Running the demo"
 terminal = """<span class="c">$</span> docker compose up -d --wait
-<span class="c">$</span> curl -s localhost:8080/healthz
-{"status":"ok","version":"0.5.0","service":"flexpoold"}
+<span class="c">$</span> curl -s localhost:8380/healthz
+{"status":"ok","version":"0.6.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run scenarios/demo.toml
 day       2025-10-02
 events
@@ -58,7 +58,7 @@ link = "@/delivery.md"
 
 [[extra.features]]
 title = "Local flexibility market"
-text = "Requests from grid operators become offers built from the units behind the congestion point. Every settlement is recomputed and its digest compared before it is accepted."
+text = "Requests from grid operators become offers built from the units behind the congestion point, delivered exactly as recorded, also across restarts. Every settlement is recomputed before it is accepted."
 link = "@/flexibility.md"
 
 [[extra.features]]
@@ -68,7 +68,7 @@ link = "@/alarms.md"
 
 [[extra.features]]
 title = "Agents, read-only"
-text = "Fifteen MCP tools answer the desk's questions from the same API. Nothing an agent can call trades, offers or switches a device."
+text = "Read-only MCP tools answer the desk's questions from the same API. Nothing an agent can call trades, offers or switches a device."
 link = "@/agents.md"
 
 [[extra.flow]]
@@ -96,13 +96,13 @@ title = "Settle"
 text = "recomputed, digest compared"
 
 [[extra.shots]]
-view = "buch"
+view = "book"
 title = "Book and delivery"
 text = "The release with its digest, positions after the auction, and the Fahrplan against measured power, with what to trade back."
 alt = "The Book view during delivery: 68 released orders with their digest, positions per pool, and a battery trip in Pool Nord with buy proposals for the next hour."
 
 [[extra.shots]]
-view = "zeitstrahl"
+view = "timeline"
 title = "Timeline"
 text = "Day-ahead prices on one Berlin-time axis, the forecast fan beneath them, and every model scored over the last 14 days."
 alt = "The Timeline view: the day's prices as a step line inside the forecast's 50 % and 80 % bands, the gates as markers, and a table scoring three forecast models."
@@ -127,8 +127,8 @@ from memory:
   quarter hour, including the 92- and 100-quarter days.
 - **Grid first.** Grid and safety limits are hard constraints. No price buys them back.
 - **Simulation first.** Every feature runs against replayed market days before a real one.
-- **Explainable.** *Warum?* on every order, and *Nachrechnen* recomputes any release from
-  its journal record alone.
+- **Explainable.** *Why?* on every order, and *Recompute* replays any release from its
+  journal record alone.
 - **Interoperable.** REST with OpenAPI, CloudEvents with published schemas, signed webhooks
   and MCP. Each one follows the [Open Utility Stack's](https://hupe1980.github.io/open-utility-stack/)
   conventions, so any platform that follows them can take the other side.

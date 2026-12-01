@@ -1,5 +1,5 @@
 # flexpool — a demonstration, not a deployment.
-#   docker compose up -d --wait    →  http://localhost:8080/healthz
+#   docker compose up -d --wait    →  http://localhost:8380/healthz
 name: flexpool
 
 services:
@@ -11,7 +11,7 @@ services:
     image: flexpool/flexpoold:dev
     # Loopback only: nothing outside this machine can reach the daemon (workspace/SR-004).
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8380:8380"
     environment:
       # Sandbox: replay the bundled demo day on a test clock.
       FLEXPOOL_SANDBOX_SCENARIO: /usr/share/flexpool/scenarios/demo.toml
@@ -28,7 +28,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     healthcheck:
-      test: ["CMD", "/usr/local/bin/daemon", "health", "--url", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "/usr/local/bin/daemon", "health", "--url", "http://127.0.0.1:8380/healthz"]
       interval: 5s
       timeout: 3s
       retries: 10

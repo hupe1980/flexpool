@@ -3,7 +3,7 @@
 # Each key can be overridden by FLEXPOOL_<KEY> (dots → underscores), e.g. FLEXPOOL_HTTP_LISTEN.
 
 [http]
-listen                   = "127.0.0.1:8080"   # loopback by default; name another address explicitly
+listen                   = "127.0.0.1:8380"   # loopback by default; name another address explicitly
 body_limit_bytes         = 1048576
 request_timeout_secs     = 30
 header_read_timeout_secs = 10
@@ -23,12 +23,20 @@ base_url = "https://hupe1980.github.io/flexpool"
 scenario     = ""       # a scenario file replays a market day on a test clock (empty: off)
 allow_remote = false    # scenario mode on a non-loopback address needs this set explicitly
 
+[journal]
+# The system of record: alarms, trading events, decision records and what the market owes its
+# receivers, as append-only JSON Lines chained by SHA-256 (`flexpool alarms verify` checks it).
+# Undelivered market events wait in `outbox/` beside it. Required with events.webhooks; always in
+# memory in scenario mode.
+path = ""               # e.g. "/var/lib/flexpool/journal.jsonl" (empty: in memory)
+
 [events]
 # The CloudEvents source: a URI naming this deployment, so source + id is unique across the
 # stack. Required once events are sent (paging, the flexibility market, erasure confirmations).
 source = ""             # e.g. "https://estate.example/tenants/swm/flexpool"
-# Where the market's events go (flexibility offers, erasure confirmations), signed with Standard
-# Webhooks; https://, or http:// to loopback.
+# Where the market's events go (D-Prognoses, offers, erasure confirmations), signed with Standard
+# Webhooks; https://, or http:// to loopback. Needs journal.path: each event is recorded before it
+# leaves and delivered exactly as recorded, also after a restart.
 webhooks       = ""     # comma-separated URLs
 webhook_secret = ""     # whsec_…; `flexpool alarms secret` makes one
 # Secrets that may sign events sent to POST /api/v1/events (flex-request@1, flex-order@1,

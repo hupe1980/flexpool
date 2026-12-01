@@ -9,7 +9,7 @@ die Freigabe ist der Datensatz, den ein Marktzugang senden wird.
 
 ## Im Desk
 
-{{ <screenshot view="buch" alt="Buch während der Lieferung: die Freigabe von 68 Geboten mit Prüfsumme, die Positionen nach der Auktion je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde." eager={true} lang="de" /> }}
+{{ <screenshot view="book" alt="Buch während der Lieferung: die Freigabe von 68 Geboten mit Prüfsumme, die Positionen nach der Auktion je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde." eager={true} lang="de" /> }}
 
 *Buch* (<kbd>g</kbd> <kbd>b</kbd>):
 
@@ -19,7 +19,7 @@ die Freigabe ist der Datensatz, den ein Marktzugang senden wird.
 - **Freigabe** — ein Knopf, nur aktiv, wenn jede Prüfung erfüllt ist. Die Freigabe nennt wer, wann,
   den Plan, die Energie und den höchsten möglichen Einkauf sowie eine SHA-256-Prüfsumme der genauen
   Gebote. *Nachrechnen* berechnet sie allein aus dem Journal-Eintrag neu
-  ([Begründung](@/begruendung.de.md)).
+  ([Begründung](@/explanations.de.md)).
 - **Der Kill-Switch** — *Handel anhalten*, immer erreichbar, mit Begründung. Ein rotes Band erscheint
   auf jeder Ansicht; freigegebene Gebote mit offenem Gate werden zurückgezogen; keine Freigabe ist
   möglich, bis jemand fortsetzt, wieder mit Begründung. Zurückgezogene Gebote bleiben zurückgezogen.

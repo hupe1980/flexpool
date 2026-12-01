@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 // In dev the Vite server proxies the daemon's public API; `--mode fixtures` needs no daemon.
-const daemon = process.env.DESK_DAEMON ?? "http://127.0.0.1:8080";
+const daemon = process.env.DESK_DAEMON ?? "http://127.0.0.1:8380";
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],

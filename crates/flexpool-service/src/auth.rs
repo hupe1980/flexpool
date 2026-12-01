@@ -8,7 +8,7 @@
 //! - Every other request needs `Authorization: Bearer <token>` whose SHA-256 is configured in
 //!   `auth.token_hashes`; comparison is constant-time. Only hashes are ever configured.
 //!
-//! `/healthz` stays open for container health checks.
+//! `/healthz`, `/livez` and `/readyz` stay open for container health checks.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -294,7 +294,8 @@ pub async fn authenticate(
     request: Request,
     next: Next,
 ) -> Response {
-    if request.uri().path() == "/healthz" {
+    // Probes stay open for the orchestrator (OPS-1); /metrics is authenticated like the API.
+    if matches!(request.uri().path(), "/healthz" | "/livez" | "/readyz") {
         return next.run(request).await;
     }
     if let Some(why) = auth.refuse_origin(&request) {

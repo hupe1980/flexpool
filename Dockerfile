@@ -29,9 +29,9 @@ COPY scenarios /usr/share/flexpool/scenarios
 COPY portfolio /usr/share/flexpool/portfolio
 COPY --from=desk /src/desk/dist /usr/share/flexpool/desk
 # Inside the container the daemon listens on all interfaces; compose publishes it on loopback only (workspace/SR-004).
-ENV FLEXPOOL_HTTP_LISTEN=0.0.0.0:8080 \
+ENV FLEXPOOL_HTTP_LISTEN=0.0.0.0:8380 \
     FLEXPOOL_LOG_FORMAT=json \
     FLEXPOOL_DESK_DIR=/usr/share/flexpool/desk
-EXPOSE 8080
+EXPOSE 8380
 USER nonroot:nonroot
 ENTRYPOINT ["/usr/local/bin/daemon"]

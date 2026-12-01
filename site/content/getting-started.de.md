@@ -8,15 +8,15 @@ description = "flexpoold in drei Minuten mit Docker starten, danach aus dem Quel
 ```sh
 git clone https://github.com/hupe1980/flexpool && cd flexpool
 docker compose up -d --wait
-curl -s localhost:8080/healthz
+curl -s localhost:8380/healthz
 # {"status":"ok","version":"0.5.0","service":"flexpoold"}
 ```
 
-Der Dienst lauscht nur auf `127.0.0.1:8080`. Jede Antwort trägt eine `x-request-id`; jeder Fehler
+Der Dienst lauscht nur auf `127.0.0.1:8380`. Jede Antwort trägt eine `x-request-id`; jeder Fehler
 ist ein [Problem-Dokument](@/problems/_index.de.md), dessen `type` auf die erklärende Seite verweist.
 
 ```sh
-curl -si localhost:8080/gibt-es-nicht
+curl -si localhost:8380/gibt-es-nicht
 # HTTP/1.1 404 Not Found
 # content-type: application/problem+json
 docker compose down
@@ -24,14 +24,14 @@ docker compose down
 
 Der Demo-Stack spielt einen Markttag auf einer Testuhr nach — siehe [Sandbox und Szenarien](@/sandbox.de.md).
 
-{{ <screenshot view="lage" alt="Lage: die offene Meldung, die Verbindung zu flexpoold, das Sandbox-Szenario, das nächste Gate mit Restzeit und Einspeisung, Bezug und gespeicherte Energie des Portfolios." dark={true} lang="de" /> }}
+{{ <screenshot view="overview" alt="Lage: die offene Meldung, die Verbindung zu flexpoold, das Sandbox-Szenario, das nächste Gate mit Restzeit und Einspeisung, Bezug und gespeicherte Energie des Portfolios." dark={true} lang="de" /> }}
 
 ## Aus dem Quellcode
 
 Mit Rust 1.100 und [`just`](https://just.systems):
 
 ```sh
-just run                 # flexpoold auf 127.0.0.1:8080
+just run                 # flexpoold auf 127.0.0.1:8380
 just ci                  # das vollständige Gate
 ```
 

@@ -23,7 +23,7 @@ feed-in) at the congestion point.
 
 ## In the desk
 
-*Flexibilität* (`g f`) shows each request as a conversation: request, draft, sent, order,
+*Flexibility* (`g f`) shows each request as a conversation: request, draft, sent, order,
 settlement. Each card has the requested band against the offered deviation per quarter hour,
 the share that fits and why, and the verdict on the settlement with the differing quarter
 hour marked.
@@ -74,8 +74,8 @@ A plan already sent for the congestion point and day is not sent again; a change
 as the next `revision`.
 
 ```sh
-curl -s localhost:8080/api/v1/flex/requests     # requests, and the offer drafted for each
-curl -s localhost:8080/api/v1/flex/offers       # drafts and sent offers, with their split per battery
+curl -s localhost:8380/api/v1/flex/requests     # requests, and the offer drafted for each
+curl -s localhost:8380/api/v1/flex/offers       # drafts and sent offers, with their split per battery
 ```
 
 ## A person sends the offer
@@ -83,7 +83,7 @@ curl -s localhost:8080/api/v1/flex/offers       # drafts and sent offers, with t
 An offer commits a price, so it is a person's decision, not an agent's:
 
 ```sh
-curl -s -X POST localhost:8080/api/v1/flex/offers/<message-id>/send
+curl -s -X POST localhost:8380/api/v1/flex/offers/<message-id>/send
 ```
 
 flexpoold refuses to send an offer twice, after its request expired, or once a higher
@@ -93,6 +93,33 @@ the revision it answered, and a revision that is not higher is refused. The offe
 `events.webhooks` as `flex-offer@1`, signed with Standard Webhooks. It carries the
 request's chain as `correlationid` and `causationid`, and the trace that started the
 chain as `traceparent`.
+
+## Delivered exactly as recorded
+
+What leaves for a grid operator or an energy manager — the D-Prognosis, the offer, an erasure
+confirmation — is recorded in the [journal](@/alarms.md#the-journal) before it leaves: its id, its
+type, the SHA-256 of its exact bytes and the receivers, each named by a key derived from its URL
+(never the URL: it may carry a credential). The bytes wait in `outbox/` beside the journal until
+every receiver has them; each answer is a journal record too.
+
+- **A restart loses nothing.** flexpoold queues every event the journal still owes, with the
+  spooled bytes, and refuses to send bytes whose SHA-256 differs from the record.
+- **Nothing is sent twice under one id.** An offer recorded as sent is refused after a restart
+  (`409`); a D-Prognosis whose revision is recorded goes out as the next revision.
+- **Nothing is dropped.** With 1,000 deliveries waiting, sending is refused (`503`) and the offer
+  stays a draft.
+- **A failure is loud.** After the last of eight retries (about 7.7 hours) the delivery is recorded
+  as failed. *Flexibility* counts failures by its title and lists every delivery under
+  *Sent*; *Send again* records the event as owed again and sends the same bytes:
+
+```sh
+curl -s localhost:8380/api/v1/flex/deliveries
+curl -s -X POST localhost:8380/api/v1/flex/deliveries/resend -d '{"id": 7}' -H 'content-type: application/json'
+```
+
+The journal never holds the bytes: an erasure confirmation names a person, and the journal is never
+rewritten. Once delivered, the spool file is gone. `events.webhooks` therefore needs `journal.path`;
+without it flexpoold does not start.
 
 ## Orders
 
@@ -121,7 +148,7 @@ digest is SHA-256 over the RFC 8785 canonical JSON of the document without its
 `settlement_digest`.
 
 ```sh
-curl -s localhost:8080/api/v1/flex/settlements
+curl -s localhost:8380/api/v1/flex/settlements
 ```
 
 ## Try it in the sandbox
@@ -151,7 +178,8 @@ devices), so the settlement shows the whole offer as deficiency.
 | `flex.domain` | — | Our UFTP domain, the sender of offers (empty: no offers) |
 | `flex.price_eur_per_mwh` | `150` | Offer price per MWh of offered flexibility |
 | `flex.min_activation_factor` | `1` | The smallest share the operator may order, 0 to 1 |
-| `events.webhooks`, `events.webhook_secret` | — | Where offers go, and the secret that signs them |
+| `events.webhooks`, `events.webhook_secret` | — | Where offers go, and the secret that signs them; needs `journal.path` |
 | `events.inbound_secrets` | — | Secrets that may sign events sent to flexpool |
 
-State is held in memory, the newest 500 of each kind: a restart forgets drafts and verdicts.
+Requests, drafts and verdicts are held in memory, the newest 500 of each kind: a restart forgets
+them. What was sent is in the journal.

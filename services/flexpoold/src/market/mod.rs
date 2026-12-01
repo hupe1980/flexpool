@@ -8,9 +8,9 @@
 //!
 //! Events arrive at `POST /api/v1/events`, signed with Standard Webhooks and behind the
 //! daemon's authentication (G8). They are selected by `dataschema` alone (G2), refused without
-//! a known classification (CE-6), and deduplicated on `source` + `id` (CE-1). State is held in
-//! memory: a restart forgets drafts and verdicts, and the operator's resend is deduplicated
-//! again from then on.
+//! a known classification (CE-6), and deduplicated on the authenticated sender, `source` and `id`
+//! (CE-1); the sender is the key of the secret whose signature verified. Requests, drafts and
+//! verdicts are held in memory; what was sent is in the journal ([`crate::outbox`]).
 
 pub mod offer;
 pub mod verify;
@@ -36,10 +36,13 @@ use serde_json::Value;
 use utoipa::ToSchema;
 
 use crate::events::{self, Inbound, consumed};
-use crate::pager::Pager;
+use crate::outbox::{Outbox, Refused};
 use crate::profiles::flex::{self, Baseline, FlexOffer, FlexOrder, FlexRequest};
 use crate::telemetry::Telemetry;
 use verify::{Inputs, Verdict};
+
+/// The highest D-Prognosis revision tried for one congestion point, day and grid operator.
+const MAX_REVISION: u64 = 10_000;
 
 /// The largest request body of inbound events.
 pub const MAX_EVENTS_BYTES: usize = 1024 * 1024;
@@ -84,7 +87,10 @@ pub enum RequestStatus {
 
 /// The most entries of each kind the market keeps; the oldest closed go first (SR-009).
 pub const MAX_ENTRIES: usize = 500;
-/// The most `source` + `id` pairs remembered for deduplication.
+/// The authenticated sender's key, `source` and `id`: what an inbound event is deduplicated on.
+type SeenKey = (String, String, String);
+
+/// The most (sender, `source`, `id`) keys remembered for deduplication.
 pub const MAX_SEEN: usize = 10_000;
 
 #[derive(Debug, Clone)]
@@ -151,8 +157,8 @@ struct SettlementRecord {
 #[derive(Debug, Default)]
 struct MarketState {
     next: u64,
-    seen: HashSet<(String, String)>,
-    seen_order: std::collections::VecDeque<(String, String)>,
+    seen: HashSet<SeenKey>,
+    seen_order: std::collections::VecDeque<SeenKey>,
     requests: BTreeMap<String, RequestRecord>,
     offers: BTreeMap<String, OfferRecord>,
     orders: BTreeMap<String, OrderRecord>,
@@ -166,8 +172,9 @@ pub struct Market {
     settings: Settings,
     portfolio: Arc<Portfolio>,
     telemetry: Option<Arc<Telemetry>>,
-    outbox: Option<Arc<Pager>>,
-    inbound: Vec<standardwebhooks::Webhook>,
+    outbox: Option<Arc<Outbox>>,
+    /// Inbound secrets with the key that names their sender.
+    inbound: Vec<(String, standardwebhooks::Webhook)>,
     erasure: Option<Arc<crate::erasure::Erasures>>,
     sandbox: bool,
     /// The sandbox DSO's secret: it signs with it, the endpoint verifies it (SR-012).
@@ -226,7 +233,7 @@ impl MarketState {
         self.next
     }
 
-    fn remember(&mut self, key: (String, String)) {
+    fn remember(&mut self, key: SeenKey) {
         if self.seen.insert(key.clone()) {
             self.seen_order.push_back(key);
         }
@@ -316,8 +323,8 @@ impl Market {
         settings: Settings,
         portfolio: Arc<Portfolio>,
         telemetry: Option<Arc<Telemetry>>,
-        outbox: Option<Arc<Pager>>,
-        inbound: Vec<standardwebhooks::Webhook>,
+        outbox: Option<Arc<Outbox>>,
+        inbound: Vec<(String, standardwebhooks::Webhook)>,
         erasure: Option<Arc<crate::erasure::Erasures>>,
         sandbox: bool,
     ) -> Arc<Self> {
@@ -536,12 +543,18 @@ impl Market {
             .collect()
     }
 
-    /// Verifies Standard Webhooks headers for `body` against any configured secret.
-    fn signed(&self, headers: &HeaderMap, body: &[u8]) -> bool {
+    /// The sender whose secret verifies the Standard Webhooks headers for `body`, if any.
+    fn signed(&self, headers: &HeaderMap, body: &[u8]) -> Option<String> {
         self.inbound
             .iter()
-            .chain(&self.sandbox_key)
-            .any(|w| w.verify(body, headers).is_ok())
+            .find(|(_, w)| w.verify(body, headers).is_ok())
+            .map(|(k, _)| k.clone())
+            .or_else(|| {
+                self.sandbox_key
+                    .as_ref()
+                    .filter(|w| w.verify(body, headers).is_ok())
+                    .map(|_| "sandbox".to_owned())
+            })
     }
 
     /// What `POST /api/v1/events` does: verify the signature, then accept the events. The
@@ -554,13 +567,13 @@ impl Market {
         headers: &HeaderMap,
         body: &[u8],
     ) -> Result<Outcomes, ClientError> {
-        if !self.signed(headers, body) {
+        let Some(sender) = self.signed(headers, body) else {
             return Err(ClientError::new(
                 ErrorCode::Unauthorized,
                 "the events carry no valid Standard Webhooks signature (G8)",
             ));
-        }
-        match self.receive(body) {
+        };
+        match self.receive(&sender, body) {
             Ok(o) if !o.events.is_empty() && o.events.iter().all(|e| e.outcome == "refused") => {
                 let reasons: Vec<String> = o.events.iter().map(|e| e.detail.clone()).collect();
                 Err(ClientError::new(
@@ -573,19 +586,19 @@ impl Market {
         }
     }
 
-    /// Accepts the events in `body` (one structured event or a batch array).
-    pub fn receive(&self, body: &[u8]) -> Result<Outcomes, String> {
+    /// Accepts the events in `body` (one structured event or a batch array) from `sender`.
+    pub fn receive(&self, sender: &str, body: &[u8]) -> Result<Outcomes, String> {
         let value: Value = serde_json::from_slice(body).map_err(|e| format!("not JSON: {e}"))?;
         let list = match value {
             Value::Array(items) => items,
             one => vec![one],
         };
         Ok(Outcomes {
-            events: list.iter().map(|e| self.one(e)).collect(),
+            events: list.iter().map(|e| self.one(sender, e)).collect(),
         })
     }
 
-    fn one(&self, event: &Value) -> Outcome {
+    fn one(&self, sender: &str, event: &Value) -> Outcome {
         let inbound = match events::accept(event) {
             Ok(i) => i,
             Err(e) => return Outcome::refused(event.get("id").and_then(Value::as_str), e),
@@ -612,12 +625,16 @@ impl Market {
             "link.traceparent" = inbound.trace.map(|t| t.traceparent()).unwrap_or_default(),
         );
         let _entered = span.enter();
-        let key = (inbound.source.clone(), inbound.id.clone());
+        let key = (
+            sender.to_owned(),
+            inbound.source.clone(),
+            inbound.id.clone(),
+        );
         if lock(&self.state).seen.contains(&key) {
             return Outcome {
                 id: Some(inbound.id),
                 outcome: "duplicate",
-                detail: "already received from this source (CE-1)".into(),
+                detail: "already received from this sender and source (CE-1)".into(),
             };
         }
         let result = match inbound.dataschema {
@@ -980,6 +997,14 @@ impl Market {
                 format!("offer {id} was withdrawn"),
             ));
         }
+        let offer_event = o
+            .event
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if let Some(at) = self.outbox.as_ref().and_then(|x| x.recorded(offer_event)) {
+            return Err(Refused::Recorded(at).client_error(&format!("offer {id}")));
+        }
         if o.status == OfferStatus::Sent {
             return Err(ClientError::new(
                 ErrorCode::Conflict,
@@ -1010,9 +1035,7 @@ impl Market {
             .requests
             .get(&request)
             .map(|r| (r.correlation_id.clone(), r.event_id.clone()));
-        let sent = self
-            .prognosis(&mut st, &doc, &plan, cause, trace, now)
-            .map_err(|e| ClientError::new(ErrorCode::Conflict, format!("flex-prognosis@1 {e}")))?;
+        let sent = self.prognosis(&mut st, &doc, &plan, cause, trace, now)?;
         let Some(o) = st.offers.get_mut(id) else {
             return Err(ClientError::new(
                 ErrorCode::NotFound,
@@ -1020,7 +1043,9 @@ impl Market {
             ));
         };
         if let Some(outbox) = &self.outbox {
-            outbox.enqueue(&o.event, o.trace);
+            outbox
+                .emit(&o.event, o.trace)
+                .map_err(|e| e.client_error(&format!("offer {id}")))?;
         }
         o.status = OfferStatus::Sent;
         o.sent_by = Some(by.to_owned());
@@ -1041,9 +1066,11 @@ impl Market {
         cause: Option<(String, String)>,
         trace: Option<Trace>,
         now: Timestamp,
-    ) -> Result<(String, u64), String> {
+    ) -> Result<(String, u64), ClientError> {
+        let bad =
+            |e: String| ClientError::new(ErrorCode::Conflict, format!("flex-prognosis@1 {e}"));
         let m = &offer.market;
-        let day = flex::isps_of_day(&m.period, &m.isp_duration).map_err(|e| e.to_string())?;
+        let day = flex::isps_of_day(&m.period, &m.isp_duration).map_err(|e| bad(e.to_string()))?;
         let per_isp: Vec<(u32, i64)> = (1..=day)
             .map(|n| (n, plan.iter().find(|(i, _)| *i == n).map_or(0, |(_, w)| *w)))
             .collect();
@@ -1058,51 +1085,63 @@ impl Market {
         {
             return Ok((p.id.clone(), p.revision));
         }
-        let revision = last.map_or(1, |p| p.revision + 1);
-        let id = offer::derived_id(&[
-            "flex-prognosis",
-            &m.congestion_point,
-            &m.period.date,
-            &m.recipient,
-            &revision.to_string(),
-        ])
-        .to_string();
-        let market = flex::Market {
-            congestion_point: m.congestion_point.clone(),
-            period: m.period.clone(),
-            isp_duration: m.isp_duration.clone(),
-            sender: m.sender.clone(),
-            recipient: m.recipient.clone(),
-            message_id: id.clone(),
-            conversation_id: None,
-        };
-        let doc =
-            flex::prognosis_document(market, revision, &per_isp).map_err(|e| e.to_string())?;
-        let event = events::envelope(events::Event {
-            name: events::FLEX_PROGNOSIS_SENT,
-            id: &id,
-            source: &self.settings.source,
-            subject: &m.congestion_point,
-            time: &now.to_string(),
-            data: serde_json::to_value(&doc).map_err(|e| e.to_string())?,
-            cause: cause.as_ref().map(|(c, e)| events::Cause {
-                correlation_id: c,
-                causation_id: e,
-            }),
-            trace: Some(trace.unwrap_or_default()),
-            in_home: false,
-        })?;
-        if let Some(outbox) = &self.outbox {
-            outbox.enqueue(&event, trace);
+        // A revision the journal holds from before a restart is never reused: the grid operator
+        // would discard it as a duplicate (027/SR-004).
+        let mut revision = last.map_or(1, |p| p.revision + 1);
+        loop {
+            let id = offer::derived_id(&[
+                "flex-prognosis",
+                &m.congestion_point,
+                &m.period.date,
+                &m.recipient,
+                &revision.to_string(),
+            ])
+            .to_string();
+            let market = flex::Market {
+                congestion_point: m.congestion_point.clone(),
+                period: m.period.clone(),
+                isp_duration: m.isp_duration.clone(),
+                sender: m.sender.clone(),
+                recipient: m.recipient.clone(),
+                message_id: id.clone(),
+                conversation_id: None,
+            };
+            let doc = flex::prognosis_document(market, revision, &per_isp)
+                .map_err(|e| bad(e.to_string()))?;
+            let event = events::envelope(events::Event {
+                name: events::FLEX_PROGNOSIS_SENT,
+                id: &id,
+                source: &self.settings.source,
+                subject: &m.congestion_point,
+                time: &now.to_string(),
+                data: serde_json::to_value(&doc).map_err(|e| bad(e.to_string()))?,
+                cause: cause.as_ref().map(|(c, e)| events::Cause {
+                    correlation_id: c,
+                    causation_id: e,
+                }),
+                trace: Some(trace.unwrap_or_default()),
+                in_home: false,
+            })
+            .map_err(bad)?;
+            if let Some(outbox) = &self.outbox {
+                match outbox.emit(&event, trace) {
+                    Ok(()) => {}
+                    Err(Refused::Recorded(_)) if revision < MAX_REVISION => {
+                        revision += 1;
+                        continue;
+                    }
+                    Err(e) => return Err(e.client_error("the D-Prognosis")),
+                }
+            }
+            let seq = st.seq();
+            st.prognoses.entry(key).or_default().push(SentPrognosis {
+                seq,
+                id: id.clone(),
+                revision,
+                per_isp,
+            });
+            return Ok((id, revision));
         }
-        let seq = st.seq();
-        st.prognoses.entry(key).or_default().push(SentPrognosis {
-            seq,
-            id: id.clone(),
-            revision,
-            per_isp,
-        });
-        Ok((id, revision))
     }
 
     /// Every request, newest message id last.
@@ -1153,6 +1192,17 @@ impl Market {
             .as_ref()
             .map(|p| p.deliveries())
             .unwrap_or_default()
+    }
+
+    /// Resends a failed delivery ([`Outbox::resend`]).
+    ///
+    /// # Errors
+    /// No outbox, or the outbox's refusal.
+    pub fn resend(&self, id: u64) -> Result<crate::pager::Delivery, ClientError> {
+        self.outbox
+            .as_ref()
+            .ok_or_else(|| ClientError::new(ErrorCode::NotFound, format!("no delivery {id}")))?
+            .resend(id)
     }
 
     /// The portfolio's assets that sit behind a congestion point.
@@ -1429,17 +1479,39 @@ async fn offers(State(m): State<Arc<Market>>) -> Json<Vec<FlexOfferView>> {
     params(("id" = String, Path, description = "The offer's message id")),
     responses((status = 200, description = "Sent", body = FlexOfferView),
               (status = 404, description = "No such offer", body = crate::ProblemSchema),
-              (status = 409, description = "Already sent, withdrawn, expired, superseded, or nowhere to send", body = crate::ProblemSchema)))]
+              (status = 409, description = "Already sent (also before a restart), withdrawn, expired, superseded, or nowhere to send", body = crate::ProblemSchema),
+              (status = 503, description = "The outbox is full or the journal cannot be written; the offer stays a draft", body = crate::ProblemSchema)))]
 async fn send(
     State(m): State<Arc<Market>>,
     identity: Option<Extension<Identity>>,
     Path(id): Path<String>,
 ) -> Response {
     let by = crate::alarms::who(identity);
-    match m.send(&id, &by) {
+    // Recording syncs the spool and the journal: off the async workers.
+    crate::alarms::blocking(move || match m.send(&id, &by) {
         Ok(v) => Json(v).into_response(),
         Err(e) => e.into_response(),
-    }
+    })
+    .await
+}
+
+/// Sends a failed delivery again: recorded as owed to that receiver, with the same id and the
+/// same bytes. A person's decision (it repeats a committed offer), so it has no MCP tool.
+#[utoipa::path(post, path = "/api/v1/flex/deliveries/resend", tag = "flex",
+    request_body = crate::alarms::DeliveryRef,
+    responses((status = 200, description = "The delivery, pending again", body = crate::pager::Delivery),
+              (status = 404, description = "No such delivery", body = crate::ProblemSchema),
+              (status = 409, description = "It arrived, waits already, or its spooled bytes no longer match the journal", body = crate::ProblemSchema),
+              (status = 503, description = "The outbox is full or the journal cannot be written", body = crate::ProblemSchema)))]
+async fn resend(
+    State(m): State<Arc<Market>>,
+    Json(r): Json<crate::alarms::DeliveryRef>,
+) -> Response {
+    crate::alarms::blocking(move || match m.resend(r.id) {
+        Ok(d) => Json(d).into_response(),
+        Err(e) => e.into_response(),
+    })
+    .await
 }
 
 /// Orders the grid operator placed.
@@ -1458,9 +1530,11 @@ async fn settlements(State(m): State<Arc<Market>>) -> Json<Vec<FlexSettlementVie
     Json(m.settlements())
 }
 
-/// The market outbox's webhook deliveries, newest first.
+/// What the market sent and where each delivery stands: pending first, then the log, newest
+/// first. Undelivered and failed ones are rebuilt from the journal after a restart.
 #[utoipa::path(get, path = "/api/v1/flex/deliveries", tag = "flex",
-    responses((status = 200, description = "Deliveries", body = [crate::pager::Delivery])))]
+    responses((status = 200, description = "Deliveries", body = [crate::pager::Delivery])),
+    extensions(("x-mcp" = json!({"tool": "list_flex_deliveries", "level": "read"}))))]
 async fn deliveries(State(m): State<Arc<Market>>) -> Json<Vec<crate::pager::Delivery>> {
     Json(m.deliveries())
 }
@@ -1475,6 +1549,7 @@ pub fn routes(market: Arc<Market>) -> Router {
         .route("/api/v1/flex/orders", get(orders))
         .route("/api/v1/flex/settlements", get(settlements))
         .route("/api/v1/flex/deliveries", get(deliveries))
+        .route("/api/v1/flex/deliveries/resend", post(resend))
         .layer(axum::extract::DefaultBodyLimit::max(MAX_EVENTS_BYTES))
         .with_state(market)
 }
@@ -1482,7 +1557,7 @@ pub fn routes(market: Arc<Market>) -> Router {
 /// The market's OpenAPI paths.
 #[derive(utoipa::OpenApi)]
 #[openapi(
-    paths(receive, requests, offers, send, orders, settlements, deliveries),
+    paths(receive, requests, offers, send, orders, settlements, deliveries, resend),
     components(schemas(Outcomes, Outcome, FlexRequestView, RequestStatus, FlexOfferView, OfferStatus, PrognosisRef, ShareView, IspPower, FlexOrderView, FlexSettlementView, Verdict)),
     tags((name = "events", description = "Inbound CloudEvents, signed (G8), selected by dataschema (G2)"),
          (name = "flex", description = "The local flexibility market, aggregator side (UFTP 3.1 profiles)"))
@@ -1517,7 +1592,7 @@ mod tests {
             );
         }
         for i in 0..MAX_SEEN + 5 {
-            st.remember(("s".into(), format!("e-{i}")));
+            st.remember(("k".into(), "s".into(), format!("e-{i}")));
         }
         st.prune();
         assert_eq!(st.orders.len(), MAX_ENTRIES);
@@ -1526,7 +1601,7 @@ mod tests {
                 && st.orders.contains_key(&format!("o-{}", MAX_ENTRIES + 19))
         );
         assert_eq!(st.seen.len(), MAX_SEEN);
-        assert!(!st.seen.contains(&("s".into(), "e-0".into())));
+        assert!(!st.seen.contains(&("k".into(), "s".into(), "e-0".into())));
         Ok(())
     }
 

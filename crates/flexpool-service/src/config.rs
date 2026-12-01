@@ -28,7 +28,7 @@ const ENV_PREFIX: &str = "FLEXPOOL_";
 pub enum Kind {
     /// Any text.
     Text,
-    /// A socket address such as `127.0.0.1:8080`.
+    /// A socket address such as `127.0.0.1:8380`.
     SocketAddr,
     /// An unsigned integer in an inclusive range.
     UInt {
@@ -239,7 +239,7 @@ fn validate(kind: Kind, value: &str) -> Result<(), String> {
         Kind::SocketAddr => value
             .parse::<SocketAddr>()
             .map(drop)
-            .map_err(|_| format!("{value:?} is not a socket address like 127.0.0.1:8080")),
+            .map_err(|_| format!("{value:?} is not a socket address like 127.0.0.1:8380")),
         Kind::UInt { min, max } => match value.parse::<u64>() {
             Ok(n) if (min..=max).contains(&n) => Ok(()),
             _ => Err(format!("{value:?} must be an integer from {min} to {max}")),
@@ -415,7 +415,7 @@ pub const SERVICE_SCHEMA: &[Setting] = &[
     Setting {
         key: "http.listen",
         help: "Listen address",
-        default: Some("127.0.0.1:8080"),
+        default: Some("127.0.0.1:8380"),
         secret: false,
         kind: Kind::SocketAddr,
     },

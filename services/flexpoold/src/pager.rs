@@ -7,17 +7,20 @@
 //!   not followed (alarms/SR-005).
 //! - Every request carries `webhook-id`, `webhook-timestamp` and a `v1` signature over
 //!   `id.timestamp.body` with the configured secret (alarms/SR-006).
-//! - At most 1,000 deliveries wait; the oldest is dropped and logged (alarms/SR-007).
+//! - At most 1,000 deliveries wait. For pages the oldest is dropped and logged (alarms/SR-007);
+//!   a durable pager (the market's outbox, 027) refuses a new event instead and reports every
+//!   final outcome to [`crate::outbox`], which records it in the journal.
 //! - Each alarm starts a trace; the request carries a span of it in `traceparent` (CE-8).
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use flexpool_alarms::Record;
 use flexpool_rules::AlarmDef;
 use flexpool_service::trace::{TRACEPARENT, Trace};
 use serde::Serialize;
+use sha2::{Digest as _, Sha256};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use utoipa::ToSchema;
@@ -48,6 +51,9 @@ pub struct PagerConfig {
     pub sandbox: bool,
     /// The CloudEvents `source`: a URI naming this deployment (`events.source`, CE-1).
     pub source: String,
+    /// The market's outbox (027): a full queue refuses instead of dropping, outcomes are
+    /// reported to the hook.
+    pub durable: bool,
 }
 
 impl std::fmt::Debug for PagerConfig {
@@ -61,6 +67,7 @@ impl std::fmt::Debug for PagerConfig {
             .field("secret", &"‹redacted›")
             .field("max_priority", &self.max_priority)
             .field("sandbox", &self.sandbox)
+            .field("durable", &self.durable)
             .finish_non_exhaustive()
     }
 }
@@ -73,6 +80,17 @@ pub fn redact(url: &str) -> String {
         |_| "‹invalid URL›".to_owned(),
         |u| format!("{}://{}/…", u.scheme(), u.host_str().unwrap_or_default()),
     )
+}
+
+/// A receiver's key: 16 hex characters of the SHA-256 of its URL — stable while the URL is,
+/// and never revealing the credential a URL may carry (027-durable-outbox/SR-003).
+#[must_use]
+pub fn receiver_key(url: &str) -> String {
+    Sha256::digest(url.as_bytes())
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// The alarm id for a URL query (it may contain `+`, `&`, `#` …).
@@ -128,6 +146,10 @@ pub struct Delivery {
     pub priority: u8,
     /// The webhook, as it may be shown (scheme and host).
     pub url: String,
+    /// The receiver's key, as the journal names it.
+    pub receiver: String,
+    /// Recorded in the journal (the market's outbox) rather than only held in memory.
+    pub durable: bool,
     #[serde(skip)]
     target: Target,
     /// Status.
@@ -149,6 +171,25 @@ pub struct Delivery {
     trace: Trace,
 }
 
+/// Called with a durable delivery once it is delivered or has failed.
+pub type OutcomeHook = Box<dyn Fn(&Delivery) + Send + Sync>;
+
+struct Hook(OnceLock<OutcomeHook>);
+
+impl std::fmt::Debug for Hook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.get().is_some() {
+            "Hook(set)"
+        } else {
+            "Hook(none)"
+        })
+    }
+}
+
+/// The durable queue is full: the event is refused, nothing waiting is dropped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Full;
+
 #[derive(Debug, Default)]
 struct State {
     pending: VecDeque<Delivery>,
@@ -164,6 +205,7 @@ pub struct Pager {
     client: reqwest::Client,
     state: Mutex<State>,
     wake: tokio::sync::Notify,
+    hook: Hook,
 }
 
 fn lock(m: &Mutex<State>) -> MutexGuard<'_, State> {
@@ -225,6 +267,7 @@ impl Pager {
             client,
             state: Mutex::new(State::default()),
             wake: tokio::sync::Notify::new(),
+            hook: Hook(OnceLock::new()),
         }))
     }
 
@@ -260,7 +303,7 @@ impl Pager {
         };
         let link = self.cfg.desk_url.as_deref().map(|base| {
             format!(
-                "{}/?view=meldungen&alarm={}",
+                "{}/?view=alarms&alarm={}",
                 base.trim_end_matches('/'),
                 query_value(&alarm)
             )
@@ -323,6 +366,219 @@ impl Pager {
         );
     }
 
+    /// Sets the hook told about every final outcome of a durable delivery (once).
+    pub fn on_outcome(&self, hook: OutcomeHook) {
+        let _ = self.hook.0.set(hook);
+    }
+
+    /// The configured receivers' keys.
+    #[must_use]
+    pub fn receivers(&self) -> Vec<String> {
+        self.cfg.urls.iter().map(|u| receiver_key(u)).collect()
+    }
+
+    /// Whether `n` more deliveries fit into a durable queue.
+    #[must_use]
+    pub fn has_room(&self, n: usize) -> bool {
+        lock(&self.state).pending.len() + n <= MAX_PENDING
+    }
+
+    /// Queues the exact `body` of a recorded event for the receivers named by key (durable
+    /// pager only). Receivers not configured any more are skipped and returned.
+    ///
+    /// # Errors
+    /// [`Full`] when the deliveries would not fit; nothing is queued then.
+    pub fn queue_recorded(
+        &self,
+        event: &serde_json::Value,
+        body: &str,
+        receivers: &[String],
+        trace: Trace,
+    ) -> Result<Vec<String>, Full> {
+        let attr = |name: &str| {
+            event
+                .get(name)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+        };
+        let urls: Vec<&String> = self
+            .cfg
+            .urls
+            .iter()
+            .filter(|u| receivers.contains(&receiver_key(u)))
+            .collect();
+        let missing = receivers
+            .iter()
+            .filter(|k| !urls.iter().any(|u| &&receiver_key(u) == k))
+            .cloned()
+            .collect();
+        let mut st = lock(&self.state);
+        if !self.cfg.sandbox && st.pending.len() + urls.len() > MAX_PENDING {
+            return Err(Full);
+        }
+        for url in urls {
+            let d = self.delivery(
+                &mut st,
+                attr("id"),
+                attr("type"),
+                attr("subject"),
+                0,
+                url,
+                body,
+                trace,
+            );
+            self.place(&mut st, d);
+        }
+        drop(st);
+        self.wake.notify_one();
+        Ok(missing)
+    }
+
+    /// Lists a durable delivery that failed before a restart, so a person can see it and resend.
+    pub fn restore_failed(
+        &self,
+        event_id: &str,
+        event_type: &str,
+        receiver: &str,
+        last_status: Option<u16>,
+        reason: &str,
+        at: i64,
+    ) {
+        self.restore(
+            Status::Failed,
+            event_id,
+            event_type,
+            receiver,
+            last_status,
+            reason,
+            at,
+        );
+    }
+
+    /// Lists a durable delivery still owed to a receiver that is no longer configured: it waits,
+    /// unsent, until the receiver is configured again.
+    pub fn restore_waiting(&self, event_id: &str, event_type: &str, receiver: &str, at: i64) {
+        let reason = "waiting: the receiver is no longer configured";
+        self.restore(
+            Status::Pending,
+            event_id,
+            event_type,
+            receiver,
+            None,
+            reason,
+            at,
+        );
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one listed delivery is these facts"
+    )]
+    fn restore(
+        &self,
+        status: Status,
+        event_id: &str,
+        event_type: &str,
+        receiver: &str,
+        last_status: Option<u16>,
+        reason: &str,
+        at: i64,
+    ) {
+        let url = self.cfg.urls.iter().find(|u| receiver_key(u) == receiver);
+        let mut st = lock(&self.state);
+        st.next_id += 1;
+        let d = Delivery {
+            id: st.next_id,
+            event_id: event_id.to_owned(),
+            event_type: event_type.to_owned(),
+            alarm: String::new(),
+            priority: 0,
+            url: url.map_or_else(|| "‹not configured›".to_owned(), |u| redact(u)),
+            receiver: receiver.to_owned(),
+            durable: true,
+            target: Target(url.cloned().unwrap_or_default()),
+            status,
+            attempts: 0,
+            last_status,
+            last_error: Some(reason.to_owned()),
+            next_at: None,
+            created_at: at,
+            body: String::new(),
+            trace: Trace::default(),
+        };
+        Self::log(&mut st, d);
+    }
+
+    /// One logged delivery.
+    #[must_use]
+    pub fn find(&self, id: u64) -> Option<Delivery> {
+        let st = lock(&self.state);
+        st.pending
+            .iter()
+            .chain(st.log.iter())
+            .find(|d| d.id == id)
+            .cloned()
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "one delivery is these facts")]
+    fn delivery(
+        &self,
+        st: &mut State,
+        event_id: &str,
+        event_type: &str,
+        alarm: &str,
+        priority: u8,
+        url: &str,
+        body: &str,
+        trace: Trace,
+    ) -> Delivery {
+        st.next_id += 1;
+        Delivery {
+            id: st.next_id,
+            event_id: event_id.to_owned(),
+            event_type: event_type.to_owned(),
+            alarm: alarm.to_owned(),
+            priority,
+            url: redact(url),
+            receiver: receiver_key(url),
+            durable: self.cfg.durable,
+            target: Target(url.to_owned()),
+            status: Status::Pending,
+            attempts: 0,
+            last_status: None,
+            last_error: None,
+            next_at: Some(now()),
+            created_at: now(),
+            body: body.to_owned(),
+            trace,
+        }
+    }
+
+    /// Puts a new delivery in the queue, or in the log in scenario mode.
+    fn place(&self, st: &mut State, mut d: Delivery) {
+        if self.cfg.sandbox {
+            d.status = Status::NotSent;
+            d.next_at = None;
+            d.last_error = Some("scenario mode: nothing is sent".into());
+            Self::log(st, d);
+            return;
+        }
+        if !self.cfg.durable
+            && st.pending.len() >= MAX_PENDING
+            && let Some(mut old) = st.pending.pop_front()
+        {
+            tracing::warn!(
+                delivery = old.id,
+                alarm = old.alarm,
+                "pager queue full: dropping the oldest delivery"
+            );
+            old.status = Status::Dropped;
+            old.next_at = None;
+            Self::log(st, old);
+        }
+        st.pending.push_back(d);
+    }
+
     fn queue(
         &self,
         event_id: &str,
@@ -334,44 +590,10 @@ impl Pager {
     ) {
         let mut st = lock(&self.state);
         for url in &self.cfg.urls {
-            st.next_id += 1;
-            let mut d = Delivery {
-                id: st.next_id,
-                event_id: event_id.to_owned(),
-                event_type: event_type.to_owned(),
-                alarm: alarm.to_owned(),
-                priority,
-                url: redact(url),
-                target: Target(url.clone()),
-                status: Status::Pending,
-                attempts: 0,
-                last_status: None,
-                last_error: None,
-                next_at: Some(now()),
-                created_at: now(),
-                body: body.to_owned(),
-                trace,
-            };
-            if self.cfg.sandbox {
-                d.status = Status::NotSent;
-                d.next_at = None;
-                d.last_error = Some("scenario mode: nothing is sent".into());
-                Self::log(&mut st, d);
-                continue;
-            }
-            if st.pending.len() >= MAX_PENDING
-                && let Some(mut old) = st.pending.pop_front()
-            {
-                tracing::warn!(
-                    delivery = old.id,
-                    alarm = old.alarm,
-                    "pager queue full: dropping the oldest delivery"
-                );
-                old.status = Status::Dropped;
-                old.next_at = None;
-                Self::log(&mut st, old);
-            }
-            st.pending.push_back(d);
+            let d = self.delivery(
+                &mut st, event_id, event_type, alarm, priority, url, body, trace,
+            );
+            self.place(&mut st, d);
         }
         drop(st);
         self.wake.notify_one();
@@ -408,10 +630,11 @@ impl Pager {
         self.cfg.sandbox
     }
 
-    /// Queues a logged delivery again (same event id, so receivers can deduplicate).
+    /// Queues a logged page again (same event id, so receivers can deduplicate). A durable
+    /// delivery is resent through [`crate::outbox::Outbox::resend`], which records it first.
     pub fn resend(&self, id: u64) -> Option<Delivery> {
         let mut st = lock(&self.state);
-        let found = st.log.iter().find(|d| d.id == id)?.clone();
+        let found = st.log.iter().find(|d| d.id == id && !d.durable)?.clone();
         if self.cfg.sandbox {
             return Some(found);
         }
@@ -507,6 +730,15 @@ impl Pager {
         }
     }
 
+    /// Tells the outbox about a durable delivery's final outcome.
+    fn report(&self, d: &Delivery) {
+        if d.durable
+            && let Some(hook) = self.hook.0.get()
+        {
+            hook(d);
+        }
+    }
+
     async fn attempt(&self, mut d: Delivery) {
         d.attempts += 1;
         match self.send(&d).await {
@@ -515,6 +747,7 @@ impl Pager {
                 d.last_status = Some(status);
                 d.last_error = None;
                 d.next_at = None;
+                self.report(&d);
                 Self::log(&mut lock(&self.state), d);
             }
             Err((status, error)) => {
@@ -535,7 +768,9 @@ impl Pager {
                     None => {
                         d.status = Status::Failed;
                         d.next_at = None;
-                        Self::log(&mut st, d);
+                        drop(st);
+                        self.report(&d);
+                        Self::log(&mut lock(&self.state), d);
                     }
                 }
             }
