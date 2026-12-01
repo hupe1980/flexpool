@@ -4,12 +4,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use flexpool_core::{AssetId, Kw, Kwh, OwnerId, PoolId, ReserveGroupId, SliceId, TechnicalUnitId};
-use rubo4e::identifiers::{MaloId, SrId, TrId};
+use rubo4e::identifiers::{
+    BilanzierungsgebietId, BilanzkreisId, EicCode, EicType, MaloId, MarktpartnerId, SrId, TrId,
+};
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use toml::Spanned;
 
-use crate::model::{Asset, AssetKind, Owner, Pool, Portfolio, ReserveGroup, Slice, TechnicalUnit};
+use crate::model::{
+    Asset, AssetKind, FahrplanRoute, Owner, Pool, Portfolio, ReserveGroup, Slice, TechnicalUnit,
+};
 
 /// The portfolio file name.
 pub const PORTFOLIO_FILE: &str = "portfolio.toml";
@@ -118,6 +122,99 @@ struct RawPool {
     id: Spanned<String>,
     #[serde(default)]
     name: String,
+    fahrplan: Option<RawRoute>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRoute {
+    balance_group: Spanned<String>,
+    counterparty: Spanned<String>,
+    control_area: Spanned<String>,
+    tso: Spanned<String>,
+    tso_mp_id: Spanned<String>,
+}
+
+/// A pool's Fahrplan route, every code checked as mako checks it; `None` after reporting.
+fn route(r: &RawRoute, lines: &Lines<'_>, c: &mut Collector) -> Option<FahrplanRoute> {
+    fn field<T, E: fmt::Display>(
+        name: &str,
+        raw: &Spanned<String>,
+        what: &str,
+        parse: impl Fn(&str) -> Result<T, E>,
+        lines: &Lines<'_>,
+        c: &mut Collector,
+    ) -> Option<T> {
+        parse(raw.get_ref())
+            .map_err(|e| {
+                c.toml(
+                    lines.of(raw.span().start),
+                    format!("fahrplan.{name} {:?}: {e}; expected {what}", raw.get_ref()),
+                );
+            })
+            .ok()
+    }
+    const PARTY: &str = "a 16-character EIC with object type X and a valid check character";
+    let balance_group = field(
+        "balance_group",
+        &r.balance_group,
+        PARTY,
+        BilanzkreisId::new,
+        lines,
+        c,
+    );
+    let counterparty = field(
+        "counterparty",
+        &r.counterparty,
+        PARTY,
+        BilanzkreisId::new,
+        lines,
+        c,
+    );
+    let control_area = field(
+        "control_area",
+        &r.control_area,
+        "a 16-character EIC with object type Y and a valid check character",
+        BilanzierungsgebietId::new,
+        lines,
+        c,
+    );
+    let tso = field(
+        "tso",
+        &r.tso,
+        PARTY,
+        |s| match EicCode::new(s) {
+            Ok(e) if e.eic_type() == EicType::Party => Ok(e),
+            Ok(e) => Err(format!("object type {}", e.type_char())),
+            Err(e) => Err(e.to_string()),
+        },
+        lines,
+        c,
+    );
+    let tso_mp_id = field(
+        "tso_mp_id",
+        &r.tso_mp_id,
+        "13 digits with a BDEW or GLN check digit",
+        MarktpartnerId::new_checked,
+        lines,
+        c,
+    );
+    if let (Some(a), Some(b)) = (&balance_group, &counterparty)
+        && a == b
+    {
+        c.toml(
+            lines.of(r.counterparty.span().start),
+            format!("fahrplan.counterparty {b} is the pool's own Bilanzkreis"),
+        );
+        return None;
+    }
+    Some(FahrplanRoute {
+        balance_group: balance_group?,
+        counterparty: counterparty?,
+        control_area: control_area?,
+        tso: tso?,
+        tso_mp_id: tso_mp_id?,
+    })
 }
 
 #[derive(Deserialize)]
@@ -286,6 +383,10 @@ pub fn parse(portfolio_toml: &str, assets_csv: &str) -> Result<Portfolio, Vec<Pr
                 Pool {
                     id,
                     name: pool.name.clone(),
+                    fahrplan: pool
+                        .fahrplan
+                        .as_ref()
+                        .and_then(|r| route(r, &lines, &mut c)),
                 },
             );
         }

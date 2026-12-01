@@ -428,3 +428,95 @@ fn households_and_congestion_points_are_read_and_checked() {
         );
     }
 }
+
+// ── Fahrplan route (014) ─────────────────────────────────────────────────────────────────────
+
+/// mako's example route (`makod/tests/it/ess_fahrplan.rs`) and a fictitious counterparty.
+fn with_route(balance_group: &str, counterparty: &str, area: &str, tso: &str, mp: &str) -> String {
+    TOML.replace(
+        "[[pool]]\nid = \"p1\"\n",
+        &format!(
+            "[[pool]]\nid = \"p1\"\n\n[pool.fahrplan]\nbalance_group = \"{balance_group}\"\n\
+             counterparty = \"{counterparty}\"\ncontrol_area = \"{area}\"\ntso = \"{tso}\"\n\
+             tso_mp_id = \"{mp}\"\n"
+        ),
+    )
+}
+
+const BK: &str = "11XSUEDWESTSTRO8";
+const TRADE: &str = "11XFLEXPOOL-TRDF";
+const AREA: &str = "10YDE-EON------1";
+const TSO: &str = "10XDE-EON-NETZ-C";
+const MP: &str = "9900000000011";
+
+/// 014-fahrplan/SR-001: mako's example route loads; a pool without one loads too.
+#[test]
+fn sr_001_a_valid_route_loads_and_is_optional() {
+    let p = parse(&with_route(BK, TRADE, AREA, TSO, MP), HEADER).unwrap();
+    let route = p.pools().next().unwrap().fahrplan.clone().unwrap();
+    assert_eq!(
+        (
+            route.balance_group.as_ref(),
+            route.tso.as_ref(),
+            route.control_area.as_ref()
+        ),
+        (BK, TSO, AREA)
+    );
+    assert!(
+        parse(TOML, HEADER)
+            .unwrap()
+            .pools()
+            .all(|p| p.fahrplan.is_none())
+    );
+    let demo = parse(
+        include_str!("../../../../portfolio/demo/portfolio.toml"),
+        include_str!("../../../../portfolio/demo/assets.csv"),
+    )
+    .unwrap();
+    assert!(demo.pools().all(|p| p.fahrplan.is_some()));
+}
+
+/// 014-fahrplan/SR-001: wrong check character, wrong object type, equal Bilanzkreise and a wrong
+/// MP-ID check digit are refused, each naming its line and field.
+#[test]
+fn sr_001_a_wrong_route_is_refused_with_line_and_field() {
+    let cases = [
+        (
+            with_route("11XSUEDWESTSTRO9", TRADE, AREA, TSO, MP),
+            10,
+            "fahrplan.balance_group",
+        ),
+        (
+            with_route(BK, AREA, AREA, TSO, MP),
+            11,
+            "fahrplan.counterparty",
+        ),
+        (
+            with_route(BK, TRADE, TSO, TSO, MP),
+            12,
+            "fahrplan.control_area",
+        ),
+        (with_route(BK, TRADE, AREA, AREA, MP), 13, "fahrplan.tso"),
+        (
+            with_route(BK, TRADE, AREA, TSO, "9900000000012"),
+            14,
+            "fahrplan.tso_mp_id",
+        ),
+        (
+            with_route(BK, BK, AREA, TSO, MP),
+            11,
+            "is the pool's own Bilanzkreis",
+        ),
+    ];
+    for (toml, line, needle) in cases {
+        let problems = parse(&toml, HEADER).unwrap_err();
+        assert_eq!(problems.len(), 1, "{needle}: {problems:?}");
+        let text = problems[0].to_string();
+        assert!(
+            text.starts_with(&format!("portfolio.toml:{line}:")) && text.contains(needle),
+            "{needle} at line {line}: {text}"
+        );
+    }
+    let unknown = with_route(BK, TRADE, AREA, TSO, MP).replace("tso_mp_id", "as4");
+    assert!(parse(&unknown, HEADER).is_err());
+}

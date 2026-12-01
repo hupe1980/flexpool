@@ -12,6 +12,7 @@ import type { Catalogue } from "../i18n/index.ts";
 import { type Lang, locale, useT } from "../i18n/index.ts";
 import { Lieferung } from "./Lieferung.tsx";
 import { ProblemView } from "./ProblemView.tsx";
+import { Routes } from "./Routes.tsx";
 
 type Props = {
   lang: Lang;
@@ -228,13 +229,22 @@ export function Buch({ lang, day, clockNow, model, risk, halt, onHaltChanged, on
                 <h2 id="book-positions" className="m-0 text-lg font-semibold">
                   {t["book.positions"]}
                 </h2>
-                <a
-                  href={api.scheduleUrl(b.day)}
-                  download
-                  className="text-sm text-[var(--accent)] underline"
-                >
-                  {t["book.fahrplan"]}
-                </a>
+                <div className="flex flex-wrap gap-4">
+                  <a
+                    href={api.scheduleUrl(b.day)}
+                    download
+                    className="text-sm text-[var(--accent)] underline"
+                  >
+                    {t["book.fahrplan"]}
+                  </a>
+                  <a
+                    href={api.nominationUrl(b.day)}
+                    download={`nominierung-${b.day}.json`}
+                    className="text-sm text-[var(--accent)] underline"
+                  >
+                    {t["book.nomination"]}
+                  </a>
+                </div>
               </div>
               <div className="overflow-x-auto rounded-xl border border-[var(--separator)] bg-[var(--surface)]">
                 <table className="w-full border-collapse text-sm whitespace-nowrap tabular-nums">
@@ -276,6 +286,7 @@ export function Buch({ lang, day, clockNow, model, risk, halt, onHaltChanged, on
                   </tbody>
                 </table>
               </div>
+              <Routes t={t} positions={b.positions} />
             </section>
           ) : null}
           {b.release && !b.release.withdrawn_at && b.published ? (

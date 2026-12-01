@@ -282,6 +282,14 @@ impl Plans {
             })
     }
 
+    /// The Fahrplan route of `pool`, if the portfolio names one (014).
+    pub(crate) fn route(&self, pool: &str) -> Option<flexpool_portfolio::FahrplanRoute> {
+        self.portfolio
+            .pools()
+            .find(|p| p.id.as_str() == pool)
+            .and_then(|p| p.fahrplan.clone())
+    }
+
     /// The battery assets of `pool` (010: the schedule is split among them by rated power).
     pub(crate) fn batteries(&self, pool: &str) -> Vec<flexpool_portfolio::Asset> {
         self.portfolio

@@ -15,6 +15,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use flexpool_alarms::{Action, Kind};
+use flexpool_core::calendar::BusinessDay;
 use flexpool_plan::{Market, Side, execute};
 use flexpool_service::auth::Identity;
 use flexpool_service::problem::{ClientError, ErrorCode};
@@ -849,6 +850,7 @@ impl Book {
                     pnl: r2(pnl),
                     filled,
                     orders: p.plan.orders.len(),
+                    route: self.plans.route(&p.id).map(RouteView::from),
                 }
             })
             .collect()
@@ -916,8 +918,8 @@ impl Book {
         }
     }
 
-    /// The Fahrplan CSV: pool, start, end, MW (sell positive), formula-neutral (book/SR-005).
-    fn schedule(&self, day: Date) -> Result<String, Rejection> {
+    /// The day's current release and its prices, or why there is nothing to schedule.
+    fn traded_day(&self, day: Date) -> Result<(Release, Vec<f64>), Rejection> {
         let f = self.plans.forecasts();
         let Some(prices) = f.published(day, f.now()) else {
             return Err(Box::new(
@@ -941,31 +943,129 @@ impl Book {
                 .into_response(),
             ));
         };
+        Ok((r, prices.to_vec()))
+    }
+
+    /// Whole kW of every pool in every quarter of the Berlin day, sell positive, through the one
+    /// quantisation boundary. The CSV and the nomination both print these, so they cannot disagree
+    /// (fahrplan/SR-002).
+    fn quarter_kw(
+        r: &Release,
+        prices: &[f64],
+        day: &BusinessDay,
+    ) -> Result<Vec<Vec<i64>>, Rejection> {
         let step = time::Duration::minutes((r.hours * 60.0).round() as i64);
+        Self::filled_kw(r, prices)
+            .iter()
+            .map(|kw| {
+                per_quarter(&r.starts, step, kw, day)
+                    .into_iter()
+                    .map(|kw| whole_kw(kw).map_err(|why| internal(&why)))
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// The Fahrplan CSV: pool and Berlin quarter, MW (sell positive), formula-neutral (book/SR-005).
+    fn schedule(&self, day: Date) -> Result<String, Rejection> {
+        let (r, prices) = self.traded_day(day)?;
+        let business = business_day(day)?;
         let mut out = String::from("pool,start_utc,end_utc,mw\n");
-        for p in &r.pools {
-            let (fills, _) = execute(&p.plan.orders, &r.starts, &prices, &p.storage, r.hours);
-            for start in &r.starts {
-                let mw = fills
-                    .iter()
-                    .zip(&p.plan.orders)
-                    .find(|(fl, _)| fl.start == *start)
-                    .map_or(
-                        0.0,
-                        |(fl, o)| if o.side == Side::Sell { fl.mw } else { -fl.mw },
-                    );
+        for (p, kw) in r
+            .pools
+            .iter()
+            .zip(Self::quarter_kw(&r, &prices, &business)?)
+        {
+            for (q, kw) in business.quarters().zip(kw) {
                 let _ = writeln!(
                     out,
-                    "{},{},{},{:.3}",
+                    "{},{},{},{}",
                     cell(&p.id),
-                    rfc3339(*start),
-                    rfc3339(*start + step),
-                    mw + 0.0
+                    rfc3339(q.start()),
+                    rfc3339(q.end()),
+                    Decimal::new(kw, 3)
                 );
             }
         }
         Ok(out)
     }
+
+    /// The day's nomination for mako: per pool its route and whole kW per quarter and direction
+    /// (fahrplan/FR-003).
+    fn nomination(&self, day: Date) -> Result<NominationView, Rejection> {
+        let (r, prices) = self.traded_day(day)?;
+        let business = business_day(day)?;
+        let mut pools = Vec::with_capacity(r.pools.len());
+        for (p, kw) in r
+            .pools
+            .iter()
+            .zip(Self::quarter_kw(&r, &prices, &business)?)
+        {
+            let sell_kw = kw.iter().map(|k| (*k).max(0)).collect();
+            let buy_kw = kw.iter().map(|k| (-*k).max(0)).collect();
+            pools.push(PoolNominationView {
+                pool: p.id.clone(),
+                name: p.name.clone(),
+                route: self.plans.route(&p.id).map(RouteView::from),
+                sell_kw,
+                buy_kw,
+            });
+        }
+        Ok(NominationView {
+            day: day.to_string(),
+            start_utc: rfc3339(business.start()),
+            end_utc: rfc3339(business.end()),
+            resolution: "PT15M",
+            quarters: business.len(),
+            release: NominationRelease {
+                digest: r.digest.clone(),
+                at: unix(r.at),
+            },
+            pools,
+        })
+    }
+}
+
+/// `kw` per product (starting at `starts`, each `step` long) spread over the quarters of `day`:
+/// a product fills every quarter it covers; a quarter no product covers is 0.
+fn per_quarter(
+    starts: &[OffsetDateTime],
+    step: time::Duration,
+    kw: &[f64],
+    day: &BusinessDay,
+) -> Vec<f64> {
+    day.quarters()
+        .map(|q| {
+            starts
+                .iter()
+                .zip(kw)
+                .find(|(s, _)| **s <= q.start() && q.start() < **s + step)
+                .map_or(0.0, |(_, k)| *k)
+        })
+        .collect()
+}
+
+/// A planner kW as a whole market kW (nearest, ties to even), through the one quantisation boundary.
+fn whole_kw(kw: f64) -> Result<i64, String> {
+    use flexpool_core::quantize::{Granularity, RoundDirection, quantize};
+    let step = Granularity::new(Decimal::ONE, RoundDirection::NearestHalfEven)
+        .map_err(|e| e.to_string())?;
+    quantize(kw, step)
+        .map_err(|e| e.to_string())?
+        .value
+        .to_i64()
+        .ok_or_else(|| format!("{kw} kW does not fit whole kW"))
+}
+
+fn business_day(day: Date) -> Result<BusinessDay, Rejection> {
+    BusinessDay::new(day).map_err(|e| {
+        Box::new(ClientError::new(ErrorCode::InvalidRequest, e.to_string()).into_response())
+    })
+}
+
+fn internal(why: &str) -> Rejection {
+    tracing::error!(why, "the nomination failed");
+    Box::new(ClientError::new(ErrorCode::Internal, "the nomination failed").into_response())
 }
 
 /// A text cell, quoted, with a leading formula character neutralised (OWASP CSV injection).
@@ -1070,6 +1170,78 @@ pub struct PositionView {
     pub filled: usize,
     /// Orders released.
     pub orders: usize,
+    /// Where its Fahrplan is nominated; none if the portfolio names no route.
+    pub route: Option<RouteView>,
+}
+
+/// A pool's Fahrplan route (ESS parties, area and the AS4 recipient).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct RouteView {
+    /// The pool's Bilanzkreis (EIC): the sender, out when selling.
+    pub balance_group: String,
+    /// The other Bilanzkreis (EIC): in when selling, out when buying.
+    pub counterparty: String,
+    /// The control area (EIC, object type Y).
+    pub control_area: String,
+    /// The TSO, the receiver (EIC, object type X).
+    pub tso: String,
+    /// The TSO's market-partner id: the AS4 recipient.
+    pub tso_mp_id: String,
+}
+
+impl From<flexpool_portfolio::FahrplanRoute> for RouteView {
+    fn from(r: flexpool_portfolio::FahrplanRoute) -> Self {
+        Self {
+            balance_group: r.balance_group.to_string(),
+            counterparty: r.counterparty.to_string(),
+            control_area: r.control_area.to_string(),
+            tso: r.tso.to_string(),
+            tso_mp_id: r.tso_mp_id.to_string(),
+        }
+    }
+}
+
+/// `GET /api/v1/book/day-ahead/nomination`: what mako needs to nominate the day's Fahrplan.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct NominationView {
+    /// Delivery day (Berlin).
+    pub day: String,
+    /// Its first instant (RFC 3339, UTC).
+    pub start_utc: String,
+    /// Its end, exclusive (RFC 3339, UTC).
+    pub end_utc: String,
+    /// The value resolution (ISO 8601): `PT15M`.
+    pub resolution: &'static str,
+    /// Values per series: 92, 96 or 100.
+    pub quarters: u16,
+    /// The release the values come from; a new digest is a revision.
+    pub release: NominationRelease,
+    /// Per pool.
+    pub pools: Vec<PoolNominationView>,
+}
+
+/// The release behind a nomination.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct NominationRelease {
+    /// SHA-256 of the released order set.
+    pub digest: String,
+    /// When it was released (RFC 3339).
+    pub at: String,
+}
+
+/// One pool's nomination: two directed series of whole kW per quarter.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PoolNominationView {
+    /// Pool id.
+    pub pool: String,
+    /// Pool name.
+    pub name: String,
+    /// The route; none means the pool cannot be nominated.
+    pub route: Option<RouteView>,
+    /// Selling (out = the pool's Bilanzkreis), kW per quarter, ≥ 0.
+    pub sell_kw: Vec<i64>,
+    /// Buying (out = the counterparty), kW per quarter, ≥ 0.
+    pub buy_kw: Vec<i64>,
 }
 
 /// One completed market time unit of a pool's delivery.
@@ -1405,6 +1577,27 @@ async fn schedule(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Res
     }
 }
 
+/// The day's Fahrplan nomination: per pool the route and whole kW per quarter and direction.
+#[utoipa::path(get, path = "/api/v1/book/day-ahead/nomination", tag = "book", params(DayParams),
+    responses((status = 200, description = "Nomination", body = NominationView),
+              (status = 404, description = "Nothing released", body = crate::ProblemSchema),
+              (status = 425, description = "Prices not published yet", body = crate::ProblemSchema)))]
+async fn nomination(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Response {
+    let q = PlanParams {
+        day: q.day,
+        model: None,
+        risk: None,
+    };
+    let day = match crate::plan::parse(b.plans.forecasts(), &q) {
+        Ok((day, _, _)) => day,
+        Err(e) => return e.into_response(),
+    };
+    match b.nomination(day) {
+        Ok(n) => Json(n).into_response(),
+        Err(r) => *r,
+    }
+}
+
 /// Delivery against the Fahrplan per pool and completed unit.
 #[utoipa::path(get, path = "/api/v1/book/day-ahead/delivery", tag = "book", params(DayParams),
     responses((status = 200, description = "Delivery so far", body = DeliveryView),
@@ -1584,6 +1777,7 @@ pub fn routes(book: Arc<Book>) -> Router {
         .route("/api/v1/book/day-ahead", get(get_book))
         .route("/api/v1/book/day-ahead/release", post(release))
         .route("/api/v1/book/day-ahead/schedule.csv", get(schedule))
+        .route("/api/v1/book/day-ahead/nomination", get(nomination))
         .route("/api/v1/book/day-ahead/delivery", get(delivery))
         .route("/api/v1/book/day-ahead/replay", get(replay))
         .route("/api/v1/book/halt", get(get_halt).post(halt))
@@ -1592,7 +1786,52 @@ pub fn routes(book: Arc<Book>) -> Router {
 }
 
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(get_book, release, get_halt, halt, resume, schedule, delivery, replay),
-    components(schemas(OutlookView, OutlookUnitView, ProposalView, ImpairedView, ReplayView, RecordedSettingsView, DeliveryView, PoolDeliveryView, DeliveryUnitView, BookView, HaltView, CheckView, PlanSummaryView, ReleaseView, PositionView, LimitsView, ReleaseRequest, ReasonRequest)),
+#[openapi(paths(get_book, release, get_halt, halt, resume, schedule, nomination, delivery, replay),
+    components(schemas(OutlookView, OutlookUnitView, ProposalView, ImpairedView, ReplayView, RecordedSettingsView, DeliveryView, PoolDeliveryView, DeliveryUnitView, BookView, HaltView, CheckView, PlanSummaryView, ReleaseView, PositionView, RouteView, NominationView, NominationRelease, PoolNominationView, LimitsView, ReleaseRequest, ReasonRequest)),
     tags((name = "book", description = "Release of the day-ahead orders after pre-trade checks, the kill switch, positions and the Fahrplan. Paper only.")))]
 pub(crate) struct BookDoc;
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests fail loudly")]
+mod tests {
+    use time::macros::date;
+
+    /// fahrplan/SR-002: a nomination has one value per Berlin quarter, also on clock-change days.
+    #[test]
+    fn the_nomination_follows_the_berlin_day() {
+        let len = |d| super::business_day(d).map(|b| b.len()).unwrap_or_default();
+        assert_eq!(
+            (
+                len(date!(2025 - 03 - 30)),
+                len(date!(2025 - 10 - 02)),
+                len(date!(2025 - 10 - 26))
+            ),
+            (92, 96, 100)
+        );
+    }
+
+    /// fahrplan/SR-002: an hourly product fills its four quarters; an uncovered quarter is 0.
+    #[test]
+    fn an_hourly_product_fills_four_quarters() {
+        let day = super::business_day(date!(2025 - 10 - 02)).unwrap();
+        let starts = [day.start(), day.start() + time::Duration::HOUR];
+        let kw = super::per_quarter(&starts, time::Duration::HOUR, &[1234.56, -400.0], &day);
+        assert_eq!(kw.len(), 96);
+        assert_eq!(
+            &kw[..9],
+            &[
+                1234.56, 1234.56, 1234.56, 1234.56, -400.0, -400.0, -400.0, -400.0, 0.0
+            ]
+        );
+    }
+
+    /// fahrplan/US1 scenario 2: 1.23456 MW is 1235 kW; ties go to even.
+    #[test]
+    fn whole_kw_rounds_to_nearest_even() {
+        let w = |kw| super::whole_kw(kw).unwrap();
+        assert_eq!(
+            (w(1234.56), w(1234.5), w(1235.5), w(-400.4)),
+            (1235, 1234, 1236, -400)
+        );
+    }
+}

@@ -3,7 +3,7 @@
 //! ems's `SunSpec` driver is sans-I/O: it discovers the model chain and emits a measurement per poll
 //! round with scale factors applied. In listening-only mode it issues nothing but function code 3
 //! (read holding registers); this module only moves its bytes. Power arrives in load convention and
-//! is turned into generator convention (feed-in positive); state of charge comes from model 802.
+//! is turned into generator convention (feed-in positive); state of charge from model 802, or 124 on a battery without an inverter model.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -42,7 +42,7 @@ async fn session(hub: &Hub, d: &SunSpecDevice, battery: bool) -> Result<(), Stri
             )
         })?
         .map_err(|e| format!("cannot connect to {addr}: {e}"))?;
-    let asset = ems_core::prelude::AssetId::new(d.asset.as_str()).map_err(|e| e.to_string())?;
+    let asset = ems_drv::AssetId::new(d.asset.as_str()).map_err(|e| e.to_string())?;
     let cadence = Cadence {
         poll: time::Duration::seconds(i64::from(d.poll_secs)),
         timeout: time::Duration::seconds(5),
@@ -87,7 +87,7 @@ async fn session(hub: &Hub, d: &SunSpecDevice, battery: bool) -> Result<(), Stri
                     );
                 }
                 None if battery && !told_no_soc => {
-                    hub.error(&d.id, "the device has no SunSpec battery model (802): state of charge unavailable");
+                    hub.error(&d.id, "the device has no SunSpec battery model (802 or 124): state of charge unavailable");
                     told_no_soc = true;
                 }
                 _ => {}

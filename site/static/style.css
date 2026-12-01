@@ -143,7 +143,9 @@ th { color: var(--muted); font-weight: 600; white-space: nowrap; }
 .shots img { border: 1px solid var(--border); border-radius: calc(var(--radius) - 4px); }
 .shots h3 { font-size: 1rem; margin: .8rem 0 .2rem; }
 .shots p { margin: 0; color: var(--muted); font-size: .92rem; }
-.shot { margin: 1.5rem 0; }
+.shot { margin: 1.5rem auto; max-width: 44rem; }
+.window a, .shots a, .shot a { display: block; cursor: zoom-in; }
+.shots a:focus-visible, .shot a:focus-visible, .window a:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 3px; }
 .shot img { border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 18px 40px -30px rgb(0 0 0 / .45); }
 .shot figcaption { margin-top: .5rem; color: var(--muted); font-size: .88rem; }
 

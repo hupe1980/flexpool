@@ -29,6 +29,13 @@ household = true             # optional: a person; their units are personal data
 id = "nord"
 name = "Pool Nord"
 
+[pool.fahrplan]               # optional: where the pool's Fahrplan is nominated
+balance_group = "11X…"        # the pool's Bilanzkreis: sender, delivers when selling
+counterparty = "11X…"         # receives when selling, delivers when buying
+control_area = "10Y…"         # the control area
+tso = "10X…"                  # the TSO, the schedule's receiver
+tso_mp_id = "99…"             # the TSO's market-partner id (AS4)
+
 [[reserve_group]]
 id = "nord-rg1"
 pool = "nord"
@@ -58,6 +65,10 @@ home-nord-00000-bat,battery,homes-nord,haushalte,8,5.8,50000000063,,,ea1.2026-11
 `kind` ist eins von `battery`, `pv`, `wind`, `heat-pump`, `ev-charger`, `chp`, `load`. Zahlen sind
 schlichte Dezimalzahlen (`20000`, `0.5`): keine Exponenten, keine Tausendertrenner. MaLo, SR-ID und
 TR-ID werden samt Prüfziffer geprüft. Eine Anlage ohne Anteile gehört ganz ihrem Eigentümer.
+`[pool.fahrplan]` wird so geprüft, wie mako prüft: jeder EIC-Code mit Prüfzeichen und Objekttyp (`X`
+für die Bilanzkreise und den ÜNB, `Y` für die Regelzone), die MP-ID mit Prüfziffer, und die beiden
+Bilanzkreise müssen verschieden sein. Ein Pool ohne Route kann nicht nominiert werden
+([Buch](@/book.de.md#der-fahrplan)).
 Die Spalte `congestion_point` ist optional: die UFTP-Entity-Address, hinter der eine Anlage sitzt,
 für den [Flexibilitätsmarkt](@/flexibility.de.md). Ein Eigentümer mit `household = true` ist eine
 Person; alles über eine seiner Einheiten ist personenbezogen ([Datenschutz](@/privacy.de.md)).

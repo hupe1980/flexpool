@@ -4,11 +4,11 @@
     English only); `eager={true}` for the first image on a page. -#}
 {% component screenshot(view, alt, lang="en", dark=false, eager=false) %}
 <figure class="shot">
-  <picture>
+  <a href="{{ get_url(path='img/desk-' ~ view ~ '.' ~ lang ~ '.webp') }}" title="{{ alt }}"><picture>
     {%- if dark %}
     <source srcset="{{ get_url(path='img/desk-' ~ view ~ '-dark.en.webp') }}" media="(prefers-color-scheme: dark)">
     {%- endif %}
     <img src="{{ get_url(path='img/desk-' ~ view ~ '.' ~ lang ~ '.webp') }}" alt="{{ alt }}" width="1920" height="1200" {% if eager %}fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async">
-  </picture>
+  </picture></a>
 </figure>
 {% endcomponent screenshot %}

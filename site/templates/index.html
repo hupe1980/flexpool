@@ -35,15 +35,15 @@
     <p class="band-lede">{{ x.desk_text }}</p>
     <figure class="window">
       <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
-      <picture>
+      <a href="{{ get_url(path='img/desk-plan.' ~ lang ~ '.webp') }}"><picture>
         <source srcset="{{ get_url(path='img/desk-plan-dark.en.webp') }}" media="(prefers-color-scheme: dark)">
         <img src="{{ get_url(path='img/desk-plan.' ~ lang ~ '.webp') }}" alt="{{ x.desk_alt }}" width="1920" height="1200" loading="lazy" decoding="async">
-      </picture>
+      </picture></a>
     </figure>
     <ul class="shots">
       {%- for s in x.shots %}
       <li>
-        <img src="{{ get_url(path='img/desk-' ~ s.view ~ '.' ~ lang ~ '.webp') }}" alt="{{ s.alt }}" width="1920" height="1200" loading="lazy" decoding="async">
+        <a href="{{ get_url(path='img/desk-' ~ s.view ~ '.' ~ lang ~ '.webp') }}"><img src="{{ get_url(path='img/desk-' ~ s.view ~ '.' ~ lang ~ '.webp') }}" alt="{{ s.alt }}" width="1920" height="1200" loading="lazy" decoding="async"></a>
         <h3>{{ s.title }}</h3>
         <p>{{ s.text }}</p>
       </li>

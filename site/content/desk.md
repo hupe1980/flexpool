@@ -43,7 +43,7 @@ it earned against perfect foresight. See [Plan](@/plan.md).
 {{ <screenshot view="buch" alt="Book during delivery: the release of 68 orders with its digest, positions after the auction per pool, and a battery trip in Pool Nord with buy proposals for the next hour." lang="en" /> }}
 
 The pre-trade checks of the chosen plan, the release with its digest, the kill switch (a red banner on
-every view while halted) and, after the auction, positions per pool and the Fahrplan as CSV; during delivery the Fahrplan
+every view while halted) and, after the auction, positions per pool, where each Fahrplan goes, the CSV and the nomination; during delivery the Fahrplan
 against what the batteries delivered ([Delivery](@/delivery.md)). See [Book](@/book.md).
 
 ## Flexibilität

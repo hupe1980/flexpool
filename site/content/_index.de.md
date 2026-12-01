@@ -10,7 +10,7 @@ demo_anchor = "mit-docker-drei-minuten"
 terminal_label = "Die Demo starten"
 terminal = """<span class="c">$</span> docker compose up -d --wait
 <span class="c">$</span> curl -s localhost:8080/healthz
-{"status":"ok","version":"0.4.0","service":"flexpoold"}
+{"status":"ok","version":"0.5.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run scenarios/demo.toml
 day       2025-10-02
 events
@@ -48,7 +48,7 @@ link = "@/plan.md"
 
 [[extra.features]]
 title = "Ein Buch mit Not-Aus"
-text = "Pre-Trade-Prüfungen, eine Freigabe mit Digest im Journal, Positionen, der Fahrplan als CSV und ein Schalter, der jede offene Order zurückzieht."
+text = "Pre-Trade-Prüfungen, eine Freigabe mit Digest im Journal, Positionen, die Fahrplan-Nominierung für mako und ein Schalter, der jede offene Order zurückzieht."
 link = "@/book.md"
 
 [[extra.features]]

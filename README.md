@@ -18,10 +18,10 @@ can be replayed.
 > simulated and replayed market days; orders are paper orders, no exchange is connected, and
 > devices are only ever read. Test with your counterparties before production use.
 
-<picture>
+<a href="site/static/img/desk-plan.en.webp"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/static/img/desk-plan-dark.en.webp">
-  <img src="site/static/img/desk-plan.en.webp" alt="The flexpool desk's Plan view: for Pool Nord the revenue on paper against perfect foresight, the expected revenue with its range, one sentence on when the batteries charge and discharge, and charts of price, power and state of charge over the day.">
-</picture>
+  <img width="720" src="site/static/img/desk-plan.en.webp" alt="The flexpool desk's Plan view: for Pool Nord the revenue on paper against perfect foresight, the expected revenue with its range, one sentence on when the batteries charge and discharge, and charts of price, power and state of charge over the day.">
+</picture></a>
 
 ## 🚀 Quick start
 
@@ -58,9 +58,9 @@ nothing reaches a market until a person releases it. In German and English, ligh
 
 | | |
 |---|---|
-| <img src="site/static/img/desk-buch.en.webp" alt="The Book view during delivery: 68 released orders with their digest, positions per pool, and a battery trip in Pool Nord with buy proposals for the next hour."> | <img src="site/static/img/desk-zeitstrahl.en.webp" alt="The Timeline view: the day's prices inside the forecast's 50 % and 80 % bands, the gates as markers, and a table scoring three forecast models."> |
+| <a href="site/static/img/desk-buch.en.webp"><img width="420" src="site/static/img/desk-buch.en.webp" alt="The Book view during delivery: 68 released orders with their digest, positions per pool, and a battery trip in Pool Nord with buy proposals for the next hour."></a> | <a href="site/static/img/desk-zeitstrahl.en.webp"><img width="420" src="site/static/img/desk-zeitstrahl.en.webp" alt="The Timeline view: the day's prices inside the forecast's 50 % and 80 % bands, the gates as markers, and a table scoring three forecast models."></a> |
 | 📒 **Book and delivery:** the release with its digest, positions after the auction, the Fahrplan against measured power | 📈 **Timeline:** prices, the forecast fan and every model scored over 14 days |
-| <img src="site/static/img/desk-flex.en.webp" alt="The Flexibility view: a grid operator's request, the offered 0.28 MW against the requested band, the offer sent and ordered, and the settlement disputed at ISP 72."> | <img src="site/static/img/desk-lage.en.webp" alt="The Overview: the open alarm, the connection, the sandbox scenario, the next gate and the portfolio's feed-in and stored energy."> |
+| <a href="site/static/img/desk-flex.en.webp"><img width="420" src="site/static/img/desk-flex.en.webp" alt="The Flexibility view: a grid operator's request, the offered 0.28 MW against the requested band, the offer sent and ordered, and the settlement disputed at ISP 72."></a> | <a href="site/static/img/desk-lage.en.webp"><img width="420" src="site/static/img/desk-lage.en.webp" alt="The Overview: the open alarm, the connection, the sandbox scenario, the next gate and the portfolio's feed-in and stored energy."></a> |
 | 🤝 **Flexibility:** a grid operator's request answered, sent by a person, the settlement recomputed | 🧭 **Overview:** what matters now, readable in five seconds |
 
 ## ✨ What it does
@@ -72,7 +72,7 @@ nothing reaches a market until a person releases it. In German and English, ligh
 | 🚨 | **Alarms** | One alarm per cause (ISA-18.2), acknowledged on a hash-chained journal, handed over between shifts, paged as signed CloudEvents |
 | 🔮 | **Forecast** | Day-ahead price quantiles, scored against published prices, with a place for your own model |
 | 🧮 | **Plan** | Scenarios and a storage optimiser with a risk knob: a schedule, water values and protective orders per battery pool |
-| 📒 | **Book** | Pre-trade checks, a release a person makes, a kill switch, positions and the Fahrplan |
+| 📒 | **Book** | Pre-trade checks, a release a person makes, a kill switch, positions and the Fahrplan nomination for mako |
 | ⚡ | **Delivery** | The Fahrplan against measured power, the running quarter projected, and what to trade back |
 | 💬 | **Explanations** | *Warum?* on every order from its facts; *Nachrechnen* recomputes any release from its journal record |
 | 🤝 | **Flexibility market** | UFTP 3.1 requests become offers built from the units behind a congestion point; every settlement is recomputed before it is accepted |

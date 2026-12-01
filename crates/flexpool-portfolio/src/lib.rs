@@ -17,6 +17,8 @@ mod model;
 mod parse;
 mod query;
 
-pub use model::{Asset, AssetKind, Owner, Pool, Portfolio, ReserveGroup, Slice, TechnicalUnit};
+pub use model::{
+    Asset, AssetKind, FahrplanRoute, Owner, Pool, Portfolio, ReserveGroup, Slice, TechnicalUnit,
+};
 pub use parse::{ASSETS_FILE, PORTFOLIO_FILE, Problem, parse};
 pub use query::{AssetDetail, MAX_LIMIT, MAX_QUERY, Page, PoolSummary, Query, QueryError, Summary};

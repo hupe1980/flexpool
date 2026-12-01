@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT OR Apache-2.0"
     },
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "paths": {
     "/api/v1/alarms": {
@@ -473,6 +473,58 @@
         "x-mcp": {
           "level": "read",
           "tool": "get_delivery"
+        }
+      }
+    },
+    "/api/v1/book/day-ahead/nomination": {
+      "get": {
+        "tags": [
+          "book"
+        ],
+        "summary": "The day's Fahrplan nomination: per pool the route and whole kW per quarter and direction.",
+        "operationId": "nomination",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "description": "Delivery day `YYYY-MM-DD` (default: the replayed day).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Nomination",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NominationView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing released",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "425": {
+            "description": "Prices not published yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -3740,7 +3792,7 @@
           "version": {
             "type": "string",
             "description": "Daemon version.",
-            "example": "0.4.0"
+            "example": "0.5.0"
           },
           "service": {
             "type": "string",
@@ -4080,6 +4132,72 @@
           "name": {
             "type": "string",
             "description": "Name."
+          }
+        }
+      },
+      "NominationRelease": {
+        "type": "object",
+        "description": "The release behind a nomination.",
+        "required": [
+          "digest",
+          "at"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 of the released order set."
+          },
+          "at": {
+            "type": "string",
+            "description": "When it was released (RFC 3339)."
+          }
+        }
+      },
+      "NominationView": {
+        "type": "object",
+        "description": "`GET /api/v1/book/day-ahead/nomination`: what mako needs to nominate the day's Fahrplan.",
+        "required": [
+          "day",
+          "start_utc",
+          "end_utc",
+          "resolution",
+          "quarters",
+          "release",
+          "pools"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "Delivery day (Berlin)."
+          },
+          "start_utc": {
+            "type": "string",
+            "description": "Its first instant (RFC 3339, UTC)."
+          },
+          "end_utc": {
+            "type": "string",
+            "description": "Its end, exclusive (RFC 3339, UTC)."
+          },
+          "resolution": {
+            "type": "string",
+            "description": "The value resolution (ISO 8601): `PT15M`."
+          },
+          "quarters": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Values per series: 92, 96 or 100.",
+            "minimum": 0
+          },
+          "release": {
+            "$ref": "#/components/schemas/NominationRelease",
+            "description": "The release the values come from; a new digest is a revision."
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PoolNominationView"
+            },
+            "description": "Per pool."
           }
         }
       },
@@ -4578,6 +4696,53 @@
           }
         }
       },
+      "PoolNominationView": {
+        "type": "object",
+        "description": "One pool's nomination: two directed series of whole kW per quarter.",
+        "required": [
+          "pool",
+          "name",
+          "sell_kw",
+          "buy_kw"
+        ],
+        "properties": {
+          "pool": {
+            "type": "string",
+            "description": "Pool id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Pool name."
+          },
+          "route": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RouteView",
+                "description": "The route; none means the pool cannot be nominated."
+              }
+            ]
+          },
+          "sell_kw": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Selling (out = the pool's Bilanzkreis), kW per quarter, ≥ 0."
+          },
+          "buy_kw": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Buying (out = the counterparty), kW per quarter, ≥ 0."
+          }
+        }
+      },
       "PoolPlanView": {
         "type": "object",
         "description": "One pool's plan.",
@@ -4788,6 +4953,17 @@
             "type": "integer",
             "description": "Orders released.",
             "minimum": 0
+          },
+          "route": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RouteView",
+                "description": "Where its Fahrplan is nominated; none if the portfolio names no route."
+              }
+            ]
           }
         }
       },
@@ -5442,6 +5618,39 @@
             "type": "number",
             "format": "double",
             "description": "Mean of the worst 10 %."
+          }
+        }
+      },
+      "RouteView": {
+        "type": "object",
+        "description": "A pool's Fahrplan route (ESS parties, area and the AS4 recipient).",
+        "required": [
+          "balance_group",
+          "counterparty",
+          "control_area",
+          "tso",
+          "tso_mp_id"
+        ],
+        "properties": {
+          "balance_group": {
+            "type": "string",
+            "description": "The pool's Bilanzkreis (EIC): the sender, out when selling."
+          },
+          "counterparty": {
+            "type": "string",
+            "description": "The other Bilanzkreis (EIC): in when selling, out when buying."
+          },
+          "control_area": {
+            "type": "string",
+            "description": "The control area (EIC, object type Y)."
+          },
+          "tso": {
+            "type": "string",
+            "description": "The TSO, the receiver (EIC, object type X)."
+          },
+          "tso_mp_id": {
+            "type": "string",
+            "description": "The TSO's market-partner id: the AS4 recipient."
           }
         }
       },

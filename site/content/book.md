@@ -23,7 +23,8 @@ yet; the release is the record a market connection will send.
   view; released orders whose gate is still open are withdrawn; no release is possible until someone
   resumes, again with a reason. Withdrawn orders stay withdrawn.
 - **After the auction** — per pool MWh bought and sold, the paper result and how many orders filled,
-  and the **Fahrplan** as CSV. Without a release: *Nicht freigegeben — es wurde nichts gehandelt.*
+  the **Fahrplan** as CSV and the **nomination** as JSON, and per pool where its Fahrplan goes.
+  Without a release: *Nicht freigegeben — es wurde nichts gehandelt.*
 
 Every release, withdrawal, halt and resume is a line on the [journal](@/alarms.md#the-journal) —
 chained, verified at start, and listed under *Handel* in the *Übergabe*.
@@ -47,7 +48,8 @@ that records the release — the desk's preview is a courtesy, not the control.
 | `GET` | `/api/v1/book/halt` | `{halted, since, by, reason}` |
 | `POST` | `/api/v1/book/halt` · `/api/v1/book/resume` | `{reason}` (1–500 characters) |
 | `GET` | `/api/v1/book/day-ahead/delivery?day=` | Fahrplan against measured delivery per pool and quarter ([Delivery](@/delivery.md)) |
-| `GET` | `/api/v1/book/day-ahead/schedule.csv?day=` | The Fahrplan: `pool,start_utc,end_utc,mw`, sell positive; `425` before publication |
+| `GET` | `/api/v1/book/day-ahead/schedule.csv?day=` | The Fahrplan: `pool,start_utc,end_utc,mw` per quarter hour, sell positive; `425` before publication |
+| `GET` | `/api/v1/book/day-ahead/nomination?day=` | The nomination for mako: per pool the route and whole kW per quarter and direction |
 
 ```sh
 curl -s -XPOST localhost:8080/api/v1/book/halt -H 'content-type: application/json' \
@@ -56,10 +58,23 @@ curl -s -XPOST localhost:8080/api/v1/book/halt -H 'content-type: application/jso
 
 ## The Fahrplan
 
-One row per pool and market time unit with the filled MW — sold positive, bought negative — from the
-released orders executed against the published prices. Text cells are quoted and a leading `=`, `+`,
-`-`, `@` is neutralised, so the file is safe to open in a spreadsheet. The ENTSO-E scheduling document
-belongs in mako's AS4 Fahrplan service; flexpool will hand its schedule over there.
+The CSV has one row per pool and quarter hour of the Berlin day (92, 96 or 100) with the filled MW —
+sold positive, bought negative — from the released orders executed against the published prices; an
+hourly product fills its four quarters. Text cells are quoted and a leading `=`, `+`, `-`, `@` is
+neutralised, so the file is safe to open in a spreadsheet.
+
+The **nomination** is what mako turns into the ENTSO-E schedule (ESS) and sends to the TSO over AS4;
+flexpool sends nothing itself. It carries the release digest — a new digest is a revision — and per
+pool its [route](@/portfolio.md) and two series of whole kW, never negative:
+
+| Series | Out party | In party |
+|---|---|---|
+| `sell_kw` | `balance_group` (the pool) | `counterparty` |
+| `buy_kw` | `counterparty` | `balance_group` |
+
+The ESS sender is `balance_group`, the receiver `tso`, the area `control_area`, the AS4 recipient
+`tso_mp_id`. Both files come from the same quarters, so `sell_kw − buy_kw` is the CSV's MW in kW. A
+pool with `"route": null` cannot be nominated.
 
 ## Delivery
 

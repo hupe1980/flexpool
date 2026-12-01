@@ -126,6 +126,14 @@ fn committed_openapi_matches_the_code() {
     );
 }
 
+/// fahrplan/SR-003: the nomination is read by mako with a token; no agent gets it as a tool.
+#[test]
+fn the_nomination_is_no_mcp_tool() {
+    let doc = serde_json::to_value(flexpoold::openapi()).unwrap();
+    let op = &doc["paths"]["/api/v1/book/day-ahead/nomination"]["get"];
+    assert!(op.is_object() && op.get("x-mcp").is_none(), "{op}");
+}
+
 #[tokio::test]
 async fn unknown_path_and_wrong_method_are_problem_documents() {
     let d = start(Limits::default()).await;
@@ -3374,6 +3382,62 @@ mod book_api {
             .as_f64()
             .unwrap();
         assert!((sold - want).abs() < 0.01, "{sold} vs {want}");
+
+        // fahrplan/SR-002: the nomination agrees with the CSV in every quarter, to the kW.
+        let (s, text) = send(
+            d.addr,
+            "GET",
+            "/api/v1/book/day-ahead/nomination",
+            None,
+            &[],
+        )
+        .await;
+        assert_eq!(s, 200, "{text}");
+        let n = json_body(&text);
+        assert_eq!(
+            (
+                n["day"].as_str(),
+                n["quarters"].as_u64(),
+                n["resolution"].as_str()
+            ),
+            (Some("2025-10-02"), Some(96), Some("PT15M"))
+        );
+        assert_eq!(n["release"]["digest"], after["release"]["digest"]);
+        let pools = n["pools"].as_array().unwrap();
+        assert_eq!(pools.len(), 2);
+        for p in pools {
+            let id = p["pool"].as_str().unwrap();
+            assert!(
+                p["route"]["balance_group"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("11X"),
+                "{p}"
+            );
+            let (sell, buy) = (
+                p["sell_kw"].as_array().unwrap(),
+                p["buy_kw"].as_array().unwrap(),
+            );
+            assert_eq!((sell.len(), buy.len()), (96, 96));
+            let csv: Vec<f64> = rows[1..]
+                .iter()
+                .filter(|r| r.starts_with(&format!("\"{id}\"")))
+                .map(|r| r.rsplit(',').next().unwrap().parse().unwrap())
+                .collect();
+            for ((s, b), mw) in sell.iter().zip(buy).zip(&csv) {
+                let (s, b) = (s.as_i64().unwrap(), b.as_i64().unwrap());
+                assert!(
+                    s >= 0 && b >= 0 && (s == 0 || b == 0),
+                    "one direction: {s} {b}"
+                );
+                assert!(
+                    ((s - b) as f64 - mw * 1000.0).abs() <= 0.5 + 1e-6,
+                    "{id}: {s}-{b} vs {mw}"
+                );
+            }
+        }
+        let route = &positions.iter().find(|p| p["pool"] == "nord").unwrap()["route"];
+        assert_eq!(route["tso"], "10XDE-EON-NETZ-C");
     }
 
     /// US2, book/SR-002, SR-003: a halt withdraws the release, refuses a new one and is journaled;
@@ -3471,6 +3535,18 @@ mod book_api {
         assert!(
             b["positions"].as_array().unwrap().is_empty(),
             "nothing traded"
+        );
+        let (s, _) = send(
+            d.addr,
+            "GET",
+            "/api/v1/book/day-ahead/nomination",
+            None,
+            &[],
+        )
+        .await;
+        assert_eq!(
+            s, 404,
+            "fahrplan/SR-002: a withdrawn release is not nominated"
         );
         assert_eq!(
             send(
@@ -3631,6 +3707,7 @@ mod book_api {
             ("GET", "/api/v1/book/day-ahead"),
             ("GET", "/api/v1/book/halt"),
             ("GET", "/api/v1/book/day-ahead/schedule.csv"),
+            ("GET", "/api/v1/book/day-ahead/nomination"),
         ] {
             let (s, text) = send(d.addr, m, p, None, &[]).await;
             assert_eq!(s, 401, "{p}");

@@ -17,9 +17,23 @@ household = true
 id = "nord"
 name = "Pool Nord"
 
+[pool.fahrplan]
+balance_group = "11XFLEXPOOLNORDQ"
+counterparty = "11XFLEXPOOL-TRDF"
+control_area = "10YDE-EON------1"
+tso = "10XDE-EON-NETZ-C"
+tso_mp_id = "9900000000011"
+
 [[pool]]
 id = "sued"
 name = "Pool Süd"
+
+[pool.fahrplan]
+balance_group = "11XFLEXPOOLSUEDG"
+counterparty = "11XFLEXPOOL-TRDF"
+control_area = "10YDE-EON------1"
+tso = "10XDE-EON-NETZ-C"
+tso_mp_id = "9900000000011"
 
 [[reserve_group]]
 id = "nord-rg1"

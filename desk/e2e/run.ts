@@ -285,6 +285,15 @@ try {
       await page.keyboard.press("n");
       await page.getByText("Positionen nach der Auktion").waitFor({ timeout: 10000 });
       await page.getByRole("link", { name: "Fahrplan als CSV" }).waitFor();
+      // 014: where the Fahrplan goes, per pool, and the nomination for mako.
+      await page.getByRole("heading", { name: "Wohin der Fahrplan geht" }).waitFor();
+      await page.getByText("11XFLEXPOOLNORDQ → 11XFLEXPOOL-TRDF").waitFor();
+      await page.getByText("11XFLEXPOOLSUEDG → 11XFLEXPOOL-TRDF").waitFor();
+      const nomination = page.getByRole("link", { name: "Nominierung als JSON" });
+      const href = await nomination.getAttribute("href");
+      const res = await page.request.get(`${own.url}${href}`);
+      expect(res.ok(), `nomination ${res.status()}`);
+      expect((await res.json()).pools.length === 2, "two pools nominated");
       await axe(page, "Buch positions");
       // The handover lists the trading events.
       await page.goto(`${own.url}/?view=uebergabe`);

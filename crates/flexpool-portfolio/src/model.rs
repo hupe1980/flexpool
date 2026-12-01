@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use flexpool_core::{AssetId, Kw, Kwh, OwnerId, PoolId, ReserveGroupId, SliceId, TechnicalUnitId};
+use rubo4e::identifiers::{BilanzierungsgebietId, BilanzkreisId, EicCode, MarktpartnerId};
 use rust_decimal::Decimal;
 use serde::Serialize;
 
@@ -78,6 +79,24 @@ pub struct Pool {
     pub id: PoolId,
     /// Display name.
     pub name: String,
+    /// Where its Fahrplan is nominated, if the operator named it.
+    pub fahrplan: Option<FahrplanRoute>,
+}
+
+/// The parties of a pool's schedule nomination (ESS): selling, the pool's Bilanzkreis delivers to
+/// the counterparty; buying, the reverse.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FahrplanRoute {
+    /// The pool's Bilanzkreis: the sender, out when selling.
+    pub balance_group: BilanzkreisId,
+    /// The other Bilanzkreis: in when selling, out when buying.
+    pub counterparty: BilanzkreisId,
+    /// The control area (EIC object type Y).
+    pub control_area: BilanzierungsgebietId,
+    /// The TSO, the schedule's receiver (EIC object type X).
+    pub tso: EicCode,
+    /// The TSO's market-partner id: the AS4 recipient.
+    pub tso_mp_id: MarktpartnerId,
 }
 
 /// A reserve group in a pool.

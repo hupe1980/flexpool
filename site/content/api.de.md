@@ -74,8 +74,8 @@ Siehe [Plan](@/plan.de.md). Nur auf Papier.
 
 ## Buch
 
-Siehe [Buch](@/book.de.md): Vorhandelsprüfungen, Freigabe, Kill-Switch, Positionen und der Fahrplan als
-CSV unter `/api/v1/book/…`. Handlungen nehmen nur JSON an.
+Siehe [Buch](@/book.de.md): Vorhandelsprüfungen, Freigabe, Kill-Switch, Positionen, der Fahrplan als
+CSV und die Nominierung unter `/api/v1/book/…`. Handlungen nehmen nur JSON an.
 
 ## Ereignisse und Flexibilitätsmarkt
 

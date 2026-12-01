@@ -52,7 +52,7 @@ The `profiles` tests run the umbrella's `contracts/check.py` when `../open-utili
   state-changing endpoint sits behind the daemon's authentication. Never log or commit a
   secret.
 - **G9, D-018.** Depend on standalone and standards crates, never on another platform's
-  crate (the exception is `ems-core`/`ems-drv` until they are standalone). No crate flexpool
+  crate (the exception is `ems-drv` until they are standalone). No crate flexpool
   might publish knows the stack: profile names and URNs live only in `services/flexpoold`.
 
 ## Never touch without a person

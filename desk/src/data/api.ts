@@ -142,6 +142,8 @@ export const api = {
   resumeTrading: (reason: string) => post<HaltView>("/api/v1/book/resume", { reason }),
   scheduleUrl: (day: string) =>
     `/api/v1/book/day-ahead/schedule.csv?day=${encodeURIComponent(day)}`,
+  nominationUrl: (day: string) =>
+    `/api/v1/book/day-ahead/nomination?day=${encodeURIComponent(day)}`,
   plan: (day: string, model: string, risk: string) =>
     call<PlanView>(
       `/api/v1/plan/day-ahead?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}&risk=${encodeURIComponent(risk)}`,

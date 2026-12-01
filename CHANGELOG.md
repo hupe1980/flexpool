@@ -6,6 +6,24 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+### Added
+
+- The Fahrplan nomination for mako: a pool's optional `[pool.fahrplan]` names its Bilanzkreis,
+  the counterparty, the control area, the TSO and the TSO's MP-ID, each checked by check
+  character, object type or check digit at load. `GET /api/v1/book/day-ahead/nomination` serves
+  per pool the route and whole kW per quarter, as a `sell_kw` and a `buy_kw` series, with the
+  release digest. *Buch* shows where each pool's Fahrplan goes and links the JSON.
+
+### Changed
+
+- The Fahrplan CSV has one row per quarter hour of the Berlin day (92, 96 or 100); an hourly
+  product fills its four quarters.
+- `iec60870` 0.3, `ems-drv` 0.12 (the direct `ems-core` dependency is gone) and `flexibility` 0.4.
+  A SunSpec battery with model 124 and no inverter model now reports its state of charge.
+- Screenshots in the README and on the site open the full-size image.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added
@@ -320,7 +338,8 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/hupe1980/flexpool/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/hupe1980/flexpool/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hupe1980/flexpool/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/hupe1980/flexpool/compare/v0.2.0...v0.2.1

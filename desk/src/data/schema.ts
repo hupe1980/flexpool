@@ -729,6 +729,32 @@ export type Named = {
   name: string;
 };
 
+/** The release behind a nomination. */
+export type NominationRelease = {
+  /** SHA-256 of the released order set. */
+  digest: string;
+  /** When it was released (RFC 3339). */
+  at: string;
+};
+
+/** `GET /api/v1/book/day-ahead/nomination`: what mako needs to nominate the day's Fahrplan. */
+export type NominationView = {
+  /** Delivery day (Berlin). */
+  day: string;
+  /** Its first instant (RFC 3339, UTC). */
+  start_utc: string;
+  /** Its end, exclusive (RFC 3339, UTC). */
+  end_utc: string;
+  /** The value resolution (ISO 8601): `PT15M`. */
+  resolution: string;
+  /** Values per series: 92, 96 or 100. */
+  quarters: number;
+  /** The release the values come from; a new digest is a revision. */
+  release: NominationRelease;
+  /** Per pool. */
+  pools: PoolNominationView[];
+};
+
 /** A shift note for the handover. */
 export type NoteRequest = {
   /** 1–2,000 characters, no control characters but newline. */
@@ -903,6 +929,19 @@ export type PoolLiveView = {
   by_quality: QualityCountsView;
 };
 
+/** One pool's nomination: two directed series of whole kW per quarter. */
+export type PoolNominationView = {
+  /** Pool id. */
+  pool: string;
+  /** Pool name. */
+  name: string;
+  route?: null | RouteView;
+  /** Selling (out = the pool's Bilanzkreis), kW per quarter, ≥ 0. */
+  sell_kw: number[];
+  /** Buying (out = the counterparty), kW per quarter, ≥ 0. */
+  buy_kw: number[];
+};
+
 /** One pool's plan. */
 export type PoolPlanView = {
   /** Pool id. */
@@ -976,6 +1015,7 @@ export type PositionView = {
   filled: number;
   /** Orders released. */
   orders: number;
+  route?: null | RouteView;
 };
 
 /** One day-ahead price. */
@@ -1216,6 +1256,20 @@ export type RevenueView = {
   p90: number;
   /** Mean of the worst 10 %. */
   cvar10: number;
+};
+
+/** A pool's Fahrplan route (ESS parties, area and the AS4 recipient). */
+export type RouteView = {
+  /** The pool's Bilanzkreis (EIC): the sender, out when selling. */
+  balance_group: string;
+  /** The other Bilanzkreis (EIC): in when selling, out when buying. */
+  counterparty: string;
+  /** The control area (EIC, object type Y). */
+  control_area: string;
+  /** The TSO, the receiver (EIC, object type X). */
+  tso: string;
+  /** The TSO's market-partner id: the AS4 recipient. */
+  tso_mp_id: string;
 };
 
 /** The rule behind a value. */

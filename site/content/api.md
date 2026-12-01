@@ -73,7 +73,7 @@ See [Plan](@/plan.md). Paper only.
 
 ## Book
 
-See [Book](@/book.md): pre-trade checks, release, the kill switch, positions and the Fahrplan CSV
+See [Book](@/book.md): pre-trade checks, release, the kill switch, positions, the Fahrplan CSV and the nomination
 under `/api/v1/book/…`. Actions take JSON only.
 
 ## Events and the flexibility market

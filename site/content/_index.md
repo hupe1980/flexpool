@@ -10,7 +10,7 @@ demo_anchor = "with-docker-three-minutes"
 terminal_label = "Running the demo"
 terminal = """<span class="c">$</span> docker compose up -d --wait
 <span class="c">$</span> curl -s localhost:8080/healthz
-{"status":"ok","version":"0.4.0","service":"flexpoold"}
+{"status":"ok","version":"0.5.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run scenarios/demo.toml
 day       2025-10-02
 events
@@ -48,7 +48,7 @@ link = "@/plan.md"
 
 [[extra.features]]
 title = "A book with a kill switch"
-text = "Pre-trade checks, a release journaled with its digest, positions, the Fahrplan as CSV, and one switch that withdraws every open order."
+text = "Pre-trade checks, a release journaled with its digest, positions, the Fahrplan nomination for mako, and one switch that withdraws every open order."
 link = "@/book.md"
 
 [[extra.features]]

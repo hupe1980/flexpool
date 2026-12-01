@@ -7,6 +7,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use ems_drv::testing::FakeSunSpec;
 use flexpool_adapters::{Backoff, Hub, Protocol, State, store_for};
 use flexpool_core::AssetId;
 use flexpool_portfolio::Portfolio;
@@ -37,50 +38,37 @@ async fn eventually(secs: u64, what: &str, mut f: impl FnMut() -> bool) {
     }
 }
 
-// ── A SunSpec device: Modbus TCP, FC03 over a register map, every function code recorded ──────
+// ── A SunSpec device: ems's `FakeSunSpec` behind a TCP listener, every function code recorded ──
 
 struct FakeDevice {
     addr: SocketAddr,
-    codes: Arc<Mutex<Vec<u8>>>,
+    device: Arc<Mutex<FakeSunSpec>>,
     tasks: Arc<Mutex<Vec<JoinHandle<()>>>>,
 }
 
 impl FakeDevice {
-    async fn start(at: Option<SocketAddr>, map: BTreeMap<u16, u16>) -> Self {
+    async fn start(at: Option<SocketAddr>, device: FakeSunSpec) -> Self {
         let listener = TcpListener::bind(at.unwrap_or_else(|| "127.0.0.1:0".parse().unwrap()))
             .await
             .unwrap();
         let addr = listener.local_addr().unwrap();
-        let codes = Arc::new(Mutex::new(Vec::new()));
+        let device = Arc::new(Mutex::new(device));
         let tasks: Arc<Mutex<Vec<JoinHandle<()>>>> = Arc::new(Mutex::new(Vec::new()));
-        let (c, t) = (Arc::clone(&codes), Arc::clone(&tasks));
+        let (d, t) = (Arc::clone(&device), Arc::clone(&tasks));
         let accept = tokio::spawn(async move {
             while let Ok((mut s, _)) = listener.accept().await {
-                let (map, codes) = (map.clone(), Arc::clone(&c));
+                let d = Arc::clone(&d);
                 t.lock().unwrap().push(tokio::spawn(async move {
-                    let mut h = [0_u8; 12];
-                    while s.read_exact(&mut h).await.is_ok() {
-                        codes.lock().unwrap().push(h[7]);
-                        let (addr, n) = (
-                            u16::from_be_bytes([h[8], h[9]]),
-                            u16::from_be_bytes([h[10], h[11]]),
-                        );
-                        let pdu: Vec<u8> = if h[7] == 3 && map.contains_key(&addr) {
-                            let mut p = vec![3, u8::try_from(n * 2).unwrap()];
-                            for i in 0..n {
-                                p.extend_from_slice(
-                                    &map.get(&(addr + i)).copied().unwrap_or(0).to_be_bytes(),
-                                );
-                            }
-                            p
-                        } else {
-                            vec![h[7] | 0x80, 2]
-                        };
-                        let mut f = vec![h[0], h[1], 0, 0];
-                        f.extend_from_slice(&u16::try_from(pdu.len() + 1).unwrap().to_be_bytes());
-                        f.push(h[6]);
-                        f.extend_from_slice(&pdu);
-                        if s.write_all(&f).await.is_err() {
+                    // MBAP header (7 bytes), then the PDU whose length the header names.
+                    let mut frame = vec![0_u8; 7];
+                    while s.read_exact(&mut frame[..7]).await.is_ok() {
+                        let len = usize::from(u16::from_be_bytes([frame[4], frame[5]]));
+                        frame.resize(6 + len.max(1), 0);
+                        if s.read_exact(&mut frame[7..]).await.is_err() {
+                            break;
+                        }
+                        let answer = d.lock().unwrap().respond(&frame);
+                        if s.write_all(&answer).await.is_err() {
                             break;
                         }
                     }
@@ -88,7 +76,16 @@ impl FakeDevice {
             }
         });
         tasks.lock().unwrap().push(accept);
-        Self { addr, codes, tasks }
+        Self {
+            addr,
+            device,
+            tasks,
+        }
+    }
+
+    /// Every function code the device was sent.
+    fn codes(&self) -> Vec<u8> {
+        self.device.lock().unwrap().function_codes().to_vec()
     }
 
     /// Closes the listener and every connection.
@@ -99,34 +96,20 @@ impl FakeDevice {
     }
 }
 
-/// SunSpec map: common model, inverter 103 with W = 231 × 10¹, battery 802 with SoC = 873 × 10⁻¹.
-fn sunspec_map(battery: bool) -> BTreeMap<u16, u16> {
-    let mut m = BTreeMap::new();
-    let mut at = 40_000_u16;
-    m.insert(at, 0x5375);
-    m.insert(at + 1, 0x6e53);
-    at += 2;
-    let mut models = vec![
-        (1_u16, 66_u16, vec![]),
-        (103, 50, vec![(12, 231_u16), (13, 1)]),
-    ];
+/// Common model, inverter 103 with W = 231 × 10¹, battery 802 with SoC = 873 × 10⁻¹.
+fn sunspec(battery: bool) -> FakeSunSpec {
+    let d = FakeSunSpec::new()
+        .model(1, vec![0; 66])
+        .model(103, vec![0; 50])
+        .point(103, 12, 231)
+        .point(103, 13, 1);
     if battery {
-        models.push((802, 62, vec![(9, 873), (54, 0xffff)])); // SoC_SF = −1
+        d.model(802, vec![0; 62])
+            .point(802, 9, 873)
+            .point(802, 54, 0xffff) // SoC_SF = −1
+    } else {
+        d
     }
-    for (model, len, values) in models {
-        m.insert(at, model);
-        m.insert(at + 1, len);
-        for i in 0..len {
-            m.insert(at + 2 + i, 0);
-        }
-        for (offset, v) in values {
-            m.insert(at + 2 + offset, v);
-        }
-        at += 2 + len;
-    }
-    m.insert(at, 0xffff);
-    m.insert(at + 1, 0);
-    m
 }
 
 fn device(id: &str, asset: &str, addr: SocketAddr) -> SunSpecDevice {
@@ -155,7 +138,7 @@ fn power(hub: &Hub, asset: &str) -> Option<(f64, Quality)> {
 #[tokio::test(flavor = "multi_thread")]
 async fn sr_001_sunspec_reads_power_and_soc_and_never_writes() {
     let p = demo();
-    let dev = FakeDevice::start(None, sunspec_map(true)).await;
+    let dev = FakeDevice::start(None, sunspec(true)).await;
     let edge = Edge {
         sunspec: vec![device("inv", "bess-hamburg-1", dev.addr)],
         iec104: vec![],
@@ -176,13 +159,13 @@ async fn sr_001_sunspec_reads_power_and_soc_and_never_writes() {
     );
     assert!((soc.value - 87.3).abs() < 1e-4, "{}", soc.value);
     assert_eq!(w.quality, Quality::Good);
-    let polls = dev.codes.lock().unwrap().len();
+    let polls = dev.codes().len();
     // Ten more poll rounds (models 103 and 802 each): at least 20 more requests, all reads.
     eventually(20, "ten more poll rounds", || {
-        dev.codes.lock().unwrap().len() >= polls + 20
+        dev.codes().len() >= polls + 20
     })
     .await;
-    let codes = dev.codes.lock().unwrap().clone();
+    let codes = dev.codes();
     assert!(
         codes.iter().all(|c| *c == 3),
         "only function code 3 (read): {codes:?}"
@@ -196,7 +179,7 @@ async fn sr_001_sunspec_reads_power_and_soc_and_never_writes() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_battery_without_the_battery_model_reports_power_and_names_the_problem() {
     let p = demo();
-    let dev = FakeDevice::start(None, sunspec_map(false)).await;
+    let dev = FakeDevice::start(None, sunspec(false)).await;
     let edge = Edge {
         sunspec: vec![device("inv", "bess-hamburg-1", dev.addr)],
         iec104: vec![],
@@ -210,7 +193,7 @@ async fn a_battery_without_the_battery_model_reports_power_and_names_the_problem
         hub.connections()[0]
             .errors
             .iter()
-            .any(|e| e.message.contains("model (802)"))
+            .any(|e| e.message.contains("model (802 or 124)"))
     })
     .await;
     assert!(
@@ -226,7 +209,7 @@ async fn a_battery_without_the_battery_model_reports_power_and_names_the_problem
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lost_device_goes_offline_and_comes_back_without_a_restart() {
     let p = demo();
-    let dev = FakeDevice::start(None, sunspec_map(true)).await;
+    let dev = FakeDevice::start(None, sunspec(true)).await;
     let edge = Edge {
         sunspec: vec![device("inv", "bess-hamburg-1", dev.addr)],
         iec104: vec![],
@@ -247,7 +230,7 @@ async fn a_lost_device_goes_offline_and_comes_back_without_a_restart() {
         !hub.connections()[0].errors.is_empty(),
         "the reason is kept"
     );
-    let again = FakeDevice::start(Some(dev.addr), sunspec_map(true)).await;
+    let again = FakeDevice::start(Some(dev.addr), sunspec(true)).await;
     eventually(15, "values again", || {
         hub.connections()[0].state == State::Connected && power(&hub, "bess-hamburg-1").is_some()
     })
@@ -489,7 +472,7 @@ async fn sr_004_a_refusing_device_backs_off_and_never_delays_a_healthy_one() {
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         l.local_addr().unwrap()
     }; // closed again: connections are refused
-    let healthy = FakeDevice::start(None, sunspec_map(true)).await;
+    let healthy = FakeDevice::start(None, sunspec(true)).await;
     let edge = Edge {
         sunspec: vec![
             device("dead", "bess-hamburg-1", refused),

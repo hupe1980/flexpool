@@ -39,8 +39,8 @@ zeigt jeder Pool, was er gegen perfekte Voraussicht erzielt hat. Siehe [Plan](@/
 {{ <screenshot view="buch" alt="Buch während der Lieferung: die Freigabe von 68 Geboten mit Prüfsumme, die Positionen nach der Auktion je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde." lang="de" /> }}
 
 Die Vorhandelsprüfungen des gewählten Plans, die Freigabe mit Prüfsumme, der Kill-Switch (ein rotes Band
-auf jeder Ansicht, solange angehalten) und nach der Auktion die Positionen je Pool und der Fahrplan als
-CSV; während der Lieferung der Fahrplan gegen das, was die Batterien geliefert haben
+auf jeder Ansicht, solange angehalten) und nach der Auktion die Positionen je Pool, wohin jeder Fahrplan
+geht, die CSV und die Nominierung; während der Lieferung der Fahrplan gegen das, was die Batterien geliefert haben
 ([Lieferung](@/delivery.de.md)). Siehe [Buch](@/book.de.md).
 
 ## Flexibilität
