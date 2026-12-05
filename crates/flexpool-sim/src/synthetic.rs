@@ -73,3 +73,35 @@ pub fn day_ahead(
     }
     out
 }
+
+/// The first intraday auction's (IDA1) price of each `day_ahead` interval: the day-ahead price plus
+/// a difference with a day-level bias and AR(1) noise (ρ 0.7, about 8 €/MWh), deterministic for
+/// `seed`, on the same grid, quantised and clamped like the day-ahead. Synthetic, like the day it
+/// follows: a stand-in for recorded IDA1 results.
+#[must_use]
+pub fn ida1(
+    day: &BusinessDay,
+    day_ahead: &[(OffsetDateTime, EurPerMwh)],
+    seed: u64,
+    price_step: Granularity,
+    limits: (EurPerMwh, EurPerMwh),
+) -> Vec<(OffsetDateTime, EurPerMwh)> {
+    use rust_decimal::prelude::ToPrimitive as _;
+    let mut rng = SplitMix64::new(
+        seed ^ u64::from(day.date().to_julian_day().unsigned_abs()) ^ 0x1DA1_1DA1_1DA1_1DA1,
+    );
+    let bias = (rng.unit() - 0.5) * 8.0;
+    let mut ar = 0.0;
+    day_ahead
+        .iter()
+        .map(|(start, da)| {
+            ar = 0.7 * ar + (rng.unit() - 0.5) * 20.0;
+            let v = da.value().to_f64().unwrap_or(0.0) + bias + ar;
+            let price = quantize(v, price_step)
+                .map(|q| EurPerMwh::new(q.value))
+                .unwrap_or(EurPerMwh::ZERO)
+                .clamp(limits.0, limits.1);
+            (*start, price)
+        })
+        .collect()
+}

@@ -71,10 +71,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyhow"
+version = "1.0.105"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+
+[[package]]
 name = "arrayvec"
 version = "0.7.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
+
+[[package]]
+name = "async-trait"
+version = "0.1.92"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "82f6aeea286b8eb4dd3431a1be1b59d290ace00f5bfd8e2a159bc2a05e2c1667"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "atomic-waker"
@@ -516,9 +533,9 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "ems-core"
-version = "0.13.0"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b08f4891b407e2d680dcdef6f54b5f1f369aece1a8b8072b11b225f00f52694"
+checksum = "19644a71301fd97d595cbc36df2614d50c4f7de42c654fe7f4bee5950a38d14b"
 dependencies = [
  "metering",
  "serde",
@@ -529,9 +546,9 @@ dependencies = [
 
 [[package]]
 name = "ems-drv"
-version = "0.13.0"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5b38a7981188fe3598a2dd0d6aa7d954c1be913d8a459e71e6a889537ce4be7"
+checksum = "0d3741015476ede56a097fbada664f0347c262f2ca8f497d70da7dfea58bf200"
 dependencies = [
  "ems-core",
  "sunspec",
@@ -581,9 +598,9 @@ checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
 name = "flexibility"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4c77152fe3455de82ecf68ff863900c12385ac8b8e80ab795d906804decd54cd"
+checksum = "6c876868c4883b57ad8aa8a5e99ac47b478936da95a429fd74c4ab0c49cac01d"
 dependencies = [
  "jiff",
  "sha2",
@@ -592,7 +609,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "base64",
  "clap",
@@ -607,7 +624,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-adapters"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "ems-drv",
  "flexpool-core",
@@ -622,7 +639,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-alarms"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "flexpool-rules",
  "serde",
@@ -634,7 +651,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "metering",
  "rust_decimal",
@@ -646,7 +663,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-files"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "flexpool-alarms",
  "flexpool-portfolio",
@@ -657,7 +674,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-forecast"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "flexpool-core",
  "flexpool-rules",
@@ -670,7 +687,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-plan"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "clarabel",
  "flexpool-core",
@@ -685,7 +702,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-portfolio"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "csv",
  "flexpool-core",
@@ -698,7 +715,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-rules"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "flexpool-core",
  "rust_decimal",
@@ -710,13 +727,16 @@ dependencies = [
 
 [[package]]
 name = "flexpool-service"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "getrandom 0.4.3",
  "http",
  "hyper",
  "hyper-util",
+ "opentelemetry",
+ "opentelemetry-otlp",
+ "opentelemetry_sdk",
  "serde",
  "serde_json",
  "sha2",
@@ -727,13 +747,14 @@ dependencies = [
  "tower",
  "tower-http 0.7.1",
  "tracing",
+ "tracing-opentelemetry",
  "tracing-subscriber",
  "ulid",
 ]
 
 [[package]]
 name = "flexpool-sim"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "flexpool-core",
  "flexpool-rules",
@@ -747,7 +768,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-telemetry"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "flexpool-core",
  "flexpool-portfolio",
@@ -758,7 +779,7 @@ dependencies = [
 
 [[package]]
 name = "flexpoold"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "base64",
@@ -823,6 +844,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4"
 dependencies = [
  "futures-core",
+ "futures-sink",
 ]
 
 [[package]]
@@ -830,6 +852,34 @@ name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
+
+[[package]]
+name = "futures-executor"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "031b47cf1a3c6cc8bc2fc76cd437f521619387907d469316e7c0bc278f1f5432"
+dependencies = [
+ "futures-core",
+ "futures-task",
+ "futures-util",
+]
+
+[[package]]
+name = "futures-io"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "53c0fa8157de1303bfffdaa1cc2a673bfffb60102f76b0ef4441659124373fed"
+
+[[package]]
+name = "futures-macro"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "futures-sink"
@@ -850,7 +900,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
 dependencies = [
  "futures-core",
+ "futures-io",
+ "futures-macro",
+ "futures-sink",
  "futures-task",
+ "memchr",
  "pin-project-lite",
  "slab",
 ]
@@ -1164,9 +1218,9 @@ dependencies = [
 
 [[package]]
 name = "iec60870"
-version = "0.3.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c5ab96d956aaade2cf32af1fb242ccb3cc3d0fa387439e7a8763c9a0cd77f8f9"
+checksum = "3916a8f23a06a5318f7270eb13d3c963476bae69da529c8a2e78536aed5349ce"
 dependencies = [
  "futures-core",
  "tokio",
@@ -1464,6 +1518,76 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
+name = "opentelemetry"
+version = "0.33.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8c1f1a6ac9c875a4941e4c7c085b61e8f4daa326de03b4701768c3491a6ad9ee"
+dependencies = [
+ "futures-core",
+ "futures-sink",
+ "js-sys",
+ "pin-project-lite",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "opentelemetry-http"
+version = "0.33.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "302249bd8ee804789faaa7b5b2cbf79bc61cb864714079c644e3828af5b7e811"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "http",
+ "opentelemetry",
+ "reqwest",
+]
+
+[[package]]
+name = "opentelemetry-otlp"
+version = "0.33.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0756af24841e367128ef31c831999937b8b5c5197d47914590d8f4e2e88c2e1a"
+dependencies = [
+ "http",
+ "httpdate",
+ "opentelemetry",
+ "opentelemetry-http",
+ "opentelemetry-proto",
+ "opentelemetry_sdk",
+ "prost",
+ "reqwest",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "opentelemetry-proto"
+version = "0.33.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d576f5dddc3299341bcd85a04be17b2564844c0c9563214f02d85f2524d1afae"
+dependencies = [
+ "opentelemetry",
+ "opentelemetry_sdk",
+ "prost",
+]
+
+[[package]]
+name = "opentelemetry_sdk"
+version = "0.33.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "372a912db2974d1990207006fd0e3aa0ef3fd4ad3be43c65cfaadf2206866061"
+dependencies = [
+ "futures-channel",
+ "futures-executor",
+ "futures-util",
+ "opentelemetry",
+ "percent-encoding",
+ "portable-atomic",
+ "rand 0.9.5",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1471,9 +1595,9 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkg-config"
@@ -1536,6 +1660,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "prost"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ef0b569d1d907ab3a28596aee62cf1f61dacb0529a4bedcd8e7460e2d5228b4"
+dependencies = [
+ "bytes",
+ "prost-derive",
+]
+
+[[package]]
+name = "prost-derive"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
+dependencies = [
+ "anyhow",
+ "itertools",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1735,7 +1882,9 @@ checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
  "base64",
  "bytes",
+ "futures-channel",
  "futures-core",
+ "futures-util",
  "h2",
  "http",
  "http-body",
@@ -2576,6 +2725,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tracing-opentelemetry"
+version = "0.34.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0a904802a1b902f43638b677ff2a650847e3b4404101b6c586d648e8c1e3e8fe"
+dependencies = [
+ "js-sys",
+ "opentelemetry",
+ "tracing",
+ "tracing-core",
+ "tracing-subscriber",
+ "web-time 1.1.0",
+]
+
+[[package]]
 name = "tracing-serde"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2981,7 +3144,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "flexpool-rules",
  "flexpool-service",

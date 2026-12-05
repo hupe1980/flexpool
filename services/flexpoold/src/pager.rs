@@ -36,13 +36,76 @@ pub const TIMEOUT: Duration = Duration::from_secs(10);
 /// Deliveries in flight at once.
 pub const PARALLEL: usize = 8;
 
+/// Whom an event is for (028/SR-001). An event is owed only to the receivers of its audience.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Audience {
+    /// Alarm pages.
+    Alarms,
+    /// The market of the grid operator with this UFTP domain (lower case): its offers and
+    /// D-Prognoses.
+    Market(String),
+    /// Erasure confirmations.
+    Erasure,
+}
+
+impl Audience {
+    /// The market of `domain`, compared without case.
+    #[must_use]
+    pub fn market(domain: &str) -> Self {
+        Self::Market(domain.trim().to_ascii_lowercase())
+    }
+}
+
+impl std::fmt::Display for Audience {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Alarms => f.write_str("alarm pages"),
+            Self::Market(d) => write!(f, "the market of {d}"),
+            Self::Erasure => f.write_str("erasure confirmations"),
+        }
+    }
+}
+
+/// One webhook receiver: where, signed with which secret, for whom.
+#[derive(Clone)]
+pub struct Receiver {
+    /// The URL (it may carry a credential: never logged or journaled).
+    pub url: String,
+    /// Its Standard Webhooks secret (`whsec_…`).
+    pub secret: String,
+    /// Whom it receives events for.
+    pub audience: Audience,
+}
+
+impl Receiver {
+    /// One receiver per URL, all with `secret`, for `audience`.
+    #[must_use]
+    pub fn each(urls: &[String], secret: &str, audience: &Audience) -> Vec<Self> {
+        urls.iter()
+            .map(|url| Self {
+                url: url.clone(),
+                secret: secret.to_owned(),
+                audience: audience.clone(),
+            })
+            .collect()
+    }
+}
+
+impl std::fmt::Debug for Receiver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Receiver")
+            .field("url", &redact(&self.url))
+            .field("secret", &"‹redacted›")
+            .field("audience", &self.audience)
+            .finish()
+    }
+}
+
 /// What the pager needs from the configuration.
 #[derive(Clone)]
 pub struct PagerConfig {
-    /// Webhook URLs.
-    pub urls: Vec<String>,
-    /// Standard Webhooks secret (`whsec_…`).
-    pub secret: String,
+    /// The receivers, each with its own secret.
+    pub receivers: Vec<Receiver>,
     /// Highest priority number sent (1 = only P1).
     pub max_priority: u8,
     /// Base URL of the desk for links in events.
@@ -60,11 +123,7 @@ impl std::fmt::Debug for PagerConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // Neither the secret nor the URLs (they often carry a credential) reach a log.
         f.debug_struct("PagerConfig")
-            .field(
-                "webhooks",
-                &self.urls.iter().map(|u| redact(u)).collect::<Vec<_>>(),
-            )
-            .field("secret", &"‹redacted›")
+            .field("receivers", &self.receivers)
             .field("max_priority", &self.max_priority)
             .field("sandbox", &self.sandbox)
             .field("durable", &self.durable)
@@ -131,6 +190,28 @@ pub enum Status {
     Dropped,
 }
 
+/// Whom a delivery is for, as the desk shows it (028).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum AudienceKind {
+    /// Alarm pages.
+    Alarms,
+    /// A grid operator's market (`operator` names it).
+    Market,
+    /// Erasure confirmations.
+    Erasure,
+}
+
+impl Audience {
+    fn view(&self) -> (AudienceKind, Option<String>) {
+        match self {
+            Self::Alarms => (AudienceKind::Alarms, None),
+            Self::Market(d) => (AudienceKind::Market, Some(d.clone())),
+            Self::Erasure => (AudienceKind::Erasure, None),
+        }
+    }
+}
+
 /// One event to one webhook.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Delivery {
@@ -148,6 +229,10 @@ pub struct Delivery {
     pub url: String,
     /// The receiver's key, as the journal names it.
     pub receiver: String,
+    /// Whom the receiver takes events for; absent when it is no longer configured.
+    pub audience: Option<AudienceKind>,
+    /// For a market: the grid operator's UFTP domain.
+    pub operator: Option<String>,
     /// Recorded in the journal (the market's outbox) rather than only held in memory.
     pub durable: bool,
     #[serde(skip)]
@@ -201,7 +286,8 @@ struct State {
 #[derive(Debug)]
 pub struct Pager {
     cfg: PagerConfig,
-    webhook: standardwebhooks::Webhook,
+    /// One signer per receiver, in `cfg.receivers`' order.
+    signers: Vec<standardwebhooks::Webhook>,
     client: reqwest::Client,
     state: Mutex<State>,
     wake: tokio::sync::Notify,
@@ -250,11 +336,17 @@ impl Pager {
     /// # Errors
     /// An invalid secret or URL, or no TLS.
     pub fn new(cfg: PagerConfig) -> Result<Arc<Self>, String> {
-        if let Some(p) = cfg.urls.iter().find_map(|u| url_problem(u)) {
+        if let Some(p) = cfg.receivers.iter().find_map(|r| url_problem(&r.url)) {
             return Err(p);
         }
-        let webhook = standardwebhooks::Webhook::new(&cfg.secret)
-            .map_err(|e| format!("alarms.webhook_secret: {e}"))?;
+        let signers = cfg
+            .receivers
+            .iter()
+            .map(|r| {
+                standardwebhooks::Webhook::new(&r.secret)
+                    .map_err(|e| format!("the secret for {} ({}): {e}", redact(&r.url), r.audience))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(TIMEOUT)
@@ -263,7 +355,7 @@ impl Pager {
             .map_err(|e| format!("cannot build the webhook client: {e}"))?;
         Ok(Arc::new(Self {
             cfg,
-            webhook,
+            signers,
             client,
             state: Mutex::new(State::default()),
             wake: tokio::sync::Notify::new(),
@@ -290,7 +382,7 @@ impl Pager {
             flexpool_alarms::Kind::Cleared => crate::events::ALARM_CLEARED,
             _ => return,
         };
-        if priority > self.cfg.max_priority || self.cfg.urls.is_empty() {
+        if priority > self.cfg.max_priority || self.cfg.receivers.is_empty() {
             return;
         }
         let alarm = record.body.alarm.clone().unwrap_or_default();
@@ -352,7 +444,7 @@ impl Pager {
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or_default()
         };
-        if self.cfg.urls.is_empty() {
+        if self.cfg.receivers.is_empty() {
             return;
         }
         let trace = trace.unwrap_or_default();
@@ -374,7 +466,22 @@ impl Pager {
     /// The configured receivers' keys.
     #[must_use]
     pub fn receivers(&self) -> Vec<String> {
-        self.cfg.urls.iter().map(|u| receiver_key(u)).collect()
+        self.cfg
+            .receivers
+            .iter()
+            .map(|r| receiver_key(&r.url))
+            .collect()
+    }
+
+    /// The keys of the receivers for `audience` (028/SR-001).
+    #[must_use]
+    pub fn receivers_for(&self, audience: &Audience) -> Vec<String> {
+        self.cfg
+            .receivers
+            .iter()
+            .filter(|r| &r.audience == audience)
+            .map(|r| receiver_key(&r.url))
+            .collect()
     }
 
     /// Whether `n` more deliveries fit into a durable queue.
@@ -403,8 +510,9 @@ impl Pager {
         };
         let urls: Vec<&String> = self
             .cfg
-            .urls
+            .receivers
             .iter()
+            .map(|r| &r.url)
             .filter(|u| receivers.contains(&receiver_key(u)))
             .collect();
         let missing = receivers
@@ -484,7 +592,14 @@ impl Pager {
         reason: &str,
         at: i64,
     ) {
-        let url = self.cfg.urls.iter().find(|u| receiver_key(u) == receiver);
+        let found = self
+            .cfg
+            .receivers
+            .iter()
+            .find(|r| receiver_key(&r.url) == receiver);
+        let url = found.map(|r| &r.url);
+        let (audience, operator) = found.map(|r| r.audience.view()).unzip();
+        let operator = operator.flatten();
         let mut st = lock(&self.state);
         st.next_id += 1;
         let d = Delivery {
@@ -495,6 +610,8 @@ impl Pager {
             priority: 0,
             url: url.map_or_else(|| "‹not configured›".to_owned(), |u| redact(u)),
             receiver: receiver.to_owned(),
+            audience,
+            operator,
             durable: true,
             target: Target(url.cloned().unwrap_or_default()),
             status,
@@ -533,6 +650,13 @@ impl Pager {
         trace: Trace,
     ) -> Delivery {
         st.next_id += 1;
+        let (audience, operator) = self
+            .cfg
+            .receivers
+            .iter()
+            .find(|r| r.url == url)
+            .map(|r| r.audience.view())
+            .unzip();
         Delivery {
             id: st.next_id,
             event_id: event_id.to_owned(),
@@ -541,6 +665,8 @@ impl Pager {
             priority,
             url: redact(url),
             receiver: receiver_key(url),
+            audience,
+            operator: operator.flatten(),
             durable: self.cfg.durable,
             target: Target(url.to_owned()),
             status: Status::Pending,
@@ -589,7 +715,7 @@ impl Pager {
         trace: Trace,
     ) {
         let mut st = lock(&self.state);
-        for url in &self.cfg.urls {
+        for url in self.cfg.receivers.iter().map(|r| &r.url) {
             let d = self.delivery(
                 &mut st, event_id, event_type, alarm, priority, url, body, trace,
             );
@@ -621,7 +747,13 @@ impl Pager {
     /// The configured webhooks, as they may be shown.
     #[must_use]
     pub fn urls(&self) -> Vec<String> {
-        self.cfg.urls.iter().map(|u| redact(u)).collect()
+        self.cfg.receivers.iter().map(|r| redact(&r.url)).collect()
+    }
+
+    /// The highest alarm priority paged (`alarms.webhook_priority`).
+    #[must_use]
+    pub const fn max_priority(&self) -> u8 {
+        self.cfg.max_priority
     }
 
     /// Whether scenario mode keeps everything unsent.
@@ -664,10 +796,50 @@ impl Pager {
 
     async fn send(&self, d: &Delivery) -> Result<u16, (Option<u16>, String)> {
         let ts = now();
-        let signature = self
-            .webhook
+        // Each receiver verifies with its own secret (028/SR-002).
+        let signer = self
+            .cfg
+            .receivers
+            .iter()
+            .zip(&self.signers)
+            .find(|(r, _)| receiver_key(&r.url) == d.receiver)
+            .map(|(_, w)| w)
+            .ok_or((None, "the receiver is no longer configured".to_owned()))?;
+        let signature = signer
             .sign(&d.event_id, ts, d.body.as_bytes())
             .map_err(|e| (None, e.to_string()))?;
+        // An exported delivery span names the attempt in `traceparent` (028/SR-006: its fields are
+        // the event type and the receiver key, never the URL).
+        let span = flexpool_service::telemetry::exporting().then(|| {
+            let span =
+                flexpool_service::telemetry::delivery_span(&d.event_type, &d.receiver, d.attempts);
+            flexpool_service::telemetry::join(&span, &d.trace);
+            span
+        });
+        let traceparent = match span.as_ref().and_then(flexpool_service::telemetry::span_id) {
+            Some(span_id) => Trace { span_id, ..d.trace }.traceparent(),
+            None => d.trace.child().traceparent(),
+        };
+        let result = self.post(d, ts, &signature, &traceparent).await;
+        if let Some(span) = &span {
+            let status = match &result {
+                Ok(s) | Err((Some(s), _)) => Some(*s),
+                Err((None, _)) => None,
+            };
+            if let Some(status) = status {
+                span.record("http.response.status_code", status);
+            }
+        }
+        result
+    }
+
+    async fn post(
+        &self,
+        d: &Delivery,
+        ts: i64,
+        signature: &str,
+        traceparent: &str,
+    ) -> Result<u16, (Option<u16>, String)> {
         let response = self
             .client
             .post(&d.target.0)
@@ -675,7 +847,7 @@ impl Pager {
             .header("webhook-id", &d.event_id)
             .header("webhook-timestamp", ts.to_string())
             .header("webhook-signature", signature)
-            .header(TRACEPARENT, d.trace.child().traceparent())
+            .header(TRACEPARENT, traceparent)
             .body(d.body.clone())
             .send()
             .await

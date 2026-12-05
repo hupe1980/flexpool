@@ -33,6 +33,16 @@ use crate::telemetry::Telemetry;
 use flexpool_alarms::Condition;
 use flexpool_telemetry::sim::Dispatch;
 
+mod intraday;
+
+pub use intraday::{
+    AuctionView, GainView, IdaPoolView, IdaReleaseRequest, IdaReleaseView, IdaReplayView, IdaState,
+    IdaView,
+};
+
+/// A traded day: the release, the day-ahead prices and the IDA1 prices once known.
+type Traded = (Release, Vec<f64>, Option<Vec<f64>>);
+
 /// The book.
 #[derive(Debug)]
 pub struct Book {
@@ -44,10 +54,17 @@ pub struct Book {
     /// The released, not withdrawn days — read by the alarm tick, which runs under the
     /// engine lock: never take `releases` there (release holds it while journaling).
     traded: RwLock<BTreeMap<Date, Arc<Release>>>,
-    /// Days whose schedule the sandbox batteries already follow.
-    dispatched: Mutex<std::collections::BTreeSet<Date>>,
+    /// Days whose schedule the sandbox batteries already follow, and whether with the IDA1 fills.
+    dispatched: Mutex<BTreeMap<Date, bool>>,
+    /// The IDA1 re-plans per day and the day-ahead digest they start from (030).
+    ida_cache: intraday::IdaCache,
     /// When each pool's running unit was first projected off its schedule: the alarm's date.
     off_since: Mutex<BTreeMap<String, i64>>,
+    /// Set once the releases in the journal are restored (D32): the first read of the book
+    /// restores them, every read waits for it.
+    restored: tokio::sync::OnceCell<()>,
+    /// The access configuration, for the controls (029).
+    access: crate::controls::Access,
 }
 
 #[derive(Debug, Clone)]
@@ -62,7 +79,12 @@ struct Release {
     starts: Vec<OffsetDateTime>,
     hours: f64,
     pools: Vec<PlannedPool>,
+    /// Each pool's Fahrplan route at release, in `pools`' order: what the nomination serves,
+    /// whatever the portfolio says later (028/SR-003).
+    routes: Vec<Option<RouteView>>,
     withdrawn: Option<(i64, String)>,
+    /// The IDA1 change released on top (030).
+    ida: Option<intraday::IdaRelease>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -148,6 +170,97 @@ fn fields(text: &str) -> BTreeMap<&str, &str> {
         .collect()
 }
 
+/// A route as one canonical field list, `-` for none.
+fn route_line(route: Option<&RouteView>) -> String {
+    route.map_or_else(
+        || "-".to_owned(),
+        |r| {
+            format!(
+                "{}|{}|{}|{}|{}",
+                r.balance_group, r.counterparty, r.control_area, r.tso, r.tso_mp_id
+            )
+        },
+    )
+}
+
+/// SHA-256 over the canonical routes: `pool|balance_group|counterparty|control_area|tso|tso_mp_id`
+/// or `pool|-` lines, in the release's pool order (028/SR-003).
+fn routes_fingerprint<'a>(
+    pools: impl IntoIterator<Item = (&'a str, Option<&'a RouteView>)>,
+) -> String {
+    let mut h = Sha256::new();
+    for (pool, route) in pools {
+        h.update(format!("{pool}|{}\n", route_line(route)).as_bytes());
+    }
+    hex(&h.finalize())
+}
+
+/// The `route.<pool>=…` fields of a release record.
+fn recorded_routes(f: &BTreeMap<&str, &str>) -> BTreeMap<String, RouteView> {
+    f.iter()
+        .filter_map(|(k, v)| {
+            let pool = k.strip_prefix("route.")?;
+            let mut it = v.split('|');
+            let route = RouteView {
+                balance_group: it.next()?.to_owned(),
+                counterparty: it.next()?.to_owned(),
+                control_area: it.next()?.to_owned(),
+                tso: it.next()?.to_owned(),
+                tso_mp_id: it.next()?.to_owned(),
+            };
+            it.next().is_none().then(|| (pool.to_owned(), route))
+        })
+        .collect()
+}
+
+/// What a release record says it was decided with: model, risk, forecast issue time, settings.
+fn recorded_inputs(
+    f: &BTreeMap<&str, &str>,
+) -> Option<(
+    String,
+    flexpool_plan::Risk,
+    OffsetDateTime,
+    crate::plan::Settings,
+)> {
+    let get = |k: &str| f.get(k).copied().unwrap_or_default();
+    let settings = crate::plan::Settings {
+        round_trip_percent: get("round_trip").parse().unwrap_or(0),
+        cycle_cost: get("cycle_cost").parse().unwrap_or(0),
+        max_order_mw: get("max_order_mw").parse().unwrap_or(0),
+        // Not an input of the orders: a release check only.
+        max_day_buy_eur: 0,
+        // Not an input of the day-ahead orders.
+        ida_min_gain_eur: 0,
+    };
+    let risk = flexpool_plan::Risk::parse(get("risk"))?;
+    let issued = OffsetDateTime::parse(get("issued"), &Rfc3339).ok()?;
+    (50..=100)
+        .contains(&settings.round_trip_percent)
+        .then(|| (get("model").to_owned(), risk, issued, settings))
+}
+
+/// The nomination's identity: SHA-256 over `day|quarters`, then per pool
+/// `pool|route|sell csv|buy csv` (028/SR-004). Equal on every read of one release; changes when a
+/// route or a quantity does.
+fn nomination_revision(day: Date, quarters: u16, pools: &[PoolNominationView]) -> String {
+    let csv = |v: &[i64]| v.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    let mut h = Sha256::new();
+    h.update(format!("{day}|{quarters}\n").as_bytes());
+    for p in pools {
+        h.update(
+            format!(
+                "{}|{}|{}|{}\n",
+                p.pool,
+                route_line(p.route.as_ref()),
+                csv(&p.sell_kw),
+                csv(&p.buy_kw)
+            )
+            .as_bytes(),
+        );
+    }
+    format!("sha256:{}", hex(&h.finalize()))
+}
+
 /// SHA-256 over the canonical order set: `pool|start|side|mw|limit` lines (book/SR-003).
 fn digest(pools: &[PlannedPool]) -> String {
     let mut h = Sha256::new();
@@ -175,17 +288,25 @@ fn digest(pools: &[PlannedPool]) -> String {
 }
 
 impl Book {
-    /// The book over the planner and the journal.
+    /// The book over the planner and the journal; `access` is shown among the controls.
     #[must_use]
-    pub fn new(plans: Arc<Plans>, alarms: Arc<Alarms>, telemetry: Arc<Telemetry>) -> Arc<Self> {
+    pub fn new(
+        plans: Arc<Plans>,
+        alarms: Arc<Alarms>,
+        telemetry: Arc<Telemetry>,
+        access: crate::controls::Access,
+    ) -> Arc<Self> {
         let book = Arc::new(Self {
             plans,
             alarms: Arc::clone(&alarms),
             telemetry,
             releases: Mutex::new(BTreeMap::new()),
             traded: RwLock::new(BTreeMap::new()),
-            dispatched: Mutex::new(std::collections::BTreeSet::new()),
+            dispatched: Mutex::new(BTreeMap::new()),
+            ida_cache: Mutex::new(BTreeMap::new()),
             off_since: Mutex::new(BTreeMap::new()),
+            restored: tokio::sync::OnceCell::new(),
+            access,
         });
         // The delivery deviation is an alarm like any other; a weak link, so the alarm
         // service does not keep the book alive.
@@ -205,26 +326,12 @@ impl Book {
             .clone()
     }
 
-    /// The filled schedule of `r` per pool: kW per unit, sell positive.
-    fn filled_kw(r: &Release, prices: &[f64]) -> Vec<Vec<f64>> {
-        r.pools
-            .iter()
-            .map(|p| {
-                let (fills, _) = execute(&p.plan.orders, &r.starts, prices, &p.storage, r.hours);
-                r.starts
-                    .iter()
-                    .map(|start| {
-                        fills
-                            .iter()
-                            .zip(&p.plan.orders)
-                            .find(|(f, _)| f.start == *start)
-                            .map_or(0.0, |(f, o)| {
-                                let kw = f.mw * 1000.0;
-                                if o.side == Side::Sell { kw } else { -kw }
-                            })
-                    })
-                    .collect()
-            })
+    /// The filled schedule of `r` per pool: kW per unit, sell positive — day-ahead plus IDA1 once
+    /// `ida` (its results) is known (030 FR-006).
+    fn filled_kw(r: &Release, prices: &[f64], ida: Option<&[f64]>) -> Vec<Vec<f64>> {
+        Self::net_mw(r, prices, ida)
+            .into_iter()
+            .map(|mw| mw.into_iter().map(|v| v * 1000.0).collect())
             .collect()
     }
 
@@ -234,17 +341,24 @@ impl Book {
         let f = self.plans.forecasts();
         let now = f.now();
         for (day, r) in self.traded() {
-            if lock(&self.dispatched).contains(&day) {
-                continue;
-            }
             let Some(prices) = f.published(day, now) else {
                 continue;
             };
+            // Again once the IDA1 fills are known: the batteries follow the whole position.
+            let ida = self.ida_prices(day, now);
+            let with_ida = ida.is_some() && r.ida.as_ref().is_some_and(|i| i.withdrawn.is_none());
+            if lock(&self.dispatched).get(&day) == Some(&with_ida) {
+                continue;
+            }
             let round_trip = f64::from(self.plans.settings().round_trip_percent) / 100.0;
             #[expect(clippy::cast_possible_truncation, reason = "a unit is minutes long")]
             let unit_secs = (r.hours * 3600.0).round() as i64;
             let mut schedules = Vec::new();
-            for (p, kw) in r.pools.iter().zip(Self::filled_kw(&r, &prices)) {
+            for (p, kw) in r
+                .pools
+                .iter()
+                .zip(Self::filled_kw(&r, &prices, ida.as_deref()))
+            {
                 let batteries = self.plans.batteries(&p.id);
                 let total: f64 = batteries.iter().map(flexpool_telemetry::rated_kw).sum();
                 for a in &batteries {
@@ -267,7 +381,7 @@ impl Book {
                 }
             }
             if self.telemetry.dispatch(schedules) {
-                lock(&self.dispatched).insert(day);
+                lock(&self.dispatched).insert(day, with_ida);
             }
         }
     }
@@ -278,10 +392,11 @@ impl Book {
         let now_unix = now.unix_timestamp();
         #[expect(clippy::cast_possible_truncation, reason = "a unit is minutes long")]
         let unit_secs = (r.hours * 3600.0).round() as i64;
+        let ida = self.ida_prices(day, now);
         let pools = r
             .pools
             .iter()
-            .zip(Self::filled_kw(r, prices))
+            .zip(Self::filled_kw(r, prices, ida.as_deref()))
             .map(|(p, kw)| {
                 let batteries = self.plans.batteries(&p.id);
                 let total: f64 = batteries.iter().map(flexpool_telemetry::rated_kw).sum();
@@ -596,6 +711,26 @@ impl Book {
     }
 
     /// The pre-trade checks of `planned` now (book/SR-002).
+    /// Every control for the rules of `day`, read from what the checks read (029-trading-controls/SR-002).
+    fn controls(&self, day: Date) -> crate::controls::ControlsView {
+        let pager = self.alarms.pager();
+        crate::controls::controls(&crate::controls::Inputs {
+            settings: self.plans.settings(),
+            rules: self.plans.forecasts().rules(),
+            rules_fingerprint: rules_fingerprint(),
+            day,
+            journal: self.alarms.journal_path().is_some(),
+            paging: pager.map_or((0, 0), |p| {
+                (
+                    p.receivers_for(&crate::pager::Audience::Alarms).len(),
+                    p.max_priority(),
+                )
+            }),
+            access: &self.access,
+            sandbox: self.telemetry.sandbox(),
+        })
+    }
+
     fn checks(&self, planned: &Planned) -> Vec<CheckView> {
         let settings = self.plans.settings();
         let now = self.plans.forecasts().now();
@@ -697,10 +832,26 @@ impl Book {
             ));
         }
         let digest = digest(&planned.pools);
-        // The decision record: every input a replay needs, as key=value.
+        // The routes are frozen here: a later portfolio edit cannot redirect this release (FX6).
+        let routes: Vec<Option<RouteView>> = planned
+            .pools
+            .iter()
+            .map(|p| self.plans.route(&p.id).map(RouteView::from))
+            .collect();
+        let routes_fp = routes_fingerprint(
+            planned
+                .pools
+                .iter()
+                .map(|p| p.id.as_str())
+                .zip(routes.iter().map(Option::as_ref)),
+        );
+        // The decision record: every input a replay needs, as key=value; the routes in full, so a
+        // restart restores the release with them; the controls in force, so the journal names
+        // them for this order set (029-trading-controls/SR-003).
         let st = planned.settings;
-        let text = format!(
-            "day={} model={} risk={} issued={} round_trip={} cycle_cost={} max_order_mw={} rules=sha256:{} orders={} mwh={:.1} buy_eur={:.0} digest=sha256:{digest}",
+        let controls = self.controls(planned.day).fingerprint;
+        let mut text = format!(
+            "day={} model={} risk={} issued={} round_trip={} cycle_cost={} max_order_mw={} rules=sha256:{} orders={} mwh={:.1} buy_eur={:.0} digest=sha256:{digest} routes=sha256:{routes_fp} controls={controls}",
             planned.day,
             planned.model,
             planned.risk.name(),
@@ -713,6 +864,11 @@ impl Book {
             s.mwh,
             s.buy_eur
         );
+        for (p, r) in planned.pools.iter().zip(&routes) {
+            if let Some(r) = r {
+                let _ = write!(text, " route.{}={}", p.id, route_line(Some(r)));
+            }
+        }
         // Journal before effect (book/SR-003).
         let record = self
             .alarms
@@ -739,7 +895,9 @@ impl Book {
                 starts: planned.starts,
                 hours: planned.hours,
                 pools: planned.pools,
+                routes,
                 withdrawn: None,
+                ida: None,
             },
         );
         if let Some(r) = releases.get(&day) {
@@ -749,6 +907,129 @@ impl Book {
                 .insert(day, Arc::new(r.clone()));
         }
         Ok(())
+    }
+
+    /// Restores the journal's releases once, before the book's first answer: the journal is the
+    /// system of record (D32), so what was released before a restart is still released after it,
+    /// nominated to the routes it was released with (FX6).
+    async fn ready(&self) {
+        self.restored
+            .get_or_init(|| async {
+                self.restore().await;
+                self.restore_ida().await;
+            })
+            .await;
+    }
+
+    /// Restores every release of the last days that no halt withdrew, from its record: the
+    /// orders recomputed from the recorded inputs and checked against the recorded digest, the
+    /// routes as recorded (D32, FX6). A release that cannot be restored is logged as an error.
+    async fn restore(&self) {
+        let now = self.plans.forecasts().now();
+        let since = now.date() - time::Duration::days(2);
+        let withdrawn: Vec<(u64, String)> = self
+            .alarms
+            .records_of(Kind::Withdrawn)
+            .into_iter()
+            .map(|r| (r.seq, r.body.text.unwrap_or_default()))
+            .collect();
+        let mut latest: BTreeMap<Date, flexpool_alarms::Record> = BTreeMap::new();
+        for r in self.alarms.records_of(Kind::Released) {
+            let day = r.body.text.as_deref().and_then(|t| {
+                fields(t).get("day").and_then(|d| {
+                    Date::parse(d, time::macros::format_description!("[year]-[month]-[day]")).ok()
+                })
+            });
+            if let Some(day) = day.filter(|d| *d >= since) {
+                latest.insert(day, r);
+            }
+        }
+        for (day, record) in latest {
+            let tag = format!("{day}:");
+            if withdrawn
+                .iter()
+                .any(|(seq, t)| *seq > record.seq && t.starts_with(&tag))
+            {
+                continue;
+            }
+            match self.rebuild(day, &record).await {
+                Ok(r) => {
+                    tracing::info!(%day, orders = r.summary.orders, "release restored from the journal");
+                    self.traded
+                        .write()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(day, Arc::new(r.clone()));
+                    lock(&self.releases).insert(day, r);
+                }
+                Err(e) => {
+                    tracing::error!(%day, seq = record.seq, error = %e, "a release in the journal cannot be restored: its day is not nominated")
+                }
+            }
+        }
+    }
+
+    async fn rebuild(
+        &self,
+        day: Date,
+        record: &flexpool_alarms::Record,
+    ) -> Result<Release, String> {
+        let text = record.body.text.clone().unwrap_or_default();
+        let f = fields(&text);
+        let (model, risk, issued, settings) =
+            recorded_inputs(&f).ok_or("the record does not name every input")?;
+        let planned = self
+            .plans
+            .planned_at_now(day, model, risk, issued, settings)
+            .await
+            .map_err(|e| match e {
+                Problem::NotFound(e) => e,
+                Problem::Plan(e) => e.to_string(),
+            })?;
+        let digest = digest(&planned.pools);
+        if Some(format!("sha256:{digest}").as_str()) != f.get("digest").copied() {
+            return Err("the recomputed orders differ from the recorded ones".into());
+        }
+        let routes: Vec<Option<RouteView>> = if f.contains_key("routes") {
+            let recorded = recorded_routes(&f);
+            let routes: Vec<_> = planned
+                .pools
+                .iter()
+                .map(|p| recorded.get(&p.id).cloned())
+                .collect();
+            let fp = routes_fingerprint(
+                planned
+                    .pools
+                    .iter()
+                    .map(|p| p.id.as_str())
+                    .zip(routes.iter().map(Option::as_ref)),
+            );
+            if Some(format!("sha256:{fp}").as_str()) != f.get("routes").copied() {
+                return Err("the recorded routes do not match their fingerprint".into());
+            }
+            routes
+        } else {
+            tracing::warn!(%day, "the release record names no routes (before 0.7): nominated to the portfolio's current routes");
+            planned
+                .pools
+                .iter()
+                .map(|p| self.plans.route(&p.id).map(RouteView::from))
+                .collect()
+        };
+        Ok(Release {
+            model: planned.model,
+            risk: planned.risk,
+            issued_at: planned.issued_at,
+            at: record.body.at,
+            by: record.body.who.clone().unwrap_or_default(),
+            summary: summary(&planned.pools, planned.hours),
+            digest,
+            starts: planned.starts,
+            hours: planned.hours,
+            pools: planned.pools,
+            routes,
+            withdrawn: None,
+            ida: None,
+        })
     }
 
     /// Halts trading and withdraws released orders whose gate has not passed — one critical section.
@@ -787,6 +1068,11 @@ impl Book {
                     .write()
                     .unwrap_or_else(PoisonError::into_inner)
                     .remove(day);
+            } else if r.withdrawn.is_none() && self.withdraw_ida(*day, r, halted.body.at, by)? {
+                self.traded
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(*day, Arc::new(r.clone()));
             }
         }
         Ok(())
@@ -827,10 +1113,12 @@ impl Book {
     }
 
     /// Positions from executing the released orders on paper (FR-007).
-    fn positions(&self, r: &Release, prices: &[f64]) -> Vec<PositionView> {
+    fn positions(&self, r: &Release, prices: &[f64], ida: Option<&[f64]>) -> Vec<PositionView> {
         r.pools
             .iter()
-            .map(|p| {
+            .zip(&r.routes)
+            .zip(Self::ida_auction(r, prices, ida))
+            .map(|((p, route), ida)| {
                 let (fills, pnl) = execute(&p.plan.orders, &r.starts, prices, &p.storage, r.hours);
                 let (mut bought, mut sold, mut filled) = (0.0, 0.0, 0);
                 for (f, o) in fills.iter().zip(&p.plan.orders) {
@@ -842,31 +1130,56 @@ impl Book {
                         Side::Sell => sold += f.mw * r.hours,
                     }
                 }
-                PositionView {
-                    pool: p.id.clone(),
-                    name: p.name.clone(),
+                let da = AuctionView {
+                    auction: "da",
                     bought_mwh: r2(bought),
                     sold_mwh: r2(sold),
                     pnl: r2(pnl),
                     filled,
                     orders: p.plan.orders.len(),
-                    route: self.plans.route(&p.id).map(RouteView::from),
+                };
+                let auctions: Vec<AuctionView> = std::iter::once(da).chain(ida).collect();
+                let sum = |f: fn(&AuctionView) -> f64| r2(auctions.iter().map(f).sum());
+                PositionView {
+                    pool: p.id.clone(),
+                    name: p.name.clone(),
+                    bought_mwh: sum(|a| a.bought_mwh),
+                    sold_mwh: sum(|a| a.sold_mwh),
+                    pnl: sum(|a| a.pnl),
+                    filled: auctions.iter().map(|a| a.filled).sum(),
+                    orders: auctions.iter().map(|a| a.orders).sum(),
+                    route: route.clone(),
+                    next_route: self
+                        .plans
+                        .route(&p.id)
+                        .map(RouteView::from)
+                        .filter(|now| Some(now) != route.as_ref()),
+                    auctions,
                 }
             })
             .collect()
     }
 
-    fn view(&self, day: Date, planned: Result<&Planned, String>) -> BookView {
+    fn view(
+        &self,
+        day: Date,
+        planned: Result<&Planned, String>,
+        ida_plan: Option<Result<Arc<crate::plan::IdaPlanned>, String>>,
+    ) -> BookView {
         let f = self.plans.forecasts();
         let now = f.now();
         let gate = f.gate(day);
         let published = f.published(day, now);
+        let ida_prices = self.ida_prices(day, now);
         let settings = self.plans.settings();
         let release = lock(&self.releases).get(&day).cloned();
         let positions = match (&release, &published) {
-            (Some(r), Some(prices)) if r.withdrawn.is_none() => self.positions(r, prices),
+            (Some(r), Some(prices)) if r.withdrawn.is_none() => {
+                self.positions(r, prices, ida_prices.as_deref())
+            }
             _ => Vec::new(),
         };
+        let ida1 = self.ida_view(day, release.as_ref(), ida_plan);
         let (plan, checks, plan_problem) = match planned {
             Ok(p) => {
                 let s = summary(&p.pools, p.hours);
@@ -915,11 +1228,12 @@ impl Book {
                 withdrawn_by: r.withdrawn.map(|w| w.1),
             }),
             positions,
+            ida1,
         }
     }
 
     /// The day's current release and its prices, or why there is nothing to schedule.
-    fn traded_day(&self, day: Date) -> Result<(Release, Vec<f64>), Rejection> {
+    fn traded_day(&self, day: Date) -> Result<Traded, Rejection> {
         let f = self.plans.forecasts();
         let Some(prices) = f.published(day, f.now()) else {
             return Err(Box::new(
@@ -943,7 +1257,8 @@ impl Book {
                 .into_response(),
             ));
         };
-        Ok((r, prices.to_vec()))
+        let ida = self.ida_prices(day, f.now());
+        Ok((r, prices.to_vec(), ida))
     }
 
     /// Whole kW of every pool in every quarter of the Berlin day, sell positive, through the one
@@ -952,10 +1267,11 @@ impl Book {
     fn quarter_kw(
         r: &Release,
         prices: &[f64],
+        ida: Option<&[f64]>,
         day: &BusinessDay,
     ) -> Result<Vec<Vec<i64>>, Rejection> {
         let step = time::Duration::minutes((r.hours * 60.0).round() as i64);
-        Self::filled_kw(r, prices)
+        Self::filled_kw(r, prices, ida)
             .iter()
             .map(|kw| {
                 per_quarter(&r.starts, step, kw, day)
@@ -968,13 +1284,13 @@ impl Book {
 
     /// The Fahrplan CSV: pool and Berlin quarter, MW (sell positive), formula-neutral (book/SR-005).
     fn schedule(&self, day: Date) -> Result<String, Rejection> {
-        let (r, prices) = self.traded_day(day)?;
+        let (r, prices, ida) = self.traded_day(day)?;
         let business = business_day(day)?;
         let mut out = String::from("pool,start_utc,end_utc,mw\n");
         for (p, kw) in r
             .pools
             .iter()
-            .zip(Self::quarter_kw(&r, &prices, &business)?)
+            .zip(Self::quarter_kw(&r, &prices, ida.as_deref(), &business)?)
         {
             for (q, kw) in business.quarters().zip(kw) {
                 let _ = writeln!(
@@ -993,25 +1309,27 @@ impl Book {
     /// The day's nomination for mako: per pool its route and whole kW per quarter and direction
     /// (fahrplan/FR-003).
     fn nomination(&self, day: Date) -> Result<NominationView, Rejection> {
-        let (r, prices) = self.traded_day(day)?;
+        let (r, prices, ida) = self.traded_day(day)?;
         let business = business_day(day)?;
         let mut pools = Vec::with_capacity(r.pools.len());
-        for (p, kw) in r
-            .pools
-            .iter()
-            .zip(Self::quarter_kw(&r, &prices, &business)?)
-        {
+        for ((p, route), kw) in r.pools.iter().zip(&r.routes).zip(Self::quarter_kw(
+            &r,
+            &prices,
+            ida.as_deref(),
+            &business,
+        )?) {
             let sell_kw = kw.iter().map(|k| (*k).max(0)).collect();
             let buy_kw = kw.iter().map(|k| (-*k).max(0)).collect();
             pools.push(PoolNominationView {
                 pool: p.id.clone(),
                 name: p.name.clone(),
-                route: self.plans.route(&p.id).map(RouteView::from),
+                route: route.clone(),
                 sell_kw,
                 buy_kw,
             });
         }
         Ok(NominationView {
+            revision: nomination_revision(day, business.len(), &pools),
             day: day.to_string(),
             start_utc: rfc3339(business.start()),
             end_utc: rfc3339(business.end()),
@@ -1170,12 +1488,19 @@ pub struct PositionView {
     pub filled: usize,
     /// Orders released.
     pub orders: usize,
-    /// Where its Fahrplan is nominated; none if the portfolio names no route.
+    /// Where its Fahrplan is nominated: the route frozen at release; none if the portfolio named
+    /// none then.
     pub route: Option<RouteView>,
+    /// The portfolio's route now, when it differs from the released one: it applies from the next
+    /// release; this one stays nominated as released.
+    pub next_route: Option<RouteView>,
+    /// Per auction: the day-ahead, and IDA1 once its results are known (030). The totals above are
+    /// their sums.
+    pub auctions: Vec<AuctionView>,
 }
 
 /// A pool's Fahrplan route (ESS parties, area and the AS4 recipient).
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct RouteView {
     /// The pool's Bilanzkreis (EIC): the sender, out when selling.
     pub balance_group: String,
@@ -1214,7 +1539,11 @@ pub struct NominationView {
     pub resolution: &'static str,
     /// Values per series: 92, 96 or 100.
     pub quarters: u16,
-    /// The release the values come from; a new digest is a revision.
+    /// `sha256:` over the day, the quarters and per pool its route and both series: equal on every
+    /// read of one release, different when anything nominated changes. An equal revision is a
+    /// retry, a new one a revision.
+    pub revision: String,
+    /// The release the values come from.
     pub release: NominationRelease,
     /// Per pool.
     pub pools: Vec<PoolNominationView>,
@@ -1236,7 +1565,7 @@ pub struct PoolNominationView {
     pub pool: String,
     /// Pool name.
     pub name: String,
-    /// The route; none means the pool cannot be nominated.
+    /// The route frozen at release; none means the pool cannot be nominated.
     pub route: Option<RouteView>,
     /// Selling (out = the pool's Bilanzkreis), kW per quarter, ≥ 0.
     pub sell_kw: Vec<i64>,
@@ -1398,6 +1727,8 @@ pub struct BookView {
     pub release: Option<ReleaseView>,
     /// After publication: positions from the released orders.
     pub positions: Vec<PositionView>,
+    /// The first intraday auction (030); none without IDA1 rules for the day.
+    pub ida1: Option<IdaView>,
 }
 
 // ── routes ─────────────────────────────────────────────────────────────────────────────────────
@@ -1451,8 +1782,12 @@ async fn planned(
               (status = 400, description = "Bad day or risk", body = crate::ProblemSchema)),
     extensions(("x-mcp" = json!({"tool": "get_book", "level": "read"}))))]
 async fn get_book(State(b): State<Arc<Book>>, Query(q): Query<PlanParams>) -> Response {
+    b.ready().await;
     match planned(&b, &q).await {
-        Ok((day, p)) => Json(b.view(day, p.as_ref().map_err(Clone::clone))).into_response(),
+        Ok((day, p)) => {
+            let ida = b.ida_plan(day).await;
+            Json(b.view(day, p.as_ref().map_err(Clone::clone), ida)).into_response()
+        }
         Err(r) => *r,
     }
 }
@@ -1468,6 +1803,7 @@ async fn release(
     identity: Option<Extension<Identity>>,
     Json(r): Json<ReleaseRequest>,
 ) -> Response {
+    b.ready().await;
     let q = PlanParams {
         day: r.day,
         model: r.model,
@@ -1505,6 +1841,7 @@ async fn release(
 #[utoipa::path(get, path = "/api/v1/book/halt", tag = "book",
     responses((status = 200, description = "Halted or not", body = HaltView)))]
 async fn get_halt(State(b): State<Arc<Book>>) -> Response {
+    b.ready().await;
     Json(b.halt_view()).into_response()
 }
 
@@ -1518,6 +1855,7 @@ async fn halt(
     identity: Option<Extension<Identity>>,
     Json(r): Json<ReasonRequest>,
 ) -> Response {
+    b.ready().await;
     let by = who(identity);
     let b2 = Arc::clone(&b);
     match tokio::task::spawn_blocking(move || b2.halt(&by, r.reason)).await {
@@ -1537,6 +1875,7 @@ async fn resume(
     identity: Option<Extension<Identity>>,
     Json(r): Json<ReasonRequest>,
 ) -> Response {
+    b.ready().await;
     let by = who(identity);
     let b2 = Arc::clone(&b);
     match tokio::task::spawn_blocking(move || b2.resume(&by, r.reason)).await {
@@ -1552,6 +1891,7 @@ async fn resume(
               (status = 404, description = "Nothing released", body = crate::ProblemSchema),
               (status = 425, description = "Prices not published yet", body = crate::ProblemSchema)))]
 async fn schedule(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Response {
+    b.ready().await;
     let q = PlanParams {
         day: q.day,
         model: None,
@@ -1583,6 +1923,7 @@ async fn schedule(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Res
               (status = 404, description = "Nothing released", body = crate::ProblemSchema),
               (status = 425, description = "Prices not published yet", body = crate::ProblemSchema)))]
 async fn nomination(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Response {
+    b.ready().await;
     let q = PlanParams {
         day: q.day,
         model: None,
@@ -1605,6 +1946,7 @@ async fn nomination(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> R
               (status = 425, description = "Prices not published yet", body = crate::ProblemSchema)),
     extensions(("x-mcp" = json!({"tool": "get_delivery", "level": "read"}))))]
 async fn delivery(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Response {
+    b.ready().await;
     let q = PlanParams {
         day: q.day,
         model: None,
@@ -1662,6 +2004,22 @@ pub struct ReplayView {
     pub digest_recomputed: Option<String>,
     /// The orders are the same.
     pub identical: bool,
+    /// The routes' fingerprint recorded at release (none in a record from before 0.7).
+    pub routes_recorded: Option<String>,
+    /// The fingerprint of the portfolio's routes now, for the same pools.
+    pub routes_current: Option<String>,
+    /// Whether the portfolio still names the released routes. A difference is no failed replay:
+    /// the release stays nominated as released, a change applies from the next one.
+    pub routes_current_match: bool,
+    /// The controls' fingerprint recorded at release (none in a record from before 0.7).
+    pub controls_recorded: Option<String>,
+    /// The controls' fingerprint now.
+    pub controls_current: String,
+    /// Whether the controls in force now are the recorded ones. A difference is no failed
+    /// replay: it says the documentation of that day differs from today's (029-trading-controls/SR-003).
+    pub controls_current_match: bool,
+    /// The IDA1 release correcting this day-ahead release, recomputed (030-intraday-auction/SR-003).
+    pub ida1: Option<IdaReplayView>,
     /// What differs: `rules`, `forecast` (with the reason) or `orders`.
     pub differences: Vec<String>,
 }
@@ -1717,6 +2075,8 @@ async fn replay(State(b): State<Arc<Book>>, Query(q): Query<ReplayParams>) -> Re
         max_order_mw: get("max_order_mw").parse().unwrap_or(0),
         // Not an input of the orders: a release check only.
         max_day_buy_eur: 0,
+        // Not an input of the day-ahead orders.
+        ida_min_gain_eur: 0,
     };
     let strip = |v: &str| v.trim_start_matches("sha256:").to_owned();
     let (rules_recorded, digest_recorded) = (strip(get("rules")), strip(get("digest")));
@@ -1726,6 +2086,11 @@ async fn replay(State(b): State<Arc<Book>>, Query(q): Query<ReplayParams>) -> Re
         differences.push("rules: the rule pack changed since the release".to_owned());
     }
     let mut digest_recomputed = None;
+    let routes_recorded = f.get("routes").map(|v| strip(v));
+    let controls_recorded = f.get("controls").map(|v| (*v).to_owned());
+    let controls_current = b.controls(day).fingerprint;
+    let mut routes_current = None;
+    let mut ida1 = None;
     match (risk, issued, settings.round_trip_percent) {
         (Some(risk), Some(at), 50..=100) => {
             // The record's inputs only — never today's settings or forecast (begruendung/SR-003).
@@ -1735,10 +2100,19 @@ async fn replay(State(b): State<Arc<Book>>, Query(q): Query<ReplayParams>) -> Re
                 .await
             {
                 Ok(planned) => {
+                    let current: Vec<(&str, Option<RouteView>)> = planned
+                        .pools
+                        .iter()
+                        .map(|p| (p.id.as_str(), b.plans.route(&p.id).map(RouteView::from)))
+                        .collect();
+                    routes_current = Some(routes_fingerprint(
+                        current.iter().map(|(id, r)| (*id, r.as_ref())),
+                    ));
                     let d = digest(&planned.pools);
                     if d != digest_recorded {
                         differences.push("orders: the recomputed orders differ".to_owned());
                     }
+                    ida1 = b.replay_ida(day, &planned, &digest_recorded).await;
                     digest_recomputed = Some(d);
                 }
                 Err(Problem::NotFound(e)) => differences.push(format!("forecast: {e}")),
@@ -1767,8 +2141,33 @@ async fn replay(State(b): State<Arc<Book>>, Query(q): Query<ReplayParams>) -> Re
         digest_recorded,
         digest_recomputed,
         differences,
+        routes_current_match: routes_recorded.is_some() && routes_recorded == routes_current,
+        routes_recorded,
+        routes_current,
+        controls_current_match: controls_recorded.as_deref() == Some(controls_current.as_str()),
+        controls_recorded,
+        controls_current,
+        ida1,
     })
     .into_response()
+}
+
+/// Every control between the plan and the market, gaps first, with the tests that prove them and
+/// their fingerprint (029, REMIT Art. 5a). Read only: no operation changes a control.
+#[utoipa::path(get, path = "/api/v1/book/controls", tag = "book", params(DayParams),
+    responses((status = 200, description = "The controls", body = crate::controls::ControlsView),
+              (status = 400, description = "Bad day", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "get_trading_controls", "level": "read"}))))]
+async fn get_controls(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Response {
+    let q = PlanParams {
+        day: q.day,
+        model: None,
+        risk: None,
+    };
+    match crate::plan::parse(b.plans.forecasts(), &q) {
+        Ok((day, _, _)) => Json(b.controls(day)).into_response(),
+        Err(e) => e.into_response(),
+    }
 }
 
 /// The routes.
@@ -1776,18 +2175,23 @@ pub fn routes(book: Arc<Book>) -> Router {
     Router::new()
         .route("/api/v1/book/day-ahead", get(get_book))
         .route("/api/v1/book/day-ahead/release", post(release))
+        .route(
+            "/api/v1/book/intraday/release",
+            post(intraday::release_ida1),
+        )
         .route("/api/v1/book/day-ahead/schedule.csv", get(schedule))
         .route("/api/v1/book/day-ahead/nomination", get(nomination))
         .route("/api/v1/book/day-ahead/delivery", get(delivery))
         .route("/api/v1/book/day-ahead/replay", get(replay))
+        .route("/api/v1/book/controls", get(get_controls))
         .route("/api/v1/book/halt", get(get_halt).post(halt))
         .route("/api/v1/book/resume", post(resume))
         .with_state(book)
 }
 
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(get_book, release, get_halt, halt, resume, schedule, nomination, delivery, replay),
-    components(schemas(OutlookView, OutlookUnitView, ProposalView, ImpairedView, ReplayView, RecordedSettingsView, DeliveryView, PoolDeliveryView, DeliveryUnitView, BookView, HaltView, CheckView, PlanSummaryView, ReleaseView, PositionView, RouteView, NominationView, NominationRelease, PoolNominationView, LimitsView, ReleaseRequest, ReasonRequest)),
+#[openapi(paths(get_book, release, intraday::release_ida1, get_halt, halt, resume, schedule, nomination, delivery, replay, get_controls),
+    components(schemas(OutlookView, OutlookUnitView, ProposalView, ImpairedView, ReplayView, RecordedSettingsView, DeliveryView, PoolDeliveryView, DeliveryUnitView, BookView, HaltView, CheckView, PlanSummaryView, ReleaseView, PositionView, RouteView, NominationView, NominationRelease, PoolNominationView, LimitsView, ReleaseRequest, ReasonRequest, IdaView, IdaState, IdaPoolView, GainView, IdaReleaseView, AuctionView, IdaReplayView, IdaReleaseRequest, crate::controls::ControlsView, crate::controls::ControlView, crate::controls::AlgorithmView, crate::controls::SettingView, crate::controls::ControlGroup, crate::controls::ControlStatus)),
     tags((name = "book", description = "Release of the day-ahead orders after pre-trade checks, the kill switch, positions and the Fahrplan. Paper only.")))]
 pub(crate) struct BookDoc;
 

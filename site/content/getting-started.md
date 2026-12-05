@@ -9,7 +9,7 @@ description = "Run flexpoold in three minutes with Docker, then from source."
 git clone https://github.com/hupe1980/flexpool && cd flexpool
 docker compose up -d --wait
 curl -s localhost:8380/healthz
-# {"status":"ok","version":"0.5.0","service":"flexpoold"}
+# {"status":"ok","version":"0.7.0","service":"flexpoold"}
 ```
 
 The daemon listens on `127.0.0.1:8380` only. Every response carries an `x-request-id`; every error
@@ -64,8 +64,8 @@ FLEXPOOL_LOG_LEVEL=debug flexpoold check-config
 | `http.header_read_timeout_secs` | `10` | Maximum time to read request headers |
 | `http.max_in_flight` | `256` | Requests in flight before answering 503 |
 | `shutdown.grace_secs` | `10` | Graceful shutdown window |
-| `log.format` | `pretty` | `pretty` or `json` |
-| `log.level` | `info` | Log filter |
+| `log.format` | `text` | `text` for people, `json` for log shipping (`LOG_FORMAT`) |
+| `log.level` | `info` | Log filter (`RUST_LOG`) |
 | `docs.base_url` | `https://hupe1980.github.io/flexpool` | Base of problem page links |
 | `portfolio.dir` | — | Directory with `portfolio.toml` and `assets.csv` ([Portfolio](@/portfolio.md)) |
 | `desk.dir` | — | The built desk to serve at `/` ([Desk](@/desk.md)) |
@@ -75,23 +75,45 @@ FLEXPOOL_LOG_LEVEL=debug flexpoold check-config
 | `auth.token_hashes` | — | SHA-256 of accepted bearer tokens, comma-separated (secret) |
 | `auth.proxy_user_header` | — | Identity header set by a trusted reverse proxy |
 | `http.allowed_hosts` | `localhost,127.0.0.1,::1` | Host names answered to — add the public name behind a proxy (guards against DNS rebinding) |
-| `journal.path` | — | The journal: alarms, trading and what the market owes its receivers, kept across restarts; required with `events.webhooks` ([Alarms](@/alarms.md#the-journal)) |
+| `ops.listen` | — | A second listener with only `/livez`, `/readyz` and `/metrics`, without authentication, e.g. `127.0.0.1:8381` ([Operations](#operations)) |
+| `journal.path` | — | The journal: alarms, trading and what the market owes its receivers, kept across restarts; required with `flex.markets` or `erasure.webhooks` ([Alarms](@/alarms.md#the-journal)) |
 | `alarms.webhooks` | — | Webhook URLs for paging, comma-separated ([Alarms](@/alarms.md#paging)) |
 | `alarms.webhook_secret` | — | Standard Webhooks secret `whsec_…` (secret) |
 | `alarms.webhook_priority` | `2` | Page priorities up to this number |
 | `alarms.desk_url` | — | Desk URL for links in pages |
 | `events.source` | — | CloudEvents `source`: a URI naming this deployment; required once events are sent ([Events](@/events.md)) |
-| `events.webhooks` | — | Webhook URLs for market events (prognoses, offers, erasure confirmations), comma-separated; delivered from the journal ([Flexibility market](@/flexibility.md#delivered-exactly-as-recorded)) |
-| `events.webhook_secret` | — | Standard Webhooks secret signing them (secret) |
 | `events.inbound_secrets` | — | Secrets that may sign events sent to `POST /api/v1/events` (secret) |
 | `flex.domain` | — | Our UFTP domain; empty: no offers ([Flexibility market](@/flexibility.md)) |
+| `flex.markets` | — | Each grid operator's market, `domain=URL`, comma-separated: its offers and D-Prognoses go there and nowhere else ([Flexibility market](@/flexibility.md#one-market-per-grid-operator)) |
+| `flex.market_secrets` | — | The secret each operator issued, `domain=whsec_…`, one per market (secret) |
 | `flex.price_eur_per_mwh` | `150` | Offer price per MWh of offered flexibility |
 | `flex.min_activation_factor` | `1` | Smallest share the grid operator may order |
 | `erasure.consumer` | `flexpool` | Name in erasure confirmations ([Data protection](@/privacy.md)) |
 | `erasure.pending_file` | — | Keeps erasures that wait for a person across restarts |
+| `erasure.webhooks` | — | Where erasure confirmations go, comma-separated (empty: only recorded) |
+| `erasure.webhook_secret` | — | Standard Webhooks secret signing them (secret) |
 | `plan.round_trip_percent` | `88` | Battery round-trip efficiency, 50–100 % ([Plan](@/plan.md#settings)) |
 | `plan.cycle_cost` | `0` | Cost per MWh discharged, 0–1,000 €/MWh |
 | `book.max_order_mw` | `0` | Pre-trade limit: largest order, MW (0: rated power) ([Book](@/book.md#limits)) |
 | `book.max_day_buy_eur` | `0` | Pre-trade limit: largest worst-case purchase per day, € (0: none) |
 
 Exit codes: `0` success · `1` unhealthy · `2` configuration problems · `3` the listen address is taken.
+
+A removed key is refused with the key that replaced it: `events.webhooks` is now `flex.markets`
+(per grid operator) and `erasure.webhooks`.
+
+## Operations
+
+- **Logs** go to stdout, `text` or `json`. `LOG_FORMAT` and `RUST_LOG` work as everywhere in the
+  stack; `FLEXPOOL_LOG_FORMAT` and `FLEXPOOL_LOG_LEVEL` win over them.
+- **Traces** leave over OTLP/HTTP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (the other
+  `OTEL_EXPORTER_OTLP_*` variables configure the exporter). Only two spans leave: a request
+  (method, route template, status) and a webhook delivery (event type, receiver, status) —
+  never a URL, a secret or a person. See [Events](@/events.md#tracing).
+- **Probes and metrics**: `/healthz`, `/livez` and `/readyz` are open on the API port for the
+  orchestrator; `/metrics` (Prometheus text) is authenticated like the API. `ops.listen` serves the
+  probes and `/metrics` on a second address without authentication, for a scraper on a private
+  network.
+- **Before going live**, *Book › Trading controls* lists every control that does not act yet —
+  no journal, no paging, no daily purchase limit — with the key that closes it
+  ([Trading controls](@/controls.md)).

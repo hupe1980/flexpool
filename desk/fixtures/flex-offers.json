@@ -5,6 +5,8 @@
     "status": "sent",
     "sent_by": "local@127.0.0.1",
     "sent_at": "2025-10-01T14:00:00Z",
+    "recipient": "dso.sandbox.example",
+    "market_configured": true,
     "share": 30,
     "split": [
       {

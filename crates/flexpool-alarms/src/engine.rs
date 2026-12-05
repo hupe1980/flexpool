@@ -190,7 +190,8 @@ pub enum Action {
     /// A trading event of the book: a release or withdrawal with its system-written text, or
     /// a halt or resume with the trader's reason.
     Trading {
-        /// [`Kind::Released`], [`Kind::Withdrawn`], [`Kind::Halted`] or [`Kind::Resumed`].
+        /// [`Kind::Released`], [`Kind::ReleasedIda1`], [`Kind::Withdrawn`], [`Kind::Halted`] or
+        /// [`Kind::Resumed`].
         kind: Kind,
         /// The reason or the release's description.
         text: String,
@@ -426,6 +427,7 @@ impl Engine {
                 | Kind::Note
                 | Kind::HandoverAccepted
                 | Kind::Released
+                | Kind::ReleasedIda1
                 | Kind::Withdrawn
                 | Kind::Halted
                 | Kind::Resumed,
@@ -631,7 +633,9 @@ impl Engine {
             Action::Trading { kind, text } => {
                 let text = match kind {
                     Kind::Halted | Kind::Resumed => clean("the reason", &text, MAX_REASON)?,
-                    Kind::Released | Kind::Withdrawn => clean("the release", &text, MAX_NOTE)?,
+                    Kind::Released | Kind::ReleasedIda1 | Kind::Withdrawn => {
+                        clean("the release", &text, MAX_NOTE)?
+                    }
                     _ => return Err(Refusal::Text(format!("{kind:?} is not a trading event"))),
                 };
                 match (kind, self.halt.is_some()) {

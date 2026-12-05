@@ -64,9 +64,12 @@ pub struct Replay {
     rules: RuleBook,
     clock: Clock,
     prices: Series,
+    /// The first intraday auction's results (IDA1), synthetic scenarios only (030).
+    ida1: Series,
     day: BusinessDay,
     mtu: u16,
     publication: OffsetDateTime,
+    ida1_publication: Option<OffsetDateTime>,
 }
 
 impl Replay {
@@ -94,6 +97,29 @@ impl Replay {
             }
         };
         let mut prices = Series::new();
+        let mut ida1 = Series::new();
+        let ida1_publication = rules
+            .gate("ida1.publication", day.date())
+            .ok()
+            .map(|(t, _)| t);
+        // IDA1 results exist for synthetic days, at the day-ahead's resolution (030).
+        let add_ida1 = |ida1: &mut Series,
+                        d: &BusinessDay,
+                        rows: &[(OffsetDateTime, EurPerMwh)],
+                        m: u16,
+                        st: flexpool_core::Granularity| {
+            let (MarketSource::Synthetic { seed, .. }, Ok((published, _)), Ok((lo, hi, _))) = (
+                &scenario.market,
+                rules.gate("ida1.publication", d.date()),
+                rules.price_limits("ida.price-limits", d.date()),
+            ) else {
+                return;
+            };
+            for (start, price) in synthetic::ida1(d, rows, *seed, st, (lo, hi)) {
+                let _ = ida1.insert(start, m, price, published);
+            }
+        };
+        add_ida1(&mut ida1, &day, &rows, mtu, step);
         for (start, price) in rows {
             // One version per interval in a fresh series: insertion cannot fail.
             let _ = prices.insert(start, mtu, price, publication);
@@ -116,7 +142,9 @@ impl Replay {
                 ) else {
                     break; // before the rules' validity: no history is invented
                 };
-                for (start, price) in synthetic::day_ahead(&d, m, *seed, st, (lo, hi)) {
+                let rows = synthetic::day_ahead(&d, m, *seed, st, (lo, hi));
+                add_ida1(&mut ida1, &d, &rows, m, st);
+                for (start, price) in rows {
                     let _ = prices.insert(start, m, price, published);
                 }
             }
@@ -135,6 +163,12 @@ impl Replay {
                 kind: EventKind::DayEnded,
             },
         ];
+        if let Some(at) = ida1_publication.filter(|_| !ida1.is_empty()) {
+            events.push(Event {
+                at,
+                kind: EventKind::Published("ida1.prices".into()),
+            });
+        }
         for gate in ["da.gate", "ida1.gate", "ida2.gate", "ida3.gate"] {
             if let Ok((at, _)) = rules.gate(gate, day.date()) {
                 events.push(Event {
@@ -149,9 +183,11 @@ impl Replay {
             rules,
             clock,
             prices,
+            ida1,
             day,
             mtu,
             publication,
+            ida1_publication,
         })
     }
 
@@ -182,6 +218,18 @@ impl Replay {
     #[must_use]
     pub const fn series(&self) -> &Series {
         &self.prices
+    }
+
+    /// The bitemporal IDA1 results: the replayed day and its history; empty for a data file (030).
+    #[must_use]
+    pub const fn ida1_series(&self) -> &Series {
+        &self.ida1
+    }
+
+    /// When the IDA1 results of the replayed day are published, if the rules say.
+    #[must_use]
+    pub const fn ida1_publication(&self) -> Option<OffsetDateTime> {
+        self.ida1_publication
     }
 
     /// The delivery day replayed.

@@ -33,7 +33,9 @@ curl -s -XPOST localhost:8380/api/v1/sandbox/clock/advance \
      -H 'content-type: application/json' -d '{"to":"next-gate"}'
 ```
 
-Die Gates stammen aus den Regelpaketen, die am nachgespielten Liefertag gelten.
+Die Gates stammen aus den Regelpaketen, die am nachgespielten Liefertag gelten. Der synthetische
+Markt erzeugt auch **IDA1-Preise** (Day-Ahead-Preis plus korreliertes Rauschen), veröffentlicht
+20 Minuten nach dem IDA1-Gate (`ida1.publication`).
 
 ## Nichts aus der Zukunft
 

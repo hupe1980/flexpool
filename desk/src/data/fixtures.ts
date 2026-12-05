@@ -8,6 +8,7 @@ import backtest from "../../fixtures/backtest.json";
 import book from "../../fixtures/book.json";
 import clock from "../../fixtures/clock.json";
 import connections from "../../fixtures/connections.json";
+import controls from "../../fixtures/controls.json";
 import dayAhead from "../../fixtures/day-ahead.json";
 import deliveries from "../../fixtures/deliveries.json";
 import delivery from "../../fixtures/delivery.json";
@@ -48,7 +49,9 @@ const recorded: Record<string, unknown> = {
   "/api/v1/plan/day-ahead": plan,
   "/api/v1/plan/day-ahead/backtest": backtest,
   "/api/v1/book/day-ahead": book,
+  "/api/v1/book/intraday/release": book,
   "/api/v1/book/halt": halt,
+  "/api/v1/book/controls": controls,
   "/api/v1/book/day-ahead/delivery": delivery,
   "/api/v1/book/day-ahead/replay": replay,
   "/api/v1/plan/day-ahead/why": why,

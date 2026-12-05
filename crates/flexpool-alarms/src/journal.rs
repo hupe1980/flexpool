@@ -33,6 +33,9 @@ pub enum Kind {
     HandoverAccepted,
     /// A trader released the day-ahead orders of a plan; `text` names the plan and digest.
     Released,
+    /// A trader released the IDA1 change of a day's day-ahead position; `text` names both digests
+    /// (030).
+    ReleasedIda1,
     /// Released orders were withdrawn before their gate.
     Withdrawn,
     /// A trader halted trading — the kill switch; `text` is the reason.
@@ -55,7 +58,7 @@ impl Kind {
     pub const fn is_trading(self) -> bool {
         matches!(
             self,
-            Self::Released | Self::Withdrawn | Self::Halted | Self::Resumed
+            Self::Released | Self::ReleasedIda1 | Self::Withdrawn | Self::Halted | Self::Resumed
         )
     }
 

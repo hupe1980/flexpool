@@ -37,6 +37,7 @@ use utoipa::ToSchema;
 
 use crate::events::{self, Inbound, consumed};
 use crate::outbox::{Outbox, Refused};
+use crate::pager::Audience;
 use crate::profiles::flex::{self, Baseline, FlexOffer, FlexOrder, FlexRequest};
 use crate::telemetry::Telemetry;
 use verify::{Inputs, Verdict};
@@ -967,15 +968,19 @@ impl Market {
     /// # Errors
     /// No such offer, one already sent, an expired one, or nowhere to send it.
     pub fn send(&self, id: &str, by: &str) -> Result<FlexOfferView, ClientError> {
-        // In the sandbox the scenario's DSO takes the offer from here; nothing leaves.
-        if self.outbox.is_none() && !self.sandbox {
-            return Err(ClientError::new(
-                ErrorCode::Conflict,
-                "no events.webhooks are configured: there is nowhere to send an offer",
-            ));
-        }
         let now = self.now();
         let mut st = lock(&self.state);
+        // In the sandbox the scenario's DSO takes the offer from here; nothing leaves. Elsewhere
+        // the offer and its D-Prognosis go only to the market of the operator that asked
+        // (028/SR-001), so none is recorded unless that market is configured.
+        if let Some(o) = st.offers.get(id)
+            && !self.reaches(&o.doc.market.recipient)
+        {
+            return Err(
+                Refused::NoReceiver(Audience::market(&o.doc.market.recipient))
+                    .client_error(&format!("offer {id}")),
+            );
+        }
         let request = st.offers.get(id).map(|o| o.request.clone());
         if let Some(r) = request.and_then(|r| st.requests.get(&r))
             && let Some(newer) = &r.superseded_by
@@ -1044,7 +1049,11 @@ impl Market {
         };
         if let Some(outbox) = &self.outbox {
             outbox
-                .emit(&o.event, o.trace)
+                .emit(
+                    &o.event,
+                    &Audience::market(&o.doc.market.recipient),
+                    o.trace,
+                )
                 .map_err(|e| e.client_error(&format!("offer {id}")))?;
         }
         o.status = OfferStatus::Sent;
@@ -1052,7 +1061,9 @@ impl Market {
         o.sent_at = Some(now.to_string());
         o.sent_prognosis = Some(sent);
         tracing::info!(offer = id, by, "flex offer sent");
-        Ok(FlexOfferView::from((id, &*o)))
+        let mut view = FlexOfferView::from((id, &*o));
+        view.market_configured = self.reaches(&view.recipient);
+        Ok(view)
     }
 
     /// The prognosis an offer stands on: the pool plan for the whole day. A plan already sent
@@ -1124,7 +1135,7 @@ impl Market {
             })
             .map_err(bad)?;
             if let Some(outbox) = &self.outbox {
-                match outbox.emit(&event, trace) {
+                match outbox.emit(&event, &Audience::market(&m.recipient), trace) {
                     Ok(()) => {}
                     Err(Refused::Recorded(_)) if revision < MAX_REVISION => {
                         revision += 1;
@@ -1158,11 +1169,25 @@ impl Market {
     /// Every offer.
     #[must_use]
     pub fn offers(&self) -> Vec<FlexOfferView> {
-        lock(&self.state)
+        let mut views: Vec<_> = lock(&self.state)
             .offers
             .iter()
             .map(|(id, o)| FlexOfferView::from((id.as_str(), o)))
-            .collect()
+            .collect();
+        for v in &mut views {
+            v.market_configured = self.reaches(&v.recipient);
+        }
+        views
+    }
+
+    /// Whether an offer for `recipient` can leave: its grid operator's market is configured
+    /// (028/SR-001). In the sandbox the scenario's DSO takes every offer, so always.
+    fn reaches(&self, recipient: &str) -> bool {
+        self.sandbox
+            || self
+                .outbox
+                .as_ref()
+                .is_some_and(|x| x.reaches(&Audience::market(recipient)))
     }
 
     /// Every order.
@@ -1336,6 +1361,11 @@ pub struct FlexOfferView {
     pub sent_at: Option<String>,
     /// The `flex-prognosis@1` sent with it, the baseline its settlement measures against.
     pub prognosis: Option<PrognosisRef>,
+    /// The grid operator it is for: the UFTP domain of the document's recipient.
+    pub recipient: String,
+    /// Whether that operator's market is configured (`flex.markets`), so a send can leave; a
+    /// draft for an operator without one is refused with `409`. Always true in the sandbox.
+    pub market_configured: bool,
     /// The share of the wanted deviation offered, in 64ths (64: all of it).
     pub share: i64,
     /// How the offer splits across the batteries, proven by `flexibility::pool::check_split`.
@@ -1360,6 +1390,8 @@ impl From<(&str, &OfferRecord)> for FlexOfferView {
                     message_id,
                     revision,
                 }),
+            recipient: o.doc.market.recipient.to_ascii_lowercase(),
+            market_configured: false,
             share: o.share,
             split: o
                 .split

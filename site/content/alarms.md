@@ -41,7 +41,9 @@ Every alarm raised and cleared, every acknowledgement, shelving, note and handov
 every [trading event](@/book.md) (release, withdrawal, halt, resume) and every event the market
 [owes a receiver](@/flexibility.md#delivered-exactly-as-recorded) — is a line in the journal, each
 chained to the one before by SHA-256. It is flexpoold's system of record; there is no database. Set
-`journal.path` to keep it in a file across restarts (required with `events.webhooks`):
+`journal.path` to keep it in a file across restarts (required with `flex.markets` or
+`erasure.webhooks`). A release survives a restart with it: flexpoold restores each recent day's
+last release, its orders and its frozen routes, from the journal:
 
 ```sh
 FLEXPOOL_JOURNAL_PATH=/var/lib/flexpool/journal.jsonl flexpoold

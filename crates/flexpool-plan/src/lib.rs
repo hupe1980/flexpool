@@ -7,6 +7,7 @@
 //! orders are priced from. `f64` stays inside; order volumes and prices leave through
 //! [`flexpool_core::quantize()`].
 
+mod change;
 mod lp;
 mod orders;
 mod scenarios;
@@ -14,6 +15,7 @@ mod scenarios;
 use serde::Serialize;
 use time::OffsetDateTime;
 
+pub use change::{Change, execute_change, rebalance};
 pub use lp::{CVAR_ALPHA, SOC_MAX, SOC_MIN, SOC_START, Schedule, Storage, solve};
 pub use orders::{Fill, Market, Order, Side, execute, orders};
 pub use scenarios::{SCENARIOS, draw, inverse_normal, price_at};

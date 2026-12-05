@@ -41,6 +41,8 @@ pub struct Settings {
     pub max_order_mw: u32,
     /// The largest worst-case purchase per day, € — checked at release; 0: none.
     pub max_day_buy_eur: u64,
+    /// The least expected gain per pool for an IDA1 re-plan to trade, € (030).
+    pub ida_min_gain_eur: u32,
 }
 
 impl Default for Settings {
@@ -50,6 +52,7 @@ impl Default for Settings {
             cycle_cost: 0,
             max_order_mw: 0,
             max_day_buy_eur: 0,
+            ida_min_gain_eur: 50,
         }
     }
 }
@@ -122,6 +125,118 @@ pub(crate) struct Planned {
     pub market: Market,
     pub pools: Vec<PlannedPool>,
     pub skipped: Vec<SkippedView>,
+}
+
+/// One pool's IDA1 re-plan, typed (030).
+#[derive(Debug, Clone)]
+pub(crate) struct IdaPool {
+    pub id: String,
+    pub name: String,
+    /// The day-ahead filled position, net MW per unit, sell positive.
+    pub position: Vec<f64>,
+    pub change: flexpool_plan::Change,
+}
+
+/// The IDA1 re-plan of a day, typed (030): decided as of the day-ahead publication, when every
+/// input is known and nothing new arrives before the IDA1 gate.
+#[derive(Debug, Clone)]
+pub(crate) struct IdaPlanned {
+    pub day: Date,
+    pub issued_at: OffsetDateTime,
+    pub gate: OffsetDateTime,
+    pub min_gain: u32,
+    pub starts: Vec<OffsetDateTime>,
+    pub hours: f64,
+    pub market: Market,
+    pub pools: Vec<IdaPool>,
+}
+
+/// A pool's day-ahead position for the IDA1 re-plan: id, name, storage, net MW per unit.
+pub(crate) type Position = (String, String, Storage, Vec<f64>);
+
+impl Plans {
+    /// The IDA1 re-plan of `day` for the day-ahead `positions`, with `risk` and `min_gain` €.
+    pub(crate) fn ida1(
+        &self,
+        day: Date,
+        risk: Risk,
+        positions: &[Position],
+        min_gain: u32,
+    ) -> Result<IdaPlanned, Problem> {
+        let rules = self.forecasts.rules();
+        let missing = |e: flexpool_rules::Missing| Problem::NotFound(e.to_string());
+        let (gate, _) = rules.gate("ida1.gate", day).map_err(missing)?;
+        let (at, _) = rules.gate("da.publication", day).map_err(missing)?;
+        let (forecast, rho) = self
+            .forecasts
+            .ida1_as_of(day, at)
+            .map_err(Problem::NotFound)?;
+        let mut market =
+            Market::from_rules(rules, day).map_err(|e| Problem::NotFound(e.to_string()))?;
+        let (lo, hi, _) = rules
+            .price_limits("ida.price-limits", day)
+            .map_err(missing)?;
+        market.lo = lo.value().to_f64().unwrap_or(-9999.0);
+        market.hi = hi.value().to_f64().unwrap_or(9999.0);
+        // Another seed than the day-ahead's: other draws, equally reproducible.
+        let seed = u64::try_from(day.to_julian_day()).unwrap_or(0) ^ 0x1DA1;
+        let scenarios = draw(&forecast, rho, seed, market.lo, market.hi);
+        let starts: Vec<OffsetDateTime> = forecast.intervals.iter().map(|i| i.start).collect();
+        let hours = f64::from(forecast.minutes) / 60.0;
+        let pools = positions
+            .iter()
+            .map(|(id, name, storage, position)| {
+                let change = flexpool_plan::rebalance(
+                    storage,
+                    position,
+                    &scenarios,
+                    &starts,
+                    hours,
+                    risk,
+                    &market,
+                    f64::from(min_gain),
+                )
+                .map_err(Problem::Plan)?;
+                Ok(IdaPool {
+                    id: id.clone(),
+                    name: name.clone(),
+                    position: position.clone(),
+                    change,
+                })
+            })
+            .collect::<Result<Vec<_>, Problem>>()?;
+        Ok(IdaPlanned {
+            day,
+            issued_at: at,
+            gate,
+            min_gain,
+            starts,
+            hours,
+            market,
+            pools,
+        })
+    }
+
+    /// [`Plans::ida1`] off the async runtime, one solve at a time (plan/SR-002).
+    pub(crate) async fn ida1_now(
+        self: &Arc<Self>,
+        day: Date,
+        risk: Risk,
+        positions: Vec<Position>,
+        min_gain: u32,
+    ) -> Result<IdaPlanned, Problem> {
+        let Ok(_permit) = self.solving.acquire().await else {
+            return Err(Problem::NotFound("the planner is shutting down".into()));
+        };
+        let p = Arc::clone(self);
+        tokio::task::spawn_blocking(move || p.ida1(day, risk, &positions, min_gain))
+            .await
+            .unwrap_or_else(|_| {
+                Err(Problem::Plan(PlanError::Solver(
+                    "the planner failed".into(),
+                )))
+            })
+    }
 }
 
 impl Plans {

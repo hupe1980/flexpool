@@ -93,10 +93,34 @@ flexpoold versendet ein Angebot nicht zweimal, nicht nach Ablauf seiner Anfrage 
 wenn eine höhere Revision die Anfrage ersetzt hat. Eine Revision ist die Anfrage desselben
 Netzbetreibers für denselben Engpasspunkt und Tag: Ihr Entwurf ersetzt den alten, ein schon
 gesendetes Angebot bleibt an die Revision gebunden, die es beantwortet, und eine Revision, die
-nicht höher ist, wird abgelehnt. Es geht über
-`events.webhooks` als `flex-offer@1` hinaus, signiert nach Standard Webhooks. Es trägt die
+nicht höher ist, wird abgelehnt. Es geht an den [Markt seines Netzbetreibers](#ein-markt-je-netzbetreiber)
+als `flex-offer@1`, signiert nach Standard Webhooks. Es trägt die
 Kette der Anfrage als `correlationid` und `causationid` und die Spur, die die Kette begann,
 als `traceparent`.
+
+## Ein Markt je Netzbetreiber
+
+Ein Angebot nennt einen Preis; es geht an den Netzbetreiber, der gefragt hat, und an niemanden
+sonst. Jeder Markt eines Netzbetreibers steht unter seiner UFTP-Domain, mit dem Geheimnis, das
+dieser Netzbetreiber ausgegeben hat:
+
+```toml
+[flex]
+markets        = "netz-nord.example=https://market.netz-nord.example/api/v1/events"
+market_secrets = "netz-nord.example=whsec_…"
+```
+
+Angebot und D-Prognose gehen an den Markt, dessen Domain der Empfänger des Dokuments ist — bei fms
+`fmsd market` unter `POST /api/v1/events` —, signiert mit dem Geheimnis dieses Markts. Ein Dokument
+für einen Netzbetreiber ohne Markt wird mit `409` abgelehnt, bevor etwas festgehalten ist; die
+Antwort nennt die Domain und die zu setzenden Schlüssel, das Angebot bleibt Entwurf. *Flexibilität*
+weiß es, bevor jemand klickt: Ein Entwurf für einen solchen Netzbetreiber zeigt statt *Angebot
+senden* die zu setzenden Schlüssel, und jede Zeile unter *Versand* nennt den Markt, an den sie ging
+(`recipient` und `market_configured` am Angebot, `audience` und `operator` an der Zustellung). `check-config`
+lehnt einen Markt ohne Geheimnis, ein Geheimnis ohne Markt, zwei Märkte mit derselben URL oder
+demselben Geheimnis und eine Domain ab, die keine UFTP-Domain ist. Löschbestätigungen haben eigene
+Empfänger (`erasure.webhooks`), Alarme ihre (`alarms.webhooks`): Kein Empfänger sieht ein Ereignis,
+das nicht für ihn ist.
 
 ## Zugestellt, wie festgehalten
 
@@ -124,8 +148,8 @@ curl -s -X POST localhost:8380/api/v1/flex/deliveries/resend -d '{"id": 7}' -H '
 ```
 
 Das Journal enthält nie die Bytes: Eine Löschbestätigung nennt eine Person, und das Journal wird nie
-umgeschrieben. Nach der Zustellung ist die Datei in `outbox/` gelöscht. `events.webhooks` braucht
-deshalb `journal.path`; ohne startet flexpoold nicht.
+umgeschrieben. Nach der Zustellung ist die Datei in `outbox/` gelöscht. `flex.markets` und
+`erasure.webhooks` brauchen deshalb `journal.path`; ohne startet flexpoold nicht.
 
 ## Bestellungen
 
@@ -186,7 +210,8 @@ das ganze Angebot als Fehlmenge.
 | `flex.domain` | — | Unsere UFTP-Domain, Absender der Angebote (leer: keine Angebote) |
 | `flex.price_eur_per_mwh` | `150` | Angebotspreis je MWh angebotener Flexibilität |
 | `flex.min_activation_factor` | `1` | Kleinster Anteil, den der Netzbetreiber bestellen darf, 0 bis 1 |
-| `events.webhooks`, `events.webhook_secret` | — | Wohin Angebote gehen, und das Geheimnis, das sie signiert; braucht `journal.path` |
+| `flex.markets` | — | Der Markt jedes Netzbetreibers, `Domain=URL`, kommagetrennt; braucht `journal.path` |
+| `flex.market_secrets` | — | Das Geheimnis, das jeder Netzbetreiber ausgab, `Domain=whsec_…` |
 | `events.inbound_secrets` | — | Geheimnisse, die an flexpool gesendete Ereignisse signieren dürfen |
 
 Anfragen, Entwürfe und Ergebnisse liegen im Speicher, die jüngsten 500 je Art: Ein Neustart

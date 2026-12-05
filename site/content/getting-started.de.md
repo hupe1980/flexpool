@@ -9,7 +9,7 @@ description = "flexpoold in drei Minuten mit Docker starten, danach aus dem Quel
 git clone https://github.com/hupe1980/flexpool && cd flexpool
 docker compose up -d --wait
 curl -s localhost:8380/healthz
-# {"status":"ok","version":"0.5.0","service":"flexpoold"}
+# {"status":"ok","version":"0.7.0","service":"flexpoold"}
 ```
 
 Der Dienst lauscht nur auf `127.0.0.1:8380`. Jede Antwort trägt eine `x-request-id`; jeder Fehler
@@ -58,3 +58,23 @@ FLEXPOOL_LOG_LEVEL=debug flexpoold check-config
 Die Schlüssel und Voreinstellungen stehen auf der [englischen Seite](@/getting-started.md#configuration).
 
 Exit-Codes: `0` Erfolg · `1` nicht gesund · `2` Konfigurationsprobleme · `3` Adresse belegt.
+
+Ein entfernter Schlüssel wird mit dem abgelehnt, der ihn ersetzt: Aus `events.webhooks` wurden
+`flex.markets` (je Netzbetreiber) und `erasure.webhooks`.
+
+## Betrieb
+
+- **Logs** gehen auf stdout, als `text` oder `json`. `LOG_FORMAT` und `RUST_LOG` wirken wie überall
+  im Stack; `FLEXPOOL_LOG_FORMAT` und `FLEXPOOL_LOG_LEVEL` gehen vor.
+- **Traces** verlassen den Prozess über OTLP/HTTP nur, wenn `OTEL_EXPORTER_OTLP_ENDPOINT` gesetzt
+  ist (die übrigen `OTEL_EXPORTER_OTLP_*`-Variablen stellen den Exporter ein). Nur zwei Spans gehen
+  hinaus: eine Anfrage (Methode, Routenmuster, Status) und eine Webhook-Zustellung (Ereignistyp,
+  Empfänger, Status) — nie eine URL, ein Geheimnis oder eine Person. Siehe
+  [Ereignisse](@/events.de.md#tracing).
+- **Proben und Metriken**: `/healthz`, `/livez` und `/readyz` sind auf dem API-Port für den
+  Orchestrator offen; `/metrics` (Prometheus-Text) ist wie die API authentifiziert. `ops.listen`
+  bedient die Proben und `/metrics` auf einer zweiten Adresse ohne Authentifizierung, für einen
+  Scraper im privaten Netz.
+- **Vor dem Echtbetrieb** listet *Buch › Handelskontrollen* jede Kontrolle, die noch nicht greift —
+  kein Journal, keine Benachrichtigung, keine Tageseinkaufsgrenze — mit dem Schlüssel, der sie schließt
+  ([Handelskontrollen](@/controls.de.md)).

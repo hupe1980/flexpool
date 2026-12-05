@@ -1,6 +1,8 @@
-# flexpoold configuration — every key, with its default.
+# flexpoold configuration — every key, with its default (a test keeps this file complete).
 # Validate with:  flexpoold check-config --config flexpoold.example.toml
 # Each key can be overridden by FLEXPOOL_<KEY> (dots → underscores), e.g. FLEXPOOL_HTTP_LISTEN.
+# LOG_FORMAT and RUST_LOG feed log.format and log.level unless FLEXPOOL_LOG_* is set.
+# Traces leave over OTLP/HTTP only when OTEL_EXPORTER_OTLP_ENDPOINT is set.
 
 [http]
 listen                   = "127.0.0.1:8380"   # loopback by default; name another address explicitly
@@ -8,37 +10,47 @@ body_limit_bytes         = 1048576
 request_timeout_secs     = 30
 header_read_timeout_secs = 10
 max_in_flight            = 256                # beyond this, requests get 503 overloaded
+allowed_hosts            = "localhost,127.0.0.1,::1"   # add the public name behind a proxy
+
+[ops]
+listen = ""             # /livez, /readyz and /metrics without authentication, e.g. "127.0.0.1:8381"
+
+[auth]
+token_hashes      = ""                       # SHA-256 of API tokens; `flexpool token new` makes one
+trusted_networks  = "127.0.0.0/8,::1/128"    # peers trusted without a token unless forwarded
+proxy_user_header = ""                       # identity header of an authenticating proxy
 
 [shutdown]
 grace_secs = 10
 
 [log]
-format = "pretty"                             # pretty | json
+format = "text"                               # text | json
 level  = "info"                               # tracing filter, e.g. "info,flexpoold=debug"
 
 [docs]
 base_url = "https://hupe1980.github.io/flexpool"
+
+[portfolio]
+dir = ""                # directory with portfolio.toml and assets.csv (empty: no portfolio)
+
+[desk]
+dir = ""                # the built desk, served at / (empty: no desk)
 
 [sandbox]
 scenario     = ""       # a scenario file replays a market day on a test clock (empty: off)
 allow_remote = false    # scenario mode on a non-loopback address needs this set explicitly
 
 [journal]
-# The system of record: alarms, trading events, decision records and what the market owes its
-# receivers, as append-only JSON Lines chained by SHA-256 (`flexpool alarms verify` checks it).
-# Undelivered market events wait in `outbox/` beside it. Required with events.webhooks; always in
-# memory in scenario mode.
+# The system of record: alarms, trading events (releases with their frozen routes), decision
+# records and what the market owes its receivers, as append-only JSON Lines chained by SHA-256
+# (`flexpool alarms verify` checks it). Undelivered events wait in `outbox/` beside it. Required
+# with flex.markets or erasure.webhooks; always in memory in scenario mode.
 path = ""               # e.g. "/var/lib/flexpool/journal.jsonl" (empty: in memory)
 
 [events]
 # The CloudEvents source: a URI naming this deployment, so source + id is unique across the
 # stack. Required once events are sent (paging, the flexibility market, erasure confirmations).
 source = ""             # e.g. "https://estate.example/tenants/swm/flexpool"
-# Where the market's events go (D-Prognoses, offers, erasure confirmations), signed with Standard
-# Webhooks; https://, or http:// to loopback. Needs journal.path: each event is recorded before it
-# leaves and delivered exactly as recorded, also after a restart.
-webhooks       = ""     # comma-separated URLs
-webhook_secret = ""     # whsec_…; `flexpool alarms secret` makes one
 # Secrets that may sign events sent to POST /api/v1/events (flex-request@1, flex-order@1,
 # flex-settlement@1, erasure@1). Empty: every inbound event is refused.
 inbound_secrets = ""    # comma-separated whsec_…
@@ -48,7 +60,29 @@ inbound_secrets = ""    # comma-separated whsec_…
 domain                = ""      # our UFTP domain, e.g. "agr.example" (empty: no offers)
 price_eur_per_mwh     = "150"   # offer price per MWh of offered flexibility
 min_activation_factor = "1"     # the smallest share the grid operator may order, 0 to 1
+# Each grid operator's market: its offers and D-Prognoses go there and nowhere else, signed with
+# the secret that operator issued (e.g. fmsd market, POST /api/v1/events). One entry per UFTP
+# domain; https://, or http:// to loopback. Needs journal.path.
+markets        = ""     # e.g. "dso.example=https://market.dso.example/api/v1/events"
+market_secrets = ""     # e.g. "dso.example=whsec_…", one per market, never shared
 
 [erasure]
-consumer     = "flexpool"   # this system's name in erasure@1 confirmations
-pending_file = ""           # erasures waiting for a person, kept across restarts (empty: in memory)
+consumer       = "flexpool"   # this system's name in erasure@1 confirmations
+pending_file   = ""           # erasures waiting for a person, kept across restarts (empty: in memory)
+webhooks       = ""           # where confirmations go (empty: only recorded); needs journal.path
+webhook_secret = ""           # whsec_…; `flexpool alarms secret` makes one
+
+[alarms]
+webhooks         = ""   # comma-separated URLs for paging (empty: no paging)
+webhook_secret   = ""   # whsec_…; `flexpool alarms secret` makes one
+webhook_priority = 2    # highest priority paged: 1 only P1, 2 P1 and P2, 3 all
+desk_url         = ""   # public base URL of the desk, for links in pages
+
+[plan]
+round_trip_percent = "88"   # battery round-trip efficiency at the grid connection
+cycle_cost         = "0"    # cost of discharging one MWh, EUR/MWh
+ida_min_gain_eur   = "50"   # least expected gain per pool to trade in IDA1, EUR
+
+[book]
+max_order_mw     = "0"      # largest order, MW (0: the pool's rated power)
+max_day_buy_eur  = "0"      # largest worst-case purchase per day, EUR (0: none)

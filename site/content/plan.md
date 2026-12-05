@@ -70,6 +70,7 @@ Protective limits give up 1.6 points against price-taking for never buying a pri
 |---|---|---|
 | `plan.round_trip_percent` | `88` | Round-trip efficiency at the grid connection, 50–100 % |
 | `plan.cycle_cost` | `0` | Cost of discharging one MWh (wear, warranty), 0–1,000 €/MWh |
+| `plan.ida_min_gain_eur` | `50` | Least expected gain per pool for an IDA1 change, 0–100,000 € ([IDA1](@/book.md#ida1-the-first-intraday-auction)) |
 
 Both are shown under the plan.
 
@@ -85,6 +86,8 @@ An unknown risk is a `400`, an unknown model or a day without forecast a `404`. 
 
 ## Limits
 
-Day-ahead only, per pool, batteries only; units in a pool are dispatched together. One day at a time:
-the storage starts at half full and ends at least as full instead of valuing tomorrow.
-There is no intraday, no linked order and no split per unit.
+Day-ahead and the first intraday auction, per pool, batteries only; units in a pool are dispatched
+together. IDA1 re-solves the same model against the day-ahead results and the IDA1 price scenarios
+and trades only the change ([IDA1](@/book.md#ida1-the-first-intraday-auction)). One day at a time:
+the storage starts at half full and ends at least as full instead of valuing tomorrow. No continuous
+intraday, no linked order, no split per unit.

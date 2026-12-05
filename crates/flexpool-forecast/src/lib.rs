@@ -16,7 +16,7 @@ mod model;
 mod score;
 
 pub use model::{
-    Forecast, Interval, LEVELS, Model, NoForecast, WINDOW_DAYS, builtin, error_lag1,
+    Forecast, Interval, LEVELS, Model, NoForecast, WINDOW_DAYS, builtin, error_lag1, relative,
     same_local_time,
 };
 pub use score::{DayScore, Ladder, LadderRow, REFERENCE, pinball, score};

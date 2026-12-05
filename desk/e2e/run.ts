@@ -2,6 +2,7 @@
 // Prerequisites: `cargo build -p flexpoold` and `npm run build` (just desk-e2e does both).
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -33,7 +34,10 @@ async function startDaemon(scenario?: string, portfolio?: string): Promise<Daemo
   } as Record<string, string>;
   if (scenario) env.FLEXPOOL_SANDBOX_SCENARIO = scenario;
   if (portfolio) env.FLEXPOOL_PORTFOLIO_DIR = portfolio;
-  const proc = spawn(daemonBin, [], { env, stdio: ["ignore", "ignore", "inherit"] });
+  const proc = spawn(daemonBin, [], {
+    env,
+    stdio: ["ignore", "ignore", "inherit"],
+  });
   const url = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 50; i++) {
     try {
@@ -60,7 +64,11 @@ async function test(name: string, fn: () => Promise<void>) {
     await fn();
     results.push({ name, ok: true });
   } catch (e) {
-    results.push({ name, ok: false, error: e instanceof Error ? e.message : String(e) });
+    results.push({
+      name,
+      ok: false,
+      error: e instanceof Error ? e.message : String(e),
+    });
   }
 }
 function expect(cond: unknown, message: string): asserts cond {
@@ -81,7 +89,9 @@ async function axe(page: Page, label: string) {
 }
 
 async function openPage(browser: Browser, url: string): Promise<{ page: Page; errors: string[] }> {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+  });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("console", (m) => {
@@ -241,6 +251,24 @@ try {
       expect((await page.getByText("✗").count()) === 0, "a check failed in the demo");
       await page.getByText("Nicht freigegeben — es wird nichts gehandelt.").waitFor();
       await axe(page, "Buch before release");
+      // 029: the trading controls, gaps first, and their Markdown for the control documentation.
+      await page.getByRole("heading", { name: "Handelskontrollen", level: 2 }).waitFor();
+      await page.getByText(/^\d+ Lücken? · \d+ in Kraft$/).waitFor();
+      await page.getByText("journal.path setzen", { exact: false }).waitFor();
+      await page.getByText(/Kontrollen in Kraft$/).click();
+      await page.getByText("Notaus", { exact: true }).first().waitFor();
+      await axe(page, "Handelskontrollen open");
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByRole("button", { name: "Als Markdown herunterladen" }).click(),
+      ]);
+      expect(
+        /^flexpool-controls-[0-9a-f]{8}\.md$/.test(download.suggestedFilename()),
+        `controls file ${download.suggestedFilename()}`,
+      );
+      const md = await readFile((await download.path()) ?? "", "utf8");
+      expect(md.startsWith("# Handelskontrollen — flexpool "), "controls document title");
+      expect(md.includes("## Lücken") && md.includes("`sha256:"), "controls document body");
       // Release: one action, journaled.
       await page.getByRole("button", { name: /Gebote freigeben/ }).click();
       await page.getByText(/Freigegeben von .* Gebote/).waitFor();
@@ -289,15 +317,54 @@ try {
       await page.getByRole("heading", { name: "Wohin der Fahrplan geht" }).waitFor();
       await page.getByText("11XFLEXPOOLNORDQ → 11XFLEXPOOL-TRDF").waitFor();
       await page.getByText("11XFLEXPOOLSUEDG → 11XFLEXPOOL-TRDF").waitFor();
-      const nomination = page.getByRole("link", { name: "Nominierung als JSON" });
+      const nomination = page.getByRole("link", {
+        name: "Nominierung als JSON",
+      });
       const href = await nomination.getAttribute("href");
       const res = await page.request.get(`${own.url}${href}`);
       expect(res.ok(), `nomination ${res.status()}`);
       expect((await res.json()).pools.length === 2, "two pools nominated");
       await axe(page, "Buch positions");
+      // 028: a route edited after the release (only possible across a restart, so the book's answer
+      // is amended here): the pool is marked and the next release's route shown beside it.
+      await page.route(/\/api\/v1\/book\/day-ahead\?/, async (route) => {
+        const res = await route.fetch();
+        const book = await res.json();
+        for (const p of book.positions ?? [])
+          if (p.pool === "nord" && p.route)
+            p.next_route = { ...p.route, counterparty: "11XFLEXPOOLSUEDG" };
+        await route.fulfill({ response: res, json: book });
+      });
+      await page.reload();
+      await page.getByText("Route geändert seit Freigabe").waitFor({ timeout: 10000 });
+      await page.getByText("11XFLEXPOOLNORDQ → 11XFLEXPOOLSUEDG").waitFor();
+      await axe(page, "Buch route changed since release");
+      await page.unroute(/\/api\/v1\/book\/day-ahead\?/);
+      // 030: IDA1 re-plans against the day-ahead results; a person releases the change.
+      await page.getByRole("heading", { name: "IDA1 · erste Intraday-Auktion" }).waitFor({
+        timeout: 15000,
+      });
+      await page.getByText("Offen bis 15:00").waitFor({ timeout: 15000 });
+      await page.getByText("Prüfungen der Position nach IDA1").waitFor();
+      await axe(page, "Buch IDA1 open");
+      await page.getByRole("button", { name: /IDA1-Gebote freigeben/ }).click();
+      await page.getByText(/IDA1 freigegeben von .* Gebote/).waitFor();
+      // Past the IDA1 results: each pool's position per auction.
+      for (let i = 0; i < 4; i++) {
+        if ((await page.getByRole("rowheader", { name: "IDA1", exact: true }).count()) > 0) break;
+        await page.getByRole("heading", { name: "Buch", level: 1 }).click();
+        await page.keyboard.press("n");
+        await page.waitForTimeout(1500);
+      }
+      await page
+        .getByRole("rowheader", { name: "IDA1", exact: true })
+        .first()
+        .waitFor({ timeout: 10000 });
+      await axe(page, "Buch positions per auction");
       // The handover lists the trading events.
       await page.goto(`${own.url}/?view=handover`);
       await page.getByRole("heading", { name: "Handel" }).waitFor({ timeout: 8000 });
+      await page.getByText("Freigabe IDA1").first().waitFor();
       expect(errors.length === 0, `console: ${errors.join(" | ")}`);
       await page.close();
     } finally {
@@ -380,6 +447,19 @@ try {
         .getByText(/Nachgerechnet: identisch — Journal-Eintrag \d+/)
         .waitFor({ timeout: 10000 });
       await axe(page, "Nachrechnen verdict");
+      // 029: controls changed since the release are said beside the verdict, not as a failure.
+      await page.route(/\/api\/v1\/book\/day-ahead\/replay/, async (route) => {
+        const res = await route.fetch();
+        await route.fulfill({
+          response: res,
+          json: { ...(await res.json()), controls_current_match: false },
+        });
+      });
+      await page.getByRole("button", { name: "Nachrechnen" }).click();
+      await page.getByText("Kontrollen seit der Freigabe geändert").waitFor({ timeout: 10000 });
+      await page.getByText(/Nachgerechnet: identisch/).waitFor();
+      await axe(page, "Nachrechnen controls changed");
+      await page.unroute(/\/api\/v1\/book\/day-ahead\/replay/);
       expect(errors.length === 0, `console: ${errors.join(" | ")}`);
       await page.close();
     } finally {
@@ -524,7 +604,9 @@ try {
 
   await test("Meldungen: the demo faults raise a P1 with what to do; one tap acknowledges (006 US1, SC-005)", async () => {
     const { page, errors } = await openPage(browser, sandbox.url);
-    const badge = page.getByRole("img", { name: "1 unquittierte hohe oder mittlere Meldungen" });
+    const badge = page.getByRole("img", {
+      name: "1 unquittierte hohe oder mittlere Meldungen",
+    });
     await badge.waitFor({ timeout: 4000 });
     await page
       .getByText(/weniger als 90 % der Leistung/)
@@ -533,7 +615,9 @@ try {
     await page.keyboard.press("g");
     await page.keyboard.press("m");
     await page.getByRole("heading", { name: "Meldungen" }).waitFor({ timeout: 2000 });
-    const p1 = page.getByRole("listitem", { name: /Pool Süd: weniger als 90 %/ });
+    const p1 = page.getByRole("listitem", {
+      name: /Pool Süd: weniger als 90 %/,
+    });
     await p1.getByText("Hoch").waitFor();
     await p1.getByText(/Einzelheiten/).click();
     await p1.getByText("Was tun").waitFor();
@@ -547,7 +631,9 @@ try {
 
   await test("Shelving needs a reason and moves the alarm to Zurückgestellt (006 US1/AC6, alarms/SR-004)", async () => {
     const { page } = await openPage(browser, `${sandbox.url}/?view=alarms`);
-    const stale = page.getByRole("listitem", { name: /pv-sued-1 meldet veraltete Werte/ });
+    const stale = page.getByRole("listitem", {
+      name: /pv-sued-1 meldet veraltete Werte/,
+    });
     await stale.getByRole("button", { name: "Zurückstellen" }).click();
     const dialog = page.getByRole("dialog", { name: "Meldung zurückstellen" });
     await dialog.waitFor();
@@ -590,7 +676,9 @@ try {
       "?view=integrations",
       "?view=flex",
     ]) {
-      const context = await browser.newContext({ viewport: { width: 360, height: 740 } });
+      const context = await browser.newContext({
+        viewport: { width: 360, height: 740 },
+      });
       const page = await context.newPage();
       await page.goto(`${sandbox.url}/${view}`);
       await page.waitForTimeout(800);
@@ -685,6 +773,21 @@ try {
       await send.waitFor({ timeout: 10_000 });
       await page.getByText("mehr halten die Speicher nicht").waitFor();
       await axe(page, "Flexibilität draft");
+      // An operator without a configured market: the desk says what to set instead of offering a
+      // send the daemon would refuse (028 US4).
+      const noMarket = /\/api\/v1\/flex\/offers$/;
+      await page.route(noMarket, async (r) => {
+        const live = (await (await r.fetch()).json()) as Record<string, unknown>[];
+        await r.fulfill({
+          json: live.map((o) => ({ ...o, market_configured: false })),
+        });
+      });
+      const hint = page.getByRole("note").filter({ hasText: "flex.market_secrets" });
+      await hint.waitFor({ timeout: 10_000 });
+      expect((await send.count()) === 0, "a send is offered without a market");
+      await axe(page, "Flexibilität draft without a market");
+      await page.unroute(noMarket);
+      await send.waitFor({ timeout: 10_000 });
       // Cancelling the dialog sends nothing (013-flex-market/SR-005).
       await send.click();
       const dialog = page.getByRole("dialog");
@@ -772,7 +875,9 @@ try {
     await page.route("**/api/v1/flex/deliveries/resend", (r) => {
       resent++;
       state = "pending";
-      return r.fulfill({ json: row("pending", { id: 8, attempts: 0, next_at: 1759320060 }) });
+      return r.fulfill({
+        json: row("pending", { id: 8, attempts: 0, next_at: 1759320060 }),
+      });
     });
     await page.goto(`${sandbox.url}/?view=flex`);
     await page.getByRole("heading", { name: "Versand" }).waitFor({ timeout: 8000 });

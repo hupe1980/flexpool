@@ -154,6 +154,93 @@ impl Forecasts {
         })
     }
 
+    /// The IDA1 results of `day` at `at`, one per market time unit — `None` before their
+    /// publication or without IDA1 prices (a data file) (030).
+    pub(crate) fn ida1_published(&self, day: Date, at: OffsetDateTime) -> Option<Vec<f64>> {
+        let bd = BusinessDay::new(day).ok()?;
+        let (minutes, _) = self.rules.da_mtu(day).ok()?;
+        let units = usize::from(bd.len()) * 15 / usize::from(minutes.max(1));
+        self.sandbox.as_ref()?.with_replay(|r| {
+            let prices: Vec<f64> = r
+                .ida1_series()
+                .at(at)
+                .range(bd.start(), bd.end())
+                .into_iter()
+                .filter_map(|o| o.value.value().to_f64())
+                .collect();
+            (prices.len() == units).then_some(prices)
+        })
+    }
+
+    /// Whether the scenario has IDA1 prices at all (a data file has none) (030).
+    pub(crate) fn has_ida1(&self) -> bool {
+        self.sandbox
+            .as_ref()
+            .is_some_and(|s| s.with_replay(|r| !r.ida1_series().is_empty()))
+    }
+
+    /// The IDA1 forecast for `day` as it stood at `at`: centred on the published day-ahead prices,
+    /// spread by the IDA1 − day-ahead differences of the past days known at `at` (030 R2).
+    ///
+    /// # Errors
+    /// Why there is none: no day-ahead prices yet, no IDA1 in the scenario, an hourly day.
+    pub(crate) fn ida1_as_of(
+        &self,
+        day: Date,
+        at: OffsetDateTime,
+    ) -> Result<(Forecast, f64), String> {
+        let bd = BusinessDay::new(day).map_err(|e| e.to_string())?;
+        let (minutes, _) = self.rules.da_mtu(day).map_err(|e| e.to_string())?;
+        if minutes != 15 {
+            return Err(format!("the day-ahead of {day} is not quarter-hourly"));
+        }
+        if !self.has_ida1() {
+            return Err("this scenario has no IDA1 prices".into());
+        }
+        let sandbox = self.sandbox.as_ref().ok_or("no market data")?;
+        sandbox.with_replay(|r| {
+            let da = r.series().at(at);
+            let ida = r.ida1_series().at(at);
+            let centre: Vec<(OffsetDateTime, f64)> = da
+                .range(bd.start(), bd.end())
+                .into_iter()
+                .filter_map(|o| Some((o.start, o.value.value().to_f64()?)))
+                .collect();
+            if centre.len() != usize::from(bd.len()) {
+                return Err(format!(
+                    "the day-ahead prices of {day} are not published yet"
+                ));
+            }
+            let mut history = Vec::new();
+            let mut date = day;
+            for _ in 0..flexpool_forecast::WINDOW_DAYS {
+                let Some(earlier) = date.previous_day() else {
+                    break;
+                };
+                date = earlier;
+                let Ok(d) = BusinessDay::new(date) else { break };
+                let (a, b) = (da.range(d.start(), d.end()), ida.range(d.start(), d.end()));
+                if a.is_empty() || a.len() != b.len() {
+                    continue;
+                }
+                history.push(
+                    a.iter()
+                        .zip(&b)
+                        .filter_map(|(x, y)| {
+                            Some((
+                                x.start,
+                                y.value.value().to_f64()? - x.value.value().to_f64()?,
+                            ))
+                        })
+                        .collect(),
+                );
+            }
+            Ok(flexpool_forecast::relative(
+                day, "ida1", at, minutes, &centre, &history,
+            ))
+        })
+    }
+
     /// Now: the test clock in scenario mode (submissions are stamped with it), else the wall clock.
     pub(crate) fn now(&self) -> OffsetDateTime {
         self.sandbox

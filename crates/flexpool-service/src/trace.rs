@@ -140,7 +140,20 @@ pub async fn propagate(mut request: Request, next: Next) -> Response {
         request.headers_mut().insert(TRACEPARENT, value);
     }
     request.extensions_mut().insert(trace);
-    next.run(request).await
+    if !crate::telemetry::exporting() {
+        return next.run(request).await;
+    }
+    // The exported span names the route template only: a path can hold an id (028/SR-006).
+    let method = request.method().clone();
+    let route = request
+        .extensions()
+        .get::<axum::extract::MatchedPath>()
+        .map_or_else(|| "unmatched".to_owned(), |m| m.as_str().to_owned());
+    let span = crate::telemetry::request_span(&method, &route);
+    crate::telemetry::join(&span, &trace);
+    let response = tracing::Instrument::instrument(next.run(request), span.clone()).await;
+    span.record("http.response.status_code", response.status().as_u16());
+    response
 }
 
 #[cfg(test)]

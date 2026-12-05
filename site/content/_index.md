@@ -10,13 +10,14 @@ demo_anchor = "with-docker-three-minutes"
 terminal_label = "Running the demo"
 terminal = """<span class="c">$</span> docker compose up -d --wait
 <span class="c">$</span> curl -s localhost:8380/healthz
-{"status":"ok","version":"0.6.0","service":"flexpoold"}
+{"status":"ok","version":"0.7.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run scenarios/demo.toml
 day       2025-10-02
 events
   2025-10-01 12:00 +02:00  gate closed  da.gate
   2025-10-01 12:57 +02:00  published    da.prices
   2025-10-01 15:00 +02:00  gate closed  ida1.gate
+  2025-10-01 15:20 +02:00  published    ida1.prices
 prices    96 intervals  mean 84.82 EUR/MWh"""
 desk_title = "The operator desk"
 desk_text = "Calm by default, loud on exception. Every value shows its age, every order has a reason, and nothing reaches a market until a person releases it."
@@ -43,7 +44,7 @@ link = "@/forecast.md"
 
 [[extra.features]]
 title = "A plan with a risk knob"
-text = "Scenarios, a storage optimiser with CVaR, water values and protective limit orders per battery pool, compared with perfect foresight."
+text = "Scenarios, a storage optimiser with CVaR, water values and protective limit orders per battery pool, corrected in IDA1 once the day-ahead results are in."
 link = "@/plan.md"
 
 [[extra.features]]

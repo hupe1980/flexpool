@@ -31,6 +31,7 @@ use utoipa::ToSchema;
 
 use crate::events::{self, Inbound, consumed};
 use crate::outbox::{Outbox, Refused};
+use crate::pager::Audience;
 use crate::profiles::erasure::{self, Action, Answer, Confirmation, Holding, Kind, Reference};
 
 /// The delivery days of offers that named any of the given asset ids.
@@ -290,9 +291,16 @@ impl Erasures {
             in_home: false,
         })?;
         if let Some(outbox) = &self.outbox {
-            match outbox.emit(&event, inbound.trace) {
+            match outbox.emit(&event, &Audience::Erasure, inbound.trace) {
                 // Recorded before a restart: the confirmation is owed already (027).
                 Ok(()) | Err(Refused::Recorded(_)) => {}
+                // Nowhere to send it: only recorded, as without an outbox (028).
+                Err(Refused::NoReceiver(_)) => {
+                    tracing::warn!(
+                        erasure = inbound.id,
+                        "no erasure.webhooks: the confirmation is recorded, not sent"
+                    );
+                }
                 Err(e) => {
                     if final_answer {
                         self.keep_pending(inbound);

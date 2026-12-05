@@ -89,10 +89,33 @@ curl -s -X POST localhost:8380/api/v1/flex/offers/<message-id>/send
 flexpoold refuses to send an offer twice, after its request expired, or once a higher
 revision replaced the request. A revision is the same operator's request for the same
 congestion point and day: its draft replaces the old one, an offer already sent stays bound to
-the revision it answered, and a revision that is not higher is refused. The offer leaves through
-`events.webhooks` as `flex-offer@1`, signed with Standard Webhooks. It carries the
+the revision it answered, and a revision that is not higher is refused. The offer leaves for the
+[market of its grid operator](#one-market-per-grid-operator) as `flex-offer@1`, signed with
+Standard Webhooks. It carries the
 request's chain as `correlationid` and `causationid`, and the trace that started the
 chain as `traceparent`.
+
+## One market per grid operator
+
+An offer names its price, so it goes to the grid operator who asked for it and to no one else.
+Each operator's market is configured by its UFTP domain, with the secret that operator issued:
+
+```toml
+[flex]
+markets        = "netz-nord.example=https://market.netz-nord.example/api/v1/events"
+market_secrets = "netz-nord.example=whsec_…"
+```
+
+The offer and the D-Prognosis go to the market whose domain is the document's recipient — for fms,
+`fmsd market` at `POST /api/v1/events` — signed with that market's secret. A document for an
+operator without a market is refused with `409` before anything is recorded, naming the domain and
+the keys to set; the offer stays a draft. *Flexibility* knows before anyone clicks: a draft for such
+an operator shows those keys instead of *Send offer*, and every line under *Sent* names the market
+it went to (`recipient` and `market_configured` on an offer, `audience` and `operator` on a
+delivery). `check-config` refuses a market without a secret, a
+secret without a market, two markets sharing one URL or one secret, and a domain that is not a
+UFTP domain. Erasure confirmations have their own receivers (`erasure.webhooks`), and pages theirs
+(`alarms.webhooks`): no receiver sees an event that is not for it.
 
 ## Delivered exactly as recorded
 
@@ -118,8 +141,8 @@ curl -s -X POST localhost:8380/api/v1/flex/deliveries/resend -d '{"id": 7}' -H '
 ```
 
 The journal never holds the bytes: an erasure confirmation names a person, and the journal is never
-rewritten. Once delivered, the spool file is gone. `events.webhooks` therefore needs `journal.path`;
-without it flexpoold does not start.
+rewritten. Once delivered, the spool file is gone. `flex.markets` and `erasure.webhooks` therefore
+need `journal.path`; without it flexpoold does not start.
 
 ## Orders
 
@@ -178,7 +201,8 @@ devices), so the settlement shows the whole offer as deficiency.
 | `flex.domain` | — | Our UFTP domain, the sender of offers (empty: no offers) |
 | `flex.price_eur_per_mwh` | `150` | Offer price per MWh of offered flexibility |
 | `flex.min_activation_factor` | `1` | The smallest share the operator may order, 0 to 1 |
-| `events.webhooks`, `events.webhook_secret` | — | Where offers go, and the secret that signs them; needs `journal.path` |
+| `flex.markets` | — | Each operator's market, `domain=URL`, comma-separated; needs `journal.path` |
+| `flex.market_secrets` | — | The secret each operator issued, `domain=whsec_…` |
 | `events.inbound_secrets` | — | Secrets that may sign events sent to flexpool |
 
 Requests, drafts and verdicts are held in memory, the newest 500 of each kind: a restart forgets

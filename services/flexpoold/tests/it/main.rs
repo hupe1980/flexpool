@@ -1958,8 +1958,11 @@ mod alarms_api {
 
     fn pager(url: &str, sandbox: bool) -> std::sync::Arc<flexpoold::pager::Pager> {
         flexpoold::pager::Pager::new(flexpoold::pager::PagerConfig {
-            urls: vec![url.to_owned()],
-            secret: SECRET.into(),
+            receivers: flexpoold::pager::Receiver::each(
+                &[url.to_owned()],
+                SECRET,
+                &flexpoold::pager::Audience::Alarms,
+            ),
             max_priority: 2,
             desk_url: Some("https://desk.example".into()),
             sandbox,
@@ -2394,8 +2397,16 @@ mod alarms_api {
                 "https://estate.example/tenants/swm/flexpool",
             )
             // 013-flex-market/SR-013: the market's secrets are redacted too.
-            .env("FLEXPOOL_EVENTS_WEBHOOKS", "https://dso.example/hook")
-            .env("FLEXPOOL_EVENTS_WEBHOOK_SECRET", SECRET)
+            .env(
+                "FLEXPOOL_FLEX_MARKETS",
+                "dso.example=https://dso.example/hook",
+            )
+            .env(
+                "FLEXPOOL_FLEX_MARKET_SECRETS",
+                format!("dso.example={SECRET}"),
+            )
+            .env("FLEXPOOL_ERASURE_WEBHOOKS", "https://ems.example/hook")
+            .env("FLEXPOOL_ERASURE_WEBHOOK_SECRET", SECRET)
             .env(
                 "FLEXPOOL_EVENTS_INBOUND_SECRETS",
                 "whsec_QmFkU2VjcmV0Rm9yVGhpc1Rlc3RPbmx5MDA=",
@@ -3272,6 +3283,379 @@ mod book_api {
         json_body(&text)["recent"].as_array().unwrap().clone()
     }
 
+    /// A sandbox daemon over `portfolio_toml` whose journal is the file `journal` (a restart is a
+    /// new daemon over the same file).
+    async fn start_journaled(portfolio_toml: &str, journal: &std::path::Path) -> Daemon {
+        start_journaled_with(
+            portfolio_toml,
+            journal,
+            flexpoold::plan::Settings::default(),
+        )
+        .await
+    }
+
+    /// [`start_journaled`] with the plan's and the book's settings.
+    async fn start_journaled_with(
+        portfolio_toml: &str,
+        journal: &std::path::Path,
+        plan: flexpoold::plan::Settings,
+    ) -> Daemon {
+        let mut config =
+            ServiceConfig::from_resolved(&resolve(SERVICE_SCHEMA, None, Vec::new()).unwrap());
+        config.auth = std::sync::Arc::new(proxied());
+        let sandbox = flexpoold::sandbox::Sandbox::new(
+            flexpoold::sandbox::load(std::path::Path::new(SCENARIO)).unwrap(),
+        );
+        let dir = std::path::Path::new(PORTFOLIO);
+        let portfolio = std::sync::Arc::new(
+            flexpool_portfolio::parse(
+                portfolio_toml,
+                &std::fs::read_to_string(dir.join("assets.csv")).unwrap(),
+            )
+            .unwrap(),
+        );
+        // Live telemetry, so the journal is the file (the sandbox keeps its journal in memory);
+        // forecasts and prices still come from the scenario.
+        let telemetry =
+            flexpoold::telemetry::Telemetry::for_parts(std::sync::Arc::clone(&portfolio), None);
+        let alarms =
+            flexpoold::alarms::Alarms::open(std::sync::Arc::clone(&telemetry), Some(journal), None)
+                .unwrap();
+        let app = flexpoold::router(
+            &config,
+            flexpoold::Parts {
+                sandbox: Some(sandbox),
+                portfolio: Some(portfolio),
+                telemetry: Some(telemetry),
+                alarms: Some(alarms),
+                plan,
+                ..Default::default()
+            },
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = oneshot::channel();
+        let done = tokio::spawn(serve(listener, app, Limits::default(), async {
+            let _ = rx.await;
+        }));
+        Daemon {
+            addr,
+            stop: Some(tx),
+            done,
+        }
+    }
+
+    async fn controls(addr: SocketAddr) -> serde_json::Value {
+        let (s, text) = send(addr, "GET", "/api/v1/book/controls", None, &[]).await;
+        assert_eq!(s, 200, "{text}");
+        json_body(&text)
+    }
+
+    fn control<'a>(c: &'a serde_json::Value, id: &str) -> &'a serde_json::Value {
+        c["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["id"] == id)
+            .unwrap_or_else(|| panic!("no control {id}: {c}"))
+    }
+
+    /// 029-trading-controls/SR-001, 029-trading-controls/SR-002: the controls show the limits the
+    /// checks enforce, gaps first and naming their keys, never a secret; the fingerprint is
+    /// stable and follows a limit; every piece of evidence is a test in this repository.
+    #[tokio::test]
+    async fn sr_001_002_the_controls_show_what_the_checks_enforce() {
+        let auth = AuthConfig {
+            token_hashes: vec![[0xab; 32]],
+            ..proxied()
+        };
+        let five = flexpoold::plan::Settings {
+            max_order_mw: 5,
+            ..Default::default()
+        };
+        let d = start(auth.clone(), five, "").await;
+        let c = controls(d.addr).await;
+        assert!(c["fingerprint"].as_str().unwrap().starts_with("sha256:"));
+        assert_eq!(
+            c["fingerprint"],
+            controls(d.addr).await["fingerprint"],
+            "stable"
+        );
+        assert_eq!(c["sandbox"], true);
+        // The same limit as the check the release runs.
+        let order = control(&c, "order-size");
+        assert_eq!(order["status"], "in-force");
+        assert_eq!(order["settings"][0]["key"], "book.max_order_mw");
+        assert_eq!(order["settings"][0]["value"], "5");
+        let b = book(d.addr).await;
+        let check = b["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["id"] == "order-size")
+            .unwrap();
+        assert_eq!(check["limit"], 5.0);
+        // Every check the release runs is a control (029 SC-001); the halt check is the kill switch.
+        for check in b["checks"].as_array().unwrap() {
+            let id = check["id"].as_str().unwrap();
+            control(&c, if id == "halt" { "kill-switch" } else { id });
+        }
+        // Off is a gap naming the key; gaps come first.
+        let day_buy = control(&c, "day-buy");
+        assert_eq!(day_buy["status"], "gap");
+        assert_eq!(day_buy["settings"][0]["key"], "book.max_day_buy_eur");
+        assert_eq!(
+            control(&c, "journal")["status"],
+            "gap",
+            "the sandbox journal is memory"
+        );
+        assert_eq!(c["controls"][0]["status"], "gap");
+        assert_eq!(control(&c, "price-limits")["status"], "in-force");
+        // A secret is only configured or not.
+        let auth_c = control(&c, "authentication");
+        assert_eq!(auth_c["settings"][0]["value"], "configured");
+        assert!(!c.to_string().contains("abab"), "no token hash: {c}");
+        // Another limit, another fingerprint.
+        let six = start(
+            auth,
+            flexpoold::plan::Settings {
+                max_order_mw: 6,
+                ..Default::default()
+            },
+            "",
+        )
+        .await;
+        assert_ne!(c["fingerprint"], controls(six.addr).await["fingerprint"]);
+        // Every piece of evidence names a test that exists (029 FR-008).
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut sources = String::new();
+        for dir in ["crates", "services"] {
+            for entry in walk(&root.join(dir)) {
+                if entry.extension().is_some_and(|e| e == "rs") {
+                    sources.push_str(&std::fs::read_to_string(&entry).unwrap());
+                }
+            }
+        }
+        for control in c["controls"].as_array().unwrap() {
+            for test in control["evidence"].as_array().unwrap() {
+                let name = test.as_str().unwrap();
+                assert!(
+                    sources.contains(&format!("fn {name}(")),
+                    "{}: no test {name}",
+                    control["id"]
+                );
+            }
+        }
+    }
+
+    fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+        let mut out = Vec::new();
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() && !p.ends_with("target") && !p.ends_with("node_modules") {
+                out.extend(walk(&p));
+            } else {
+                out.push(p);
+            }
+        }
+        out
+    }
+
+    /// 029-trading-controls/SR-003: the release records the controls in force; after a restart
+    /// with another limit, the replay says the controls changed and still proves the orders.
+    #[tokio::test]
+    async fn sr_003_the_release_records_its_controls() {
+        let original =
+            std::fs::read_to_string(std::path::Path::new(PORTFOLIO).join("portfolio.toml"))
+                .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("journal.jsonl");
+        let mut d = start_journaled(&original, &file).await;
+        let before = controls(d.addr).await["fingerprint"].clone();
+        assert_eq!(
+            control(&controls(d.addr).await, "journal")["status"],
+            "in-force"
+        );
+        release_and_publish(d.addr).await;
+        let rec = journal(d.addr)
+            .await
+            .into_iter()
+            .find(|r| r["kind"] == "released")
+            .unwrap();
+        assert!(
+            rec["text"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("controls={}", before.as_str().unwrap())),
+            "{rec}"
+        );
+        let (_, rep) = send(d.addr, "GET", "/api/v1/book/day-ahead/replay", None, &[]).await;
+        let rep = json_body(&rep);
+        assert_eq!(rep["controls_current_match"], true, "{rep}");
+        d.stop.take().unwrap().send(()).unwrap();
+        let _ = (&mut d.done).await;
+
+        let d = start_journaled_with(
+            &original,
+            &file,
+            flexpoold::plan::Settings {
+                max_day_buy_eur: 50_000,
+                ..Default::default()
+            },
+        )
+        .await;
+        let (_, rep) = send(d.addr, "GET", "/api/v1/book/day-ahead/replay", None, &[]).await;
+        let rep = json_body(&rep);
+        assert_eq!(rep["controls_recorded"], before);
+        assert_eq!(rep["controls_current_match"], false, "{rep}");
+        assert_ne!(rep["controls_current"], before);
+        assert_eq!(rep["identical"], true, "the orders still verify: {rep}");
+    }
+
+    async fn nomination(addr: SocketAddr) -> serde_json::Value {
+        let (s, text) = send(addr, "GET", "/api/v1/book/day-ahead/nomination", None, &[]).await;
+        assert_eq!(s, 200, "{text}");
+        json_body(&text)
+    }
+
+    /// Releases today's plan as alice and moves the clock past the auction.
+    async fn release_and_publish(addr: SocketAddr) {
+        let (s, text) = post(addr, "/api/v1/book/day-ahead/release", "{}", "alice").await;
+        assert_eq!(s, 200, "{text}");
+        advance(addr).await;
+        advance(addr).await;
+    }
+
+    /// 028-umbrella-train/SR-003, 028-umbrella-train/SR-004, D32: a restart restores the release from the journal with the routes it
+    /// was released with; a later route edit shows as the pool's next route and changes nothing
+    /// nominated; a release to another route has another revision and the same order digest.
+    #[tokio::test]
+    async fn sr_003_004_a_release_survives_a_restart_with_its_routes() {
+        let original =
+            std::fs::read_to_string(std::path::Path::new(PORTFOLIO).join("portfolio.toml"))
+                .unwrap();
+        // nord's counterparty corrected after the release (another valid EIC).
+        let edited = original.replacen(
+            "counterparty = \"11XFLEXPOOL-TRDF\"",
+            "counterparty = \"11XFLEXPOOLSUEDG\"",
+            1,
+        );
+        assert_ne!(original, edited);
+        let dir = tempfile::tempdir().unwrap();
+        let journal = dir.path().join("journal.jsonl");
+
+        let mut d = start_journaled(&original, &journal).await;
+        release_and_publish(d.addr).await;
+        let before = nomination(d.addr).await;
+        assert!(before["revision"].as_str().unwrap().starts_with("sha256:"));
+        assert_eq!(before, nomination(d.addr).await, "every read is the same");
+        let (_, rec) = send(d.addr, "GET", "/api/v1/book/day-ahead/replay", None, &[]).await;
+        let recorded = json_body(&rec)["routes_recorded"].clone();
+        assert!(recorded.is_string(), "{rec}");
+        d.stop.take().unwrap().send(()).unwrap();
+        let _ = (&mut d.done).await;
+
+        // The restart: the portfolio now names another counterparty for nord.
+        let mut d = start_journaled(&edited, &journal).await;
+        advance(d.addr).await;
+        advance(d.addr).await;
+        let after = nomination(d.addr).await;
+        assert_eq!(after["revision"], before["revision"], "the same nomination");
+        assert_eq!(after["release"], before["release"]);
+        let nord = |n: &serde_json::Value| {
+            n["pools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["pool"] == "nord")
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(nord(&after)["route"]["counterparty"], "11XFLEXPOOL-TRDF");
+        let positions = book(d.addr).await["positions"].clone();
+        let pos = positions
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["pool"] == "nord")
+            .unwrap();
+        assert_eq!(pos["route"]["counterparty"], "11XFLEXPOOL-TRDF");
+        assert_eq!(pos["next_route"]["counterparty"], "11XFLEXPOOLSUEDG");
+        let sued = positions
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["pool"] == "sued")
+            .unwrap();
+        assert!(
+            sued["next_route"].is_null(),
+            "an unchanged route has no next route"
+        );
+        let (_, rep) = send(d.addr, "GET", "/api/v1/book/day-ahead/replay", None, &[]).await;
+        let rep = json_body(&rep);
+        assert_eq!(rep["routes_recorded"], recorded);
+        assert_eq!(rep["routes_current_match"], false);
+        assert_eq!(
+            rep["identical"], true,
+            "a route edit is no failed replay: {rep}"
+        );
+        d.stop.take().unwrap().send(()).unwrap();
+        let _ = (&mut d.done).await;
+
+        // A release made with the edited route: another revision, the same orders.
+        let other = tempfile::tempdir().unwrap();
+        let d = start_journaled(&edited, &other.path().join("journal.jsonl")).await;
+        release_and_publish(d.addr).await;
+        let edited_n = nomination(d.addr).await;
+        assert_eq!(edited_n["release"]["digest"], before["release"]["digest"]);
+        assert_ne!(edited_n["revision"], before["revision"]);
+        assert_eq!(nord(&edited_n)["route"]["counterparty"], "11XFLEXPOOLSUEDG");
+    }
+
+    /// 028-umbrella-train/SR-003: a pool released without a route stays un-nominable for that release, even once
+    /// the portfolio names one; the route is the next release's.
+    #[tokio::test]
+    async fn sr_003_a_route_added_after_the_release_is_the_next_releases() {
+        let original =
+            std::fs::read_to_string(std::path::Path::new(PORTFOLIO).join("portfolio.toml"))
+                .unwrap();
+        let nord_route = "[pool.fahrplan]\nbalance_group = \"11XFLEXPOOLNORDQ\"\ncounterparty = \"11XFLEXPOOL-TRDF\"\ncontrol_area = \"10YDE-EON------1\"\ntso = \"10XDE-EON-NETZ-C\"\ntso_mp_id = \"9900000000011\"\n";
+        let without = original.replacen(nord_route, "", 1);
+        assert_ne!(original, without, "the demo names nord's route as expected");
+        let dir = tempfile::tempdir().unwrap();
+        let journal = dir.path().join("journal.jsonl");
+
+        let mut d = start_journaled(&without, &journal).await;
+        release_and_publish(d.addr).await;
+        let before = nomination(d.addr).await;
+        d.stop.take().unwrap().send(()).unwrap();
+        let _ = (&mut d.done).await;
+
+        let d = start_journaled(&original, &journal).await;
+        advance(d.addr).await;
+        advance(d.addr).await;
+        let after = nomination(d.addr).await;
+        assert_eq!(after["revision"], before["revision"]);
+        let nord = after["pools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["pool"] == "nord")
+            .unwrap()
+            .clone();
+        assert!(nord["route"].is_null(), "{nord}");
+        let positions = book(d.addr).await["positions"].clone();
+        let pos = positions
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["pool"] == "nord")
+            .unwrap()
+            .clone();
+        assert!(pos["route"].is_null(), "{pos}");
+        assert_eq!(pos["next_route"]["balance_group"], "11XFLEXPOOLNORDQ");
+    }
+
     /// US1, US3, book/SR-003: before the gate every check passes; the release is journaled with who,
     /// plan key and digest; after publication the positions and the Fahrplan come from it.
     #[tokio::test]
@@ -3329,7 +3713,9 @@ mod book_api {
         let text = rec["text"].as_str().unwrap();
         assert!(
             text.starts_with("day=2025-10-02 model=blend risk=balanced issued=2025-10-01T08:00:00Z round_trip=88 cycle_cost=0 max_order_mw=0 rules=sha256:")
-                && text.ends_with(&format!("digest=sha256:{}", r["digest"].as_str().unwrap())),
+                && text.contains(&format!("digest=sha256:{} routes=sha256:", r["digest"].as_str().unwrap()))
+                // 028/SR-003: the routes in full, so a restart restores them.
+                && text.contains(" route.nord=11XFLEXPOOLNORDQ|11XFLEXPOOL-TRDF|10YDE-EON------1|10XDE-EON-NETZ-C|9900000000011"),
             "{text}"
         );
         // Before publication: no positions, no Fahrplan.
@@ -3568,6 +3954,362 @@ mod book_api {
             json_body(&text)["trading"].as_array().unwrap().len() >= 4,
             "{text}"
         );
+    }
+
+    // ── 030-intraday-auction ─────────────────────────────────────────────────────────────────
+
+    const IDA_OPEN: &str = "2025-10-01T13:00:00+02:00";
+    const IDA_CLOSED: &str = "2025-10-01T15:10:00+02:00";
+    const IDA_PUBLISHED: &str = "2025-10-01T15:30:00+02:00";
+
+    async fn release_ida1(addr: SocketAddr) -> (u16, String) {
+        post(addr, "/api/v1/book/intraday/release", "{}", "alice").await
+    }
+
+    /// Releases the day-ahead plan and moves to the open IDA1 window.
+    async fn release_da_then_open(addr: SocketAddr) -> serde_json::Value {
+        let (s, text) = post(addr, "/api/v1/book/day-ahead/release", "{}", "alice").await;
+        assert_eq!(s, 200, "{text}");
+        advance_to(addr, IDA_OPEN).await;
+        book(addr).await
+    }
+
+    fn check<'a>(checks: &'a serde_json::Value, id: &str) -> &'a serde_json::Value {
+        checks
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == id)
+            .unwrap_or_else(|| panic!("no check {id}: {checks}"))
+    }
+
+    /// 030-intraday-auction/SR-002: IDA1 is offered only after the day-ahead results, with a gain
+    /// per pool and the checks on the position after it; the gain threshold keeps a pool's
+    /// position; without a day-ahead release, after the gate and under a halt it is refused.
+    #[tokio::test]
+    async fn ida_sr_002_offered_after_the_results_and_refused_without_them() {
+        let d = demo().await;
+        let b = book(d.addr).await;
+        assert_eq!(b["ida1"]["state"], "unavailable", "{}", b["ida1"]);
+        assert!(b["ida1"]["reason"].as_str().unwrap().contains("day-ahead"));
+        let (s, text) = release_ida1(d.addr).await;
+        assert_eq!(s, 409, "nothing to correct before the day-ahead: {text}");
+        assert!(text.contains("day-ahead"), "{text}");
+
+        let (s, text) = post(d.addr, "/api/v1/book/day-ahead/release", "{}", "alice").await;
+        assert_eq!(s, 200, "{text}");
+        assert_eq!(
+            book(d.addr).await["ida1"]["state"],
+            "waiting",
+            "released, the day-ahead results not out yet"
+        );
+        advance_to(d.addr, IDA_OPEN).await;
+        let b = book(d.addr).await;
+        let ida = &b["ida1"];
+        assert_eq!(ida["state"], "open", "{ida}");
+        assert_eq!(ida["can_release"], true, "{ida}");
+        assert!(ida["issued_at"].as_str().is_some());
+        let pools = ida["pools"].as_array().unwrap();
+        assert!(!pools.is_empty());
+        for p in pools {
+            let g = &p["gain"];
+            assert!(g["p10"].as_f64() <= g["expected"].as_f64(), "{p}");
+            assert!(g["expected"].as_f64() <= g["p90"].as_f64(), "{p}");
+            assert_eq!(p["kept"], p["orders"] == 0, "{p}");
+        }
+        // The order-size check compares the net position per quarter, not the change.
+        let size = check(&ida["checks"], "order-size");
+        assert_eq!(size["passed"], true);
+        assert!(size["value"].as_f64().unwrap() > 0.0);
+        assert_eq!(
+            check(&ida["checks"], "price-limits")["detail"],
+            "-9999 … 9999 EUR/MWh"
+        );
+        // Identical for every read: one plan per day-ahead release.
+        assert_eq!(book(d.addr).await["ida1"], *ida);
+
+        // A halt refuses it, naming the halt.
+        let (s, _) = post(
+            d.addr,
+            "/api/v1/book/halt",
+            r#"{"reason":"desk drill"}"#,
+            "bob",
+        )
+        .await;
+        assert_eq!(s, 200);
+        let (s, text) = release_ida1(d.addr).await;
+        assert_eq!(s, 409);
+        assert!(text.contains("halt"), "{text}");
+        let (s, _) = post(
+            d.addr,
+            "/api/v1/book/resume",
+            r#"{"reason":"drill over"}"#,
+            "bob",
+        )
+        .await;
+        assert_eq!(s, 200);
+
+        // After the gate it is closed.
+        advance_to(d.addr, IDA_CLOSED).await;
+        assert_eq!(book(d.addr).await["ida1"]["state"], "closed");
+        let (s, text) = release_ida1(d.addr).await;
+        assert_eq!(s, 409);
+        assert!(text.contains("gate"), "{text}");
+        assert!(
+            journal(d.addr)
+                .await
+                .iter()
+                .all(|r| r["kind"] != "released-ida1"),
+            "nothing recorded"
+        );
+
+        // A threshold above every expected gain keeps every pool's position.
+        let keep = start(
+            proxied(),
+            flexpoold::plan::Settings {
+                ida_min_gain_eur: 100_000,
+                ..Default::default()
+            },
+            "",
+        )
+        .await;
+        let ida = release_da_then_open(keep.addr).await["ida1"].clone();
+        assert_eq!(ida["min_gain_eur"], 100_000);
+        assert!(
+            ida["pools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|p| p["kept"] == true && p["orders"] == 0),
+            "{ida}"
+        );
+        assert_eq!(ida["can_release"], false);
+    }
+
+    /// 030-intraday-auction/SR-002: the purchase limit counts the day-ahead and the IDA1
+    /// purchases together, so an IDA1 change that passes alone is refused.
+    #[tokio::test]
+    async fn ida_sr_002_the_purchase_limit_counts_both_auctions() {
+        let free = demo().await;
+        let b = release_da_then_open(free.addr).await;
+        let da_buy = b["release"]["buy_eur"].as_f64().unwrap();
+        let both = check(&b["ida1"]["checks"], "day-buy")["value"]
+            .as_f64()
+            .unwrap();
+        assert!(both > da_buy.ceil() + 1.0, "IDA1 buys: {da_buy} → {both}");
+
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a test limit"
+        )]
+        let limit = da_buy.ceil() as u64 + 1;
+        let tight = start(
+            proxied(),
+            flexpoold::plan::Settings {
+                max_day_buy_eur: limit,
+                ..Default::default()
+            },
+            "",
+        )
+        .await;
+        let b = release_da_then_open(tight.addr).await;
+        assert!(b["release"].is_object(), "the day-ahead alone passes");
+        let day_buy = check(&b["ida1"]["checks"], "day-buy");
+        assert_eq!(day_buy["passed"], false, "{day_buy}");
+        assert_eq!(b["ida1"]["can_release"], false);
+        let (s, text) = release_ida1(tight.addr).await;
+        assert_eq!(s, 409);
+        assert!(text.contains("day-buy"), "{text}");
+    }
+
+    /// 030-intraday-auction/SR-001: the IDA1 release needs authentication and is no MCP tool.
+    #[tokio::test]
+    async fn ida_sr_001_the_release_is_authenticated_and_no_tool() {
+        const TOKEN: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
+        let d = start(
+            AuthConfig {
+                token_hashes: parse_hashes(&hash_hex(TOKEN)).unwrap(),
+                ..Default::default()
+            },
+            flexpoold::plan::Settings::default(),
+            "",
+        )
+        .await;
+        let (s, _) = send(
+            d.addr,
+            "POST",
+            "/api/v1/book/intraday/release",
+            Some(("application/json", "{}")),
+            &[],
+        )
+        .await;
+        assert_eq!(s, 401);
+        // The operation carries no x-mcp, so no tool is generated from it.
+        let bearer = format!("Bearer {TOKEN}");
+        let (s, text) = send(
+            d.addr,
+            "GET",
+            "/api/v1/openapi.json",
+            None,
+            &[("Authorization", &bearer)],
+        )
+        .await;
+        assert_eq!(s, 200);
+        let doc = json_body(&text);
+        let op = &doc["paths"]["/api/v1/book/intraday/release"]["post"];
+        assert!(op.is_object(), "documented");
+        assert!(op.get("x-mcp").is_none(), "{op}");
+        let tools = flexpoold::mcp::tools(&doc);
+        assert!(!tools.is_empty());
+        assert!(
+            tools.iter().all(|t| t.level == "read"
+                && !t.path.contains("intraday")
+                && !t.name.contains("release")),
+            "{tools:?}"
+        );
+    }
+
+    /// 030-intraday-auction/SR-003: the release is journaled with its digest; after the results
+    /// the position has both auctions, the nomination a new revision with the day-ahead digest
+    /// unchanged, and the replay recomputes the IDA1 change identically.
+    #[tokio::test]
+    async fn ida_sr_003_released_journaled_nominated_and_replayed() {
+        let d = demo().await;
+        let b = release_da_then_open(d.addr).await;
+        let da_digest = b["release"]["digest"].clone();
+        let before = nomination(d.addr).await;
+        let csv = |addr| async move {
+            let (s, text) = send(
+                addr,
+                "GET",
+                "/api/v1/book/day-ahead/schedule.csv",
+                None,
+                &[],
+            )
+            .await;
+            assert_eq!(s, 200, "{text}");
+            text.split("\r\n\r\n").nth(1).unwrap().to_owned()
+        };
+        let csv_da = csv(d.addr).await;
+        let (s, text) = release_ida1(d.addr).await;
+        assert_eq!(s, 200, "{text}");
+        let release = json_body(&text)["ida1"]["release"].clone();
+        let digest = release["digest"].as_str().unwrap().to_owned();
+        assert_eq!(digest.len(), 64, "SHA-256: {release}");
+        assert_eq!(release["by"], "alice");
+        let rec = journal(d.addr)
+            .await
+            .into_iter()
+            .find(|r| r["kind"] == "released-ida1")
+            .expect("journaled");
+        let line = rec["text"].as_str().unwrap();
+        assert!(
+            line.contains("auction=ida1") && line.contains(&digest),
+            "{line}"
+        );
+        assert_eq!(json_body(&text)["ida1"]["can_release"], false);
+        let (s, text) = release_ida1(d.addr).await;
+        assert_eq!(s, 409, "one IDA1 release per day");
+        assert!(text.contains("already released"), "{text}");
+
+        advance_to(d.addr, IDA_PUBLISHED).await;
+        let b = book(d.addr).await;
+        assert_eq!(b["ida1"]["published"], true);
+        for p in b["positions"].as_array().unwrap() {
+            let auctions: Vec<&str> = p["auctions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|a| a["auction"].as_str().unwrap())
+                .collect();
+            assert_eq!(auctions, ["da", "ida1"], "{p}");
+        }
+        let after = nomination(d.addr).await;
+        assert_eq!(after["release"]["digest"], da_digest);
+        assert_ne!(
+            after["revision"], before["revision"],
+            "the IDA1 fills are nominated"
+        );
+        assert_ne!(
+            csv(d.addr).await,
+            csv_da,
+            "the Fahrplan follows both auctions"
+        );
+
+        let (s, rep) = send(d.addr, "GET", "/api/v1/book/day-ahead/replay", None, &[]).await;
+        assert_eq!(s, 200, "{rep}");
+        let rep = json_body(&rep);
+        assert_eq!(rep["identical"], true, "{rep}");
+        assert_eq!(rep["ida1"]["digest_recorded"], digest.as_str());
+        assert_eq!(rep["ida1"]["identical"], true, "{rep}");
+    }
+
+    /// 030-intraday-auction/SR-003: a halt before the IDA1 gate withdraws the IDA1 release and
+    /// keeps the day-ahead one; the position after the results is the day-ahead one.
+    #[tokio::test]
+    async fn ida_sr_003_a_halt_withdraws_the_ida1_release() {
+        let d = demo().await;
+        let b = release_da_then_open(d.addr).await;
+        let da_digest = b["release"]["digest"].clone();
+        let (s, text) = release_ida1(d.addr).await;
+        assert_eq!(s, 200, "{text}");
+        let (s, _) = post(
+            d.addr,
+            "/api/v1/book/halt",
+            r#"{"reason":"price spike"}"#,
+            "bob",
+        )
+        .await;
+        assert_eq!(s, 200);
+        let b = book(d.addr).await;
+        assert_eq!(b["ida1"]["release"]["withdrawn_by"], "bob", "{}", b["ida1"]);
+        assert!(
+            b["release"]["withdrawn_at"].is_null(),
+            "the day-ahead stays"
+        );
+        assert_eq!(b["release"]["digest"], da_digest);
+        assert!(
+            journal(d.addr)
+                .await
+                .iter()
+                .any(|r| r["kind"] == "withdrawn" && r["text"].as_str().unwrap().contains("IDA1")),
+        );
+        advance_to(d.addr, IDA_PUBLISHED).await;
+        for p in book(d.addr).await["positions"].as_array().unwrap() {
+            assert!(
+                p["auctions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|a| a["auction"] == "da"),
+                "{p}"
+            );
+        }
+    }
+
+    /// 030-intraday-auction/SR-003: with journal.path the IDA1 release survives a restart and the
+    /// restarted daemon replays it identically.
+    #[tokio::test]
+    async fn ida_sr_003_the_ida1_release_survives_a_restart() {
+        let toml = std::fs::read_to_string(std::path::Path::new(PORTFOLIO).join("portfolio.toml"))
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let journal_path = dir.path().join("journal.jsonl");
+        let mut d = start_journaled(&toml, &journal_path).await;
+        release_da_then_open(d.addr).await;
+        let (s, text) = release_ida1(d.addr).await;
+        assert_eq!(s, 200, "{text}");
+        let digest = json_body(&text)["ida1"]["release"]["digest"].clone();
+        d.stop.take().unwrap().send(()).unwrap();
+        let _ = (&mut d.done).await;
+
+        let d = start_journaled(&toml, &journal_path).await;
+        advance_to(d.addr, IDA_PUBLISHED).await;
+        let b = book(d.addr).await;
+        assert_eq!(b["ida1"]["release"]["digest"], digest, "{}", b["ida1"]);
+        let (_, rep) = send(d.addr, "GET", "/api/v1/book/day-ahead/replay", None, &[]).await;
+        assert_eq!(json_body(&rep)["ida1"]["identical"], true, "{rep}");
     }
 
     /// book/SR-002: a failing limit and a passed gate refuse the release, naming why; nothing recorded.
@@ -3966,10 +4708,10 @@ mod book_api {
             )
             .unwrap(),
         );
-        let telemetry = flexpoold::telemetry::Telemetry::for_parts(
-            std::sync::Arc::clone(&portfolio),
-            Some(std::sync::Arc::clone(&sandbox)),
-        );
+        // Live telemetry, so the journal is the file (the sandbox keeps its journal in memory);
+        // forecasts and prices still come from the scenario.
+        let telemetry =
+            flexpoold::telemetry::Telemetry::for_parts(std::sync::Arc::clone(&portfolio), None);
         let alarms =
             flexpoold::alarms::Alarms::open(std::sync::Arc::clone(&telemetry), None, None).unwrap();
         let app = flexpoold::router(
@@ -4408,6 +5150,40 @@ mod binary {
         assert_eq!(level["value"], "debug");
         assert_eq!(level["source"]["at"], "FLEXPOOL_LOG_LEVEL");
     }
+
+    /// The example configuration is valid, names every key and gives each its default.
+    #[test]
+    fn the_example_configuration_is_complete_and_valid() {
+        let example = concat!(env!("CARGO_MANIFEST_DIR"), "/../../flexpoold.example.toml");
+        let out = flexpoold_bin()
+            .env_remove("RUST_LOG")
+            .env_remove("LOG_FORMAT")
+            .args(["check-config", "--json", "--config", example])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        for setting in flexpoold::schema() {
+            let entry = &json["entries"][setting.key];
+            assert_eq!(
+                entry["source"]["kind"], "file",
+                "{} is missing",
+                setting.key
+            );
+            if !setting.secret {
+                assert_eq!(
+                    entry["value"].as_str(),
+                    setting.default,
+                    "{} differs from its default",
+                    setting.key
+                );
+            }
+        }
+    }
 }
 
 /// The flexibility market end to end (FX3) and erasure (N6), over HTTP: signed inbound events,
@@ -4455,14 +5231,29 @@ mod market_api {
     /// A daemon whose journal (and the outbox's spool beside it) lives in `dir`, with the handle
     /// that stops its outbox (a restart stops both).
     async fn start_in(hook: &str, dir: &std::path::Path) -> (Daemon, tokio::task::AbortHandle) {
+        start_for(hook, dir, "dso.example").await
+    }
+
+    /// [`start_in`] with the market configured for `operator` only.
+    async fn start_for(
+        hook: &str,
+        dir: &std::path::Path,
+        operator: &str,
+    ) -> (Daemon, tokio::task::AbortHandle) {
         let journal = dir.join("journal.jsonl");
+        // The grid operator's market and the erasure receiver are two receivers on one test server.
+        let market = format!("{operator}={hook}");
+        let market_secret = format!("{operator}={SECRET}");
+        let erasure = format!("{hook}?erasure");
         let env = [
             (
                 "FLEXPOOL_EVENTS_SOURCE",
                 "https://estate.example/tenants/swm/flexpool",
             ),
-            ("FLEXPOOL_EVENTS_WEBHOOKS", hook),
-            ("FLEXPOOL_EVENTS_WEBHOOK_SECRET", SECRET),
+            ("FLEXPOOL_FLEX_MARKETS", market.as_str()),
+            ("FLEXPOOL_FLEX_MARKET_SECRETS", market_secret.as_str()),
+            ("FLEXPOOL_ERASURE_WEBHOOKS", erasure.as_str()),
+            ("FLEXPOOL_ERASURE_WEBHOOK_SECRET", SECRET),
             ("FLEXPOOL_EVENTS_INBOUND_SECRETS", SECRET),
             ("FLEXPOOL_FLEX_DOMAIN", "agr.example"),
             ("FLEXPOOL_FLEX_PRICE_EUR_PER_MWH", "120"),
@@ -4626,6 +5417,10 @@ mod market_api {
         let offers = get_json(d.addr, "/api/v1/flex/offers").await;
         let offer = &offers[0];
         assert_eq!(offer["status"], "draft");
+        assert_eq!(
+            offer["market_configured"], true,
+            "the operator's market is configured"
+        );
         let id = offer["message_id"].as_str().unwrap().to_owned();
         assert!(
             offer["document"]["options"][0]["isps"][0]["power"]
@@ -5466,6 +6261,15 @@ mod market_api {
                     .all(|x| x["status"] == "delivered"),
                 "{deliveries}"
             );
+            // 028-umbrella-train US4: each delivery names whom it is for.
+            assert!(
+                deliveries
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|x| x["audience"] == "market" && x["operator"] == "dso.example"),
+                "{deliveries}"
+            );
 
             // The market forgot its draft; the same request drafts the same offer id again.
             let (again, status, text) = offer_and_send(d.addr, "req-1", &message_id, 1).await;
@@ -5640,9 +6444,13 @@ mod market_api {
         /// the start.
         #[test]
         fn webhooks_need_a_journal() {
+            let secret = format!("dso.example={SECRET}");
             let env = [
-                ("FLEXPOOL_EVENTS_WEBHOOKS", "https://dso.example/hook"),
-                ("FLEXPOOL_EVENTS_WEBHOOK_SECRET", SECRET),
+                (
+                    "FLEXPOOL_FLEX_MARKETS",
+                    "dso.example=https://dso.example/hook",
+                ),
+                ("FLEXPOOL_FLEX_MARKET_SECRETS", secret.as_str()),
             ]
             .map(|(k, v)| (k.to_owned(), v.to_owned()));
             let resolved =
@@ -5662,7 +6470,7 @@ mod market_api {
             .err()
             .unwrap();
             assert!(
-                err.contains("events.webhooks") && err.contains("journal.path"),
+                err.contains("flex.markets") && err.contains("journal.path"),
                 "{err}"
             );
         }
@@ -5672,8 +6480,11 @@ mod market_api {
         #[test]
         fn a_full_outbox_refuses_and_pages_still_drop() {
             let cfg = |durable| flexpoold::pager::PagerConfig {
-                urls: vec!["https://dso.example/hook".into()],
-                secret: SECRET.into(),
+                receivers: flexpoold::pager::Receiver::each(
+                    &["https://dso.example/hook".into()],
+                    SECRET,
+                    &flexpoold::pager::Audience::market("dso.example"),
+                ),
                 max_priority: 3,
                 desk_url: None,
                 sandbox: false,
@@ -5715,6 +6526,221 @@ mod market_api {
                     .any(|d| d.status == flexpoold::pager::Status::Dropped && d.event_id == "p0")
             );
         }
+        /// 028-umbrella-train/SR-001: an offer for an operator without a configured market is refused before
+        /// anything is recorded; the offer stays a draft and nothing leaves.
+        #[tokio::test]
+        async fn sr_001_an_offer_without_its_operators_market_is_refused() {
+            let (hook, got) = receiver().await;
+            let dir = tempfile::tempdir().unwrap();
+            let (d, w) = start_for(&hook, dir.path(), "other.example").await;
+            let req = event(
+                "req-r",
+                "urn:open-utility-stack:flex-request:1",
+                "internal",
+                flex_request(),
+            );
+            assert_eq!(post_events(d.addr, &req.to_string(), true).await.0, 200);
+            let offers = get_json(d.addr, "/api/v1/flex/offers").await;
+            let id = offers[0]["message_id"].as_str().unwrap().to_owned();
+            // The desk knows before anyone clicks (028-umbrella-train US4).
+            assert_eq!(offers[0]["recipient"], "dso.example");
+            assert_eq!(offers[0]["market_configured"], false);
+            let (status, text) = request(
+                d.addr,
+                "POST",
+                &format!("/api/v1/flex/offers/{id}/send"),
+                b"",
+            )
+            .await;
+            assert_eq!(status, 409, "{text}");
+            assert!(
+                text.contains("dso.example") && text.contains("flex.markets"),
+                "{text}"
+            );
+            assert_eq!(
+                get_json(d.addr, "/api/v1/flex/offers").await[0]["status"],
+                "draft"
+            );
+            assert!(of_kind(dir.path(), "owed").is_empty(), "nothing recorded");
+            assert!(spool(dir.path()).is_empty(), "nothing spooled");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            assert!(got.lock().unwrap().is_empty(), "nothing left");
+            stop(d, w).await;
+        }
+
+        /// 028-umbrella-train/SR-001, 028-umbrella-train/SR-002: each grid operator's market gets only its own events, signed with
+        /// the secret that operator issued; an erasure confirmation reaches only its receiver.
+        #[tokio::test]
+        async fn sr_001_002_each_receiver_gets_only_its_events_under_its_own_secret() {
+            const SECRET_B: &str = "whsec_QmFkU2VjcmV0Rm9yVGhpc1Rlc3RPbmx5MDA=";
+            let (a, got_a) = receiver().await;
+            let (b, got_b) = receiver().await;
+            let (e, got_e) = receiver().await;
+            let dir = tempfile::tempdir().unwrap();
+            let portfolio = demo();
+            let telemetry =
+                flexpoold::telemetry::Telemetry::for_parts(Arc::clone(&portfolio), None);
+            let alarms = flexpoold::alarms::Alarms::open(
+                telemetry,
+                Some(&dir.path().join("journal.jsonl")),
+                None,
+            )
+            .unwrap();
+            use flexpoold::pager::{Audience, Receiver};
+            let receivers = vec![
+                Receiver {
+                    url: a.clone(),
+                    secret: SECRET.into(),
+                    audience: Audience::market("dso-a.example"),
+                },
+                Receiver {
+                    url: b.clone(),
+                    secret: SECRET_B.into(),
+                    audience: Audience::market("dso-b.example"),
+                },
+                Receiver {
+                    url: e.clone(),
+                    secret: SECRET.into(),
+                    audience: Audience::Erasure,
+                },
+            ];
+            let pager = flexpoold::pager::Pager::new(flexpoold::pager::PagerConfig {
+                receivers,
+                max_priority: 3,
+                desk_url: None,
+                sandbox: false,
+                source: "https://estate.example/tenants/swm/flexpool".into(),
+                durable: true,
+            })
+            .unwrap();
+            let outbox = flexpoold::outbox::Outbox::new(Arc::clone(&pager), alarms);
+            let worker = tokio::spawn(Arc::clone(&pager).run());
+            let offer =
+                json!({"id": "offer-a", "type": "de.flexpool.flex.offer.sent", "subject": "cp"});
+            // UFTP domains are compared without case.
+            outbox
+                .emit(&offer, &Audience::market("DSO-A.example"), None)
+                .unwrap();
+            let confirmation =
+                json!({"id": "erasure-1", "type": "de.flexpool.erasure.confirmed", "subject": "s"});
+            outbox
+                .emit(&confirmation, &Audience::Erasure, None)
+                .unwrap();
+            until("both deliveries", || {
+                got_a.lock().unwrap().len() == 1 && got_e.lock().unwrap().len() == 1
+            })
+            .await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            assert!(
+                got_b.lock().unwrap().is_empty(),
+                "dso-b never sees dso-a's offer"
+            );
+            assert_eq!(
+                got_a.lock().unwrap().len(),
+                1,
+                "the erasure confirmation is not dso-a's"
+            );
+            let (headers, body) = got_a.lock().unwrap()[0].clone();
+            assert!(
+                standardwebhooks::Webhook::new(SECRET)
+                    .unwrap()
+                    .verify(body.as_bytes(), &headers)
+                    .is_ok()
+            );
+            assert!(
+                standardwebhooks::Webhook::new(SECRET_B)
+                    .unwrap()
+                    .verify(body.as_bytes(), &headers)
+                    .is_err()
+            );
+            let owed = of_kind(dir.path(), "owed");
+            let key_a = flexpoold::pager::receiver_key(&a);
+            assert_eq!(owed[0]["receivers"], json!([key_a]), "owed to dso-a only");
+            // An operator without a market: refused before anything is recorded.
+            assert_eq!(
+                outbox.emit(
+                    &json!({"id": "offer-c", "type": "t", "subject": "cp"}),
+                    &Audience::market("dso-c.example"),
+                    None
+                ),
+                Err(flexpoold::outbox::Refused::NoReceiver(Audience::market(
+                    "dso-c.example"
+                )))
+            );
+            assert_eq!(of_kind(dir.path(), "owed").len(), 2);
+            worker.abort();
+        }
+
+        /// 028-umbrella-train/SR-002, 028-umbrella-train/SR-005: one secret on two markets, a market without a secret and the
+        /// removed keys are refused, naming what to set instead.
+        #[test]
+        fn sr_002_005_market_configuration_is_checked() {
+            let check = |pairs: &[(&str, &str)]| -> Vec<String> {
+                let env = pairs
+                    .iter()
+                    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()));
+                match flexpool_service::config::resolve(&flexpoold::schema(), None, env) {
+                    Err(p) => p.iter().map(ToString::to_string).collect(),
+                    Ok(r) => flexpoold::cross_check(&r)
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect(),
+                }
+            };
+            let shared = format!("a.example={SECRET},b.example={SECRET}");
+            let problems = check(&[
+                (
+                    "FLEXPOOL_FLEX_MARKETS",
+                    "a.example=https://a.example/e,b.example=https://b.example/e",
+                ),
+                ("FLEXPOOL_FLEX_MARKET_SECRETS", &shared),
+            ]);
+            assert!(
+                problems
+                    .iter()
+                    .any(|p| p.contains("flex.market_secrets") && p.contains("shares its secret")),
+                "{problems:?}"
+            );
+            assert!(
+                problems.iter().all(|p| !p.contains("MfKQ9r8G")),
+                "no secret echoed: {problems:?}"
+            );
+            let problems = check(&[("FLEXPOOL_FLEX_MARKETS", "a.example=https://a.example/e")]);
+            assert!(
+                problems
+                    .iter()
+                    .any(|p| p.contains("no secret for a.example")),
+                "{problems:?}"
+            );
+            let problems = check(&[("FLEXPOOL_FLEX_MARKETS", "https://a.example/e")]);
+            assert!(
+                problems.iter().any(|p| p.contains("not domain=URL")),
+                "{problems:?}"
+            );
+            for var in ["FLEXPOOL_EVENTS_WEBHOOKS", "FLEXPOOL_EVENTS_WEBHOOK_SECRET"] {
+                let problems = check(&[(var, "x")]);
+                assert!(
+                    problems
+                        .iter()
+                        .any(|p| p.contains("removed: use flex.market")
+                            && p.contains("erasure.webhook")),
+                    "{var}: {problems:?}"
+                );
+            }
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("flexpoold.toml");
+            std::fs::write(&file, "[events]\nwebhooks = \"https://x.example/e\"\n").unwrap();
+            let problems = flexpool_service::config::resolve(&flexpoold::schema(), Some(&file), [])
+                .err()
+                .unwrap();
+            assert!(
+                problems
+                    .iter()
+                    .any(|p| p.key == "events.webhooks" && p.message.contains("flex.markets")),
+                "{problems:?}"
+            );
+        }
+
         fn outbox_over(
             dir: &std::path::Path,
         ) -> (Arc<flexpoold::outbox::Outbox>, Arc<flexpoold::pager::Pager>) {
@@ -5725,8 +6751,11 @@ mod market_api {
                 flexpoold::alarms::Alarms::open(telemetry, Some(&dir.join("journal.jsonl")), None)
                     .unwrap();
             let pager = flexpoold::pager::Pager::new(flexpoold::pager::PagerConfig {
-                urls: vec!["https://dso.example/hook".into()],
-                secret: SECRET.into(),
+                receivers: flexpoold::pager::Receiver::each(
+                    &["https://dso.example/hook".into()],
+                    SECRET,
+                    &flexpoold::pager::Audience::market("dso.example"),
+                ),
                 max_priority: 3,
                 desk_url: None,
                 sandbox: false,
@@ -5756,7 +6785,11 @@ mod market_api {
             let offer =
                 json!({"id": "offer-x", "type": "de.flexpool.flex.offer.sent", "subject": "cp"});
             assert_eq!(
-                outbox.emit(&offer, None),
+                outbox.emit(
+                    &offer,
+                    &flexpoold::pager::Audience::market("dso.example"),
+                    None
+                ),
                 Err(flexpoold::outbox::Refused::Full)
             );
             assert!(of_kind(dir.path(), "owed").is_empty(), "nothing recorded");

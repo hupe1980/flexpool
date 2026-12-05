@@ -1,7 +1,8 @@
 //! Schema-driven, layered configuration.
 //!
-//! Layers, later wins: defaults → TOML file → environment (`FLEXPOOL_` + the key upper-cased with
-//! `.` replaced by `_`). Every value remembers its [`Source`]. Unknown file keys, unknown
+//! Layers, later wins: defaults → TOML file → the conventional variables of [`ENV_ALIASES`]
+//! (`LOG_FORMAT`, `RUST_LOG`) → environment (`FLEXPOOL_` + the key upper-cased with `.` replaced
+//! by `_`). A [`RETIRED`] key is refused naming its replacement. Every value remembers its [`Source`]. Unknown file keys, unknown
 //! `FLEXPOOL_*` variables and invalid values are all collected into one list of
 //! [`ConfigProblem`]s — an operator fixes a file once, not once per error.
 //!
@@ -22,6 +23,40 @@ pub const REDACTED: &str = "‹redacted›";
 pub const CONFIG_ENV: &str = "FLEXPOOL_CONFIG";
 
 const ENV_PREFIX: &str = "FLEXPOOL_";
+
+/// The conventional variables read for a setting when its `FLEXPOOL_*` variable is not set
+/// (all-platforms §7): they override the file, and `FLEXPOOL_*` overrides them.
+pub const ENV_ALIASES: &[(&str, &str)] = &[("LOG_FORMAT", "log.format"), ("RUST_LOG", "log.level")];
+
+/// Settings that were removed, with what replaces them: naming one is refused with that hint
+/// rather than as an unknown setting, so an operator fixes an old file in one edit.
+pub const RETIRED: &[(&str, &str)] = &[
+    (
+        "events.webhooks",
+        "flex.markets (each grid operator's market) and erasure.webhooks (erasure confirmations)",
+    ),
+    (
+        "events.webhook_secret",
+        "flex.market_secrets (the secret each grid operator issued) and erasure.webhook_secret",
+    ),
+];
+
+/// The problem for an unknown `key` (a dotted key, or a `FLEXPOOL_*` variable).
+fn unknown(key: &str) -> String {
+    RETIRED
+        .iter()
+        .find(|(retired, _)| {
+            *retired == key
+                || format!(
+                    "{ENV_PREFIX}{}",
+                    retired.replace('.', "_").to_ascii_uppercase()
+                ) == key
+        })
+        .map_or_else(
+            || "unknown setting".to_owned(),
+            |(_, instead)| format!("removed: use {instead}"),
+        )
+}
 
 /// What a setting's value must look like.
 #[derive(Debug, Clone, Copy)]
@@ -339,9 +374,9 @@ pub fn resolve(
                                 );
                             }
                             None => problems.push(ConfigProblem {
+                                message: unknown(&key),
                                 key,
                                 source: Some(Source::File(path.to_owned())),
-                                message: "unknown setting".to_owned(),
                             }),
                         }
                     }
@@ -351,6 +386,17 @@ pub fn resolve(
     }
 
     let by_env: BTreeMap<String, &Setting> = schema.iter().map(|s| (s.env_name(), s)).collect();
+    let env: Vec<(String, String)> = env.into_iter().collect();
+    for (alias, key) in ENV_ALIASES {
+        if let (Some(setting), Some((_, value))) =
+            (by_key.get(key), env.iter().find(|(k, _)| k == alias))
+        {
+            values.insert(
+                setting.key,
+                (value.clone(), Source::Env((*alias).to_owned())),
+            );
+        }
+    }
     let mut env: Vec<(String, String)> = env
         .into_iter()
         .filter(|(k, _)| k.starts_with(ENV_PREFIX) && k != CONFIG_ENV)
@@ -363,8 +409,8 @@ pub fn resolve(
             }
             None => problems.push(ConfigProblem {
                 key: var.clone(),
+                message: unknown(&var),
                 source: Some(Source::Env(var)),
-                message: "unknown setting".to_owned(),
             }),
         }
     }
@@ -462,14 +508,14 @@ pub const SERVICE_SCHEMA: &[Setting] = &[
     },
     Setting {
         key: "log.format",
-        help: "Log format",
-        default: Some("pretty"),
+        help: "Log format: text for people, json for log shipping (LOG_FORMAT applies unless FLEXPOOL_LOG_FORMAT is set)",
+        default: Some("text"),
         secret: false,
-        kind: Kind::OneOf(&["pretty", "json"]),
+        kind: Kind::OneOf(&["text", "json"]),
     },
     Setting {
         key: "log.level",
-        help: "Log filter",
+        help: "Log filter (RUST_LOG applies unless FLEXPOOL_LOG_LEVEL is set)",
         default: Some("info"),
         secret: false,
         kind: Kind::LogFilter,
@@ -518,7 +564,7 @@ pub struct ServiceConfig {
     pub listen: SocketAddr,
     /// HTTP limits.
     pub limits: crate::http::Limits,
-    /// Log format (`pretty` or `json`).
+    /// Log format (`text` or `json`).
     pub log_format: String,
     /// Log filter.
     pub log_level: String,

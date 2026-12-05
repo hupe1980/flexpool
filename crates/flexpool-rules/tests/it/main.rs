@@ -263,3 +263,18 @@ status = "checked"
     let rate = "[[rule]]\nid = \"r\"\nvalid_from = \"2025-01-01\"\nsource = \"s\"\nclause = \"c\"\nwindow_secs = 60\n".to_owned();
     assert!(problems(rate).contains("window_secs"));
 }
+
+/// 030: IDA1 results 20 minutes after its gate; the SIDC price range, not the day-ahead's.
+#[test]
+fn ida1_publication_and_price_range() {
+    let book = RuleBook::bundled().unwrap();
+    let day = date!(2026 - 01 - 15);
+    let (gate, _) = book.gate("ida1.gate", day).unwrap();
+    let (published, _) = book.gate("ida1.publication", day).unwrap();
+    assert_eq!(published - gate, time::Duration::minutes(20));
+    let (lo, hi, _) = book.price_limits("ida.price-limits", day).unwrap();
+    assert_eq!(
+        (lo.to_string(), hi.to_string()),
+        ("-9999 EUR/MWh".into(), "9999 EUR/MWh".into())
+    );
+}

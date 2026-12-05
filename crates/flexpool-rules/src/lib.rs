@@ -594,11 +594,23 @@ impl RuleBook {
     /// # Errors
     /// [`Missing`] if no entry applies.
     pub fn da_price_limits(&self, day: Date) -> Result<(EurPerMwh, EurPerMwh, &Entry), Missing> {
-        let e = self.entry("da.price-limits", day)?;
+        self.price_limits("da.price-limits", day)
+    }
+
+    /// The price range `rule` (`da.price-limits`, `ida.price-limits`) for `day`.
+    ///
+    /// # Errors
+    /// [`Missing`] if no entry applies or the entry is no price range.
+    pub fn price_limits(
+        &self,
+        rule: &str,
+        day: Date,
+    ) -> Result<(EurPerMwh, EurPerMwh, &Entry), Missing> {
+        let e = self.entry(rule, day)?;
         match e.value {
             Value::PriceRange { min, max } => Ok((min, max, e)),
             _ => Err(Missing {
-                rule: "da.price-limits".into(),
+                rule: rule.to_owned(),
                 day,
             }),
         }

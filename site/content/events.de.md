@@ -86,3 +86,21 @@ Log-Span nennt die Trace-ID. Jedes eingehende Ereignis wird in einem Span verarb
 nach den OpenTelemetry-Konventionen für Messaging und CloudEvents benannt ist
 (`cloudevents.event_id`, `cloudevents.event_source`, `cloudevents.event_type`,
 `cloudevents.event_subject`); das eigene `traceparent` des Ereignisses steht dort als Link.
+
+### Export über OTLP
+
+Ist `OTEL_EXPORTER_OTLP_ENDPOINT` gesetzt, exportiert flexpoold Spans über OTLP/HTTP (Protobuf) als
+`service.name=flexpoold`; die übrigen `OTEL_EXPORTER_OTLP_*`-Variablen (Header, Timeout, der
+Traces-Endpunkt) stellen den Exporter ein. Ohne sie gibt es keinen Exporter. Zwei Spans gehen
+hinaus, und nur diese, mit Feldern, die dort gewählt werden, wo sie entstehen:
+
+| Span | Felder |
+|---|---|
+| `request` | Methode, Routenmuster (`/api/v1/flex/offers/{id}/send`, nie der Pfad), Status |
+| `delivery` | Ereignistyp, der Schlüssel des Empfängers (nie seine URL), Status, Versuch |
+
+Elternteil ist jeweils die Spur, die flexpool ohnehin trägt: Anfrage-Span, die CloudEvents, zu denen
+sie führt, und die Webhook-Zustellung teilen eine Trace-ID; das `traceparent` einer Zustellung nennt
+ihren eigenen Span, sodass die Arbeit des Empfängers darunter hängt. Spans warten in einer begrenzten
+Batch-Warteschlange: Ein langsamer Collector verliert Spans, verzögert aber nie eine Anfrage. Ein
+unverschlüsselter `http://`-Endpunkt außerhalb dieses Hosts wird beim Start als Warnung geloggt.

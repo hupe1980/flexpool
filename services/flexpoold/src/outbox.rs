@@ -25,7 +25,7 @@ use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
 use crate::alarms::Alarms;
-use crate::pager::{Delivery, Pager, Status};
+use crate::pager::{Audience, Delivery, Pager, Status};
 
 /// Who writes the outbox's records.
 pub const WRITER: &str = "flexpoold";
@@ -40,6 +40,8 @@ pub enum Refused {
     Full,
     /// The spool or the journal could not be written.
     Storage(String),
+    /// No receiver is configured for the event's audience (028/SR-001).
+    NoReceiver(Audience),
 }
 
 impl std::fmt::Display for Refused {
@@ -52,6 +54,7 @@ impl std::fmt::Display for Refused {
                 crate::pager::MAX_PENDING
             ),
             Self::Storage(_) => f.write_str("it could not be recorded"),
+            Self::NoReceiver(a) => write!(f, "no receiver is configured for {a}"),
         }
     }
 }
@@ -74,6 +77,16 @@ impl Refused {
                     "{what} was not sent: {} events wait for their receivers; resolve the failed deliveries first",
                     crate::pager::MAX_PENDING
                 ),
+            ),
+            Self::NoReceiver(Audience::Market(domain)) => ClientError::new(
+                ErrorCode::Conflict,
+                format!(
+                    "{what} was not sent: no market is configured for {domain}; add {domain}=<its market URL> to flex.markets and the secret its operator issued to flex.market_secrets"
+                ),
+            ),
+            Self::NoReceiver(a) => ClientError::new(
+                ErrorCode::Conflict,
+                format!("{what} was not sent: no receiver is configured for {a}"),
             ),
             Self::Storage(e) => {
                 // The cause stays in the log: an OS error may name a path.
@@ -194,15 +207,30 @@ impl Outbox {
         self.spool.is_some()
     }
 
-    /// Records `event` as owed to every configured receiver and queues it.
+    /// Whether a receiver is configured for `audience`.
+    #[must_use]
+    pub fn reaches(&self, audience: &Audience) -> bool {
+        !self.pager.receivers_for(audience).is_empty()
+    }
+
+    /// Records `event` as owed to the receivers of `audience`, and only to them, and queues it
+    /// (028/SR-001).
     ///
     /// # Errors
-    /// [`Refused`]: an id already recorded, a full outbox, or storage that cannot be written —
-    /// then nothing is recorded or sent.
-    pub fn emit(&self, event: &Value, trace: Option<Trace>) -> Result<(), Refused> {
+    /// [`Refused`]: no receiver for the audience, an id already recorded, a full outbox, or
+    /// storage that cannot be written — then nothing is recorded or sent.
+    pub fn emit(
+        &self,
+        event: &Value,
+        audience: &Audience,
+        trace: Option<Trace>,
+    ) -> Result<(), Refused> {
         let body = event.to_string();
         let trace = trace.unwrap_or_default();
-        let receivers = self.pager.receivers();
+        let receivers = self.pager.receivers_for(audience);
+        if receivers.is_empty() && self.spool.is_some() {
+            return Err(Refused::NoReceiver(audience.clone()));
+        }
         let Some(dir) = &self.spool else {
             // Scenario mode: logged as not sent.
             let _ = self.pager.queue_recorded(event, &body, &receivers, trace);

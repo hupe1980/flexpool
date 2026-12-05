@@ -43,7 +43,9 @@ Jede ausgelöste und erledigte Meldung, jedes Quittieren, Zurückstellen, jede N
 Ereignis, das der Markt einem [Empfänger schuldet](@/flexibility.de.md#zugestellt-wie-festgehalten) —
 ist eine Zeile im Journal, jede per SHA-256 mit der vorigen verkettet. Es ist flexpoolds System of
 Record; eine Datenbank gibt es nicht. Mit `journal.path` überlebt es Neustarts (nötig mit
-`events.webhooks`):
+`flex.markets` oder `erasure.webhooks`). Auch eine Freigabe überlebt so einen Neustart: flexpoold
+stellt die letzte Freigabe jedes jüngsten Tages mit ihren Geboten und eingefrorenen Routen aus dem
+Journal wieder her:
 
 ```sh
 FLEXPOOL_JOURNAL_PATH=/var/lib/flexpool/journal.jsonl flexpoold

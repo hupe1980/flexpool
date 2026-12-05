@@ -249,3 +249,96 @@ pub fn builtin(
         intervals,
     })
 }
+
+/// A forecast of a later auction's prices (030: IDA1) relative to a known `centre` per unit: the
+/// centre plus the empirical 10…90 % quantiles of the past differences (later − centre) per local
+/// hour, all hours pooled where an hour has fewer than five; with their lag-1 correlation within a
+/// day, clipped to [0, 0.99] (0.5 without enough). `history` holds one list of (start, difference)
+/// per past day, read as known at `issued_at`; with no history the spread is zero.
+#[must_use]
+pub fn relative(
+    day: Date,
+    model: &str,
+    issued_at: OffsetDateTime,
+    minutes: u16,
+    centre: &[(OffsetDateTime, f64)],
+    history: &[Vec<(OffsetDateTime, f64)>],
+) -> (Forecast, f64) {
+    let mut all: Vec<f64> = history.iter().flatten().map(|(_, d)| *d).collect();
+    all.sort_by(f64::total_cmp);
+    let mut by_hour: BTreeMap<u8, Vec<f64>> = BTreeMap::new();
+    for (t, d) in history.iter().flatten() {
+        by_hour.entry(local_hour(*t)).or_default().push(*d);
+    }
+    for v in by_hour.values_mut() {
+        v.sort_by(f64::total_cmp);
+    }
+    let intervals = centre
+        .iter()
+        .map(|(start, c)| {
+            let errors = by_hour
+                .get(&local_hour(*start))
+                .filter(|v| v.len() >= MIN_PER_HOUR)
+                .unwrap_or(&all);
+            let mut q = LEVELS.map(|l| c + quantile(errors, l));
+            // Non-decreasing by construction; the guard keeps it so under rounding.
+            for i in 1..q.len() {
+                q[i] = q[i].max(q[i - 1]);
+            }
+            Interval { start: *start, q }
+        })
+        .collect();
+    let (mut num, mut den) = (0.0, 0.0);
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a few thousand differences at most"
+    )]
+    let mean = all.iter().sum::<f64>() / all.len().max(1) as f64;
+    for d in history {
+        for w in d.windows(2) {
+            num += (w[0].1 - mean) * (w[1].1 - mean);
+        }
+        for (_, x) in d {
+            den += (x - mean) * (x - mean);
+        }
+    }
+    let rho = if den > 0.0 && all.len() > 2 * MIN_PER_HOUR {
+        (num / den).clamp(0.0, 0.99)
+    } else {
+        0.5
+    };
+    (
+        Forecast {
+            day,
+            model: model.to_owned(),
+            issued_at,
+            minutes,
+            intervals,
+        },
+        rho,
+    )
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, reason = "tests fail loudly")]
+mod relative_tests {
+    use super::*;
+    use time::macros::{date, datetime};
+
+    /// 030 R2: the centre is the median when differences are symmetric; the spread is theirs.
+    #[test]
+    fn the_spread_is_the_past_differences_around_the_centre() {
+        let t0 = datetime!(2025-10-01 22:00 UTC);
+        let centre = vec![(t0, 100.0)];
+        let day: Vec<(OffsetDateTime, f64)> = (-5..=5)
+            .map(|i| (t0 - time::Duration::days(1), f64::from(i)))
+            .collect();
+        let (f, rho) = relative(date!(2025 - 10 - 02), "ida1", t0, 15, &centre, &[day]);
+        assert_eq!(f.intervals[0].q[2], 100.0);
+        assert_eq!(f.intervals[0].q[0], 96.0);
+        assert_eq!(f.intervals[0].q[4], 104.0);
+        assert!((0.0..=0.99).contains(&rho));
+        let (none, _) = relative(date!(2025 - 10 - 02), "ida1", t0, 15, &centre, &[]);
+        assert_eq!(none.intervals[0].q, [100.0; 5]);
+    }
+}

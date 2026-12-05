@@ -35,7 +35,11 @@ type Span = { start: number; duration: number; power: number };
 type RequestDoc = { isps: Band[] };
 type OfferDoc = {
   market: { recipient: string };
-  options: { option_reference: string; isps: Span[]; price: { value: string } }[];
+  options: {
+    option_reference: string;
+    isps: Span[];
+    price: { value: string };
+  }[];
 };
 
 const SHARES = 64;
@@ -48,7 +52,12 @@ function perIsp(req: RequestDoc, offer: OfferDoc | undefined) {
   const rows: { isp: number; min: number; max: number; offered: number }[] = [];
   for (const b of req.isps.filter((b) => b.disposition === "requested"))
     for (let n = b.start; n < b.start + b.duration; n++)
-      rows.push({ isp: n, min: b.min_power, max: b.max_power, offered: offered.get(n) ?? 0 });
+      rows.push({
+        isp: n,
+        min: b.min_power,
+        max: b.max_power,
+        offered: offered.get(n) ?? 0,
+      });
   return rows;
 }
 
@@ -86,9 +95,10 @@ export function Flex({ lang, clockNow }: Props) {
   useEffect(() => {
     if (clockNow !== undefined) void refresh();
   }, [clockNow, refresh]);
-  const [sending, setSending] = useState<{ req: FlexRequestView; offer: FlexOfferView } | null>(
-    null,
-  );
+  const [sending, setSending] = useState<{
+    req: FlexRequestView;
+    offer: FlexOfferView;
+  } | null>(null);
 
   const m = market.data;
   const requests = useMemo(
@@ -358,6 +368,10 @@ function RequestCard({
             </p>
           ) : offer.status === "withdrawn" ? (
             <p className="m-0 text-sm text-[var(--text-2)]">{t["flex.offer.withdrawn"]}</p>
+          ) : draftOpen && !offer.market_configured ? (
+            <p role="note" className="m-0 rounded-lg bg-[var(--p2-fill)] px-3 py-2 text-sm">
+              {t["flex.send.nomarket"](offer.recipient)}
+            </p>
           ) : draftOpen ? (
             <div>
               <button

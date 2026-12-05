@@ -189,3 +189,75 @@ fn cross_site_changes_are_refused_without_an_allow_list() {
         "reads change nothing"
     );
 }
+
+/// 028-umbrella-train/SR-005: a removed key, in the file or the environment, is refused naming its replacement.
+#[test]
+fn sr_005_a_retired_key_is_refused_naming_its_replacement() {
+    let f = file("[events]\nwebhooks = \"https://a.example\"\n");
+    let problems = resolve(
+        SERVICE_SCHEMA,
+        Some(f.path()),
+        env(&[("FLEXPOOL_EVENTS_WEBHOOK_SECRET", "whsec_x")]),
+    )
+    .unwrap_err();
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    for p in &problems {
+        assert!(p.message.contains("removed"), "{p:?}");
+        assert!(
+            p.message.contains("flex.market"),
+            "names the replacement: {p:?}"
+        );
+        assert!(!p.message.contains("whsec_x"), "never echoes a secret");
+    }
+}
+
+#[test]
+fn the_stacks_log_variables_apply_unless_flexpools_own_are_set() {
+    let r = resolve(
+        SERVICE_SCHEMA,
+        None,
+        env(&[("LOG_FORMAT", "json"), ("RUST_LOG", "warn")]),
+    )
+    .unwrap();
+    let format = r.entries().find(|e| e.key == "log.format").unwrap();
+    assert_eq!(format.display_value(), "json");
+    assert_eq!(format.source, Source::Env("LOG_FORMAT".into()));
+    assert_eq!(
+        r.entries()
+            .find(|e| e.key == "log.level")
+            .unwrap()
+            .display_value(),
+        "warn"
+    );
+
+    let f = file("[log]\nformat = \"json\"\n");
+    let r = resolve(
+        SERVICE_SCHEMA,
+        Some(f.path()),
+        env(&[
+            ("LOG_FORMAT", "text"),
+            ("FLEXPOOL_LOG_LEVEL", "debug"),
+            ("RUST_LOG", "warn"),
+        ]),
+    )
+    .unwrap();
+    let format = r.entries().find(|e| e.key == "log.format").unwrap();
+    assert_eq!(
+        format.display_value(),
+        "text",
+        "the alias wins over the file"
+    );
+    let level = r.entries().find(|e| e.key == "log.level").unwrap();
+    assert_eq!(
+        level.display_value(),
+        "debug",
+        "FLEXPOOL_* wins over the alias"
+    );
+    assert_eq!(level.source, Source::Env("FLEXPOOL_LOG_LEVEL".into()));
+
+    let problems = resolve(SERVICE_SCHEMA, None, env(&[("LOG_FORMAT", "pretty")])).unwrap_err();
+    assert_eq!(
+        problems[0].key, "log.format",
+        "pretty is gone: text or json"
+    );
+}

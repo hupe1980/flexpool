@@ -29,8 +29,9 @@ COPY scenarios /usr/share/flexpool/scenarios
 COPY portfolio /usr/share/flexpool/portfolio
 COPY --from=desk /src/desk/dist /usr/share/flexpool/desk
 # Inside the container the daemon listens on all interfaces; compose publishes it on loopback only (workspace/SR-004).
+# LOG_FORMAT, not FLEXPOOL_LOG_FORMAT: the stack-wide variable stays overridable by either.
 ENV FLEXPOOL_HTTP_LISTEN=0.0.0.0:8380 \
-    FLEXPOOL_LOG_FORMAT=json \
+    LOG_FORMAT=json \
     FLEXPOOL_DESK_DIR=/usr/share/flexpool/desk
 EXPOSE 8380
 USER nonroot:nonroot

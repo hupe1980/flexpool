@@ -23,6 +23,14 @@ export function statusWord(t: Catalogue, status: string): string {
   return typeof v === "string" ? v : status;
 }
 
+/** Whom the receiver takes events for (028): a grid operator's market, erasure or paging. */
+export function audience(t: Catalogue, d: Delivery): string | null {
+  if (d.audience === "market" && d.operator) return t["delivery.for.market"](d.operator);
+  if (d.audience === "erasure") return t["delivery.for.erasure"];
+  if (d.audience === "alarms") return t["delivery.for.alarms"];
+  return null;
+}
+
 const TONE: Record<string, string> = {
   failed: "text-[var(--p1)]",
   dropped: "text-[var(--p1)]",
@@ -30,7 +38,10 @@ const TONE: Record<string, string> = {
 };
 
 export function DeliveryList({ t, loc, deliveries, label, canResend, resend, onResent }: Props) {
-  const [problem, setProblem] = useState<{ id: number; problem: Problem } | null>(null);
+  const [problem, setProblem] = useState<{
+    id: number;
+    problem: Problem;
+  } | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const again = async (id: number) => {
     setBusy(id);
@@ -48,6 +59,9 @@ export function DeliveryList({ t, loc, deliveries, label, canResend, resend, onR
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className={`font-medium ${TONE[x.status] ?? ""}`}>{statusWord(t, x.status)}</span>
             <span>{label(x)}</span>
+            {audience(t, x) ? (
+              <span className="text-[var(--text-2)]">→ {audience(t, x)}</span>
+            ) : null}
             <span className="font-mono text-xs text-[var(--text-2)]">{x.url}</span>
             {x.attempts > 0 ? (
               <span className="text-[var(--text-2)]">{t["int.out.attempts"](x.attempts)}</span>

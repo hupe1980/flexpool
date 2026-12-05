@@ -115,7 +115,8 @@ fn notes_check_counts_references_and_roadmap() {
         "{msgs:?}"
     );
     assert!(
-        msgs.iter().any(|m| m.contains("`#b` names 0 specs")),
+        msgs.iter()
+            .any(|m| m.contains("`#b` needs one **Specified as:** or **Not specified yet**")),
         "{msgs:?}"
     );
     assert_eq!(f.len(), 3, "{msgs:?}");

@@ -60,3 +60,19 @@ publisher = "ISA"
 url       = "https://www.isa.org/products/ansi-isa-18-2-2016-management-of-alarm-systems-for"
 date      = "2016-06-29"
 status    = "unverified"
+
+[[source]]
+id        = "nemo-ida-package"
+title     = "Intraday Auctions (IDAs) information package"
+publisher = "NEMO Committee"
+url       = "https://www.nemo-committee.eu/assets/files/IDAs-information package-final-c0ca4ca554dd80597fdb286076f79017.pdf"
+date      = "2024-06-13"
+status    = "unverified"
+
+[[source]]
+id        = "acer-02-2023-hmmcp-sidc"
+title     = "ACER Decision 02/2023 on the harmonised maximum and minimum clearing price methodology for SIDC, Annex I"
+publisher = "ACER"
+url       = "https://www.acer.europa.eu/sites/default/files/documents/Individual%20Decisions_annex/ACER%20Decision%2002-2023%20on%20HMMCP%20SIDC%20-%20Annex%201.pdf"
+date      = "2023-01-10"
+status    = "checked"

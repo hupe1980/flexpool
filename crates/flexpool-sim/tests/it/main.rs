@@ -399,3 +399,32 @@ fn a_grid_operator_band_has_one_direction_and_fits_the_day() {
         "unknown key"
     );
 }
+
+/// 030: IDA1 results exist for a synthetic day, on the day-ahead grid, differ from it, are
+/// deterministic for the seed, and are unknown before their publication — history included.
+#[test]
+fn ida1_results_are_known_only_from_their_publication() {
+    let r = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None).unwrap();
+    let day = *r.business_day();
+    let at = r.ida1_publication().unwrap();
+    assert_eq!(at, datetime!(2025-10-01 15:20 +02:00));
+    let before = r.ida1_series().at(at - time::Duration::seconds(1));
+    assert!(before.range(day.start(), day.end()).is_empty());
+    let ida = r.ida1_series().at(at).range(day.start(), day.end());
+    let da = r.series().at(at).range(day.start(), day.end());
+    assert_eq!(ida.len(), 96);
+    assert_eq!(da.len(), 96);
+    assert!(ida.iter().zip(&da).any(|(i, d)| i.value != d.value));
+    // The day before is history, known from its own publication.
+    let yesterday = BusinessDay::new(date!(2025 - 10 - 01)).unwrap();
+    assert_eq!(
+        r.ida1_series()
+            .at(at)
+            .range(yesterday.start(), yesterday.end())
+            .len(),
+        96
+    );
+    let again = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None).unwrap();
+    let same = again.ida1_series().at(at).range(day.start(), day.end());
+    assert!(ida.iter().zip(&same).all(|(a, b)| a.value == b.value));
+}

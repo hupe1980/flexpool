@@ -23,3 +23,19 @@ source     = "nemo-ida"
 clause     = "IDA3 gate closure 10:00 CET/CEST D, covering 12:00–24:00 of D"
 local_time = "10:00"
 day_offset = 0
+
+[[rule]]
+id         = "ida1.publication"
+valid_from = "2024-06-13"
+source     = "nemo-ida-package"
+clause     = "IDA1 results about 20 minutes after the 15:00 gate closure (engineering default until mirrored)"
+local_time = "15:20"
+day_offset = -1
+
+[[rule]]
+id         = "ida.price-limits"
+valid_from = "2024-06-13"
+source     = "acer-02-2023-hmmcp-sidc"
+clause     = "Reference harmonised maximum and minimum clearing price for SIDC, continuous trading and intraday auctions"
+min        = "-9999"
+max        = "9999"

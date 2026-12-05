@@ -73,10 +73,11 @@ seine eigenen.
 | nichts | `none-held` |
 
 Ein Angebot, das kein Abruf annahm, ist kein Beleg: Die gelöschte Einheit verlässt es sofort.
-Beide Antworten gehen über `events.webhooks` hinaus, verursacht durch das Löschereignis, mit
+Beide Antworten gehen nur an die Löschempfänger (`erasure.webhooks`, signiert mit
+`erasure.webhook_secret`; nie an einen Markt), verursacht durch das Löschereignis, mit
 dessen Subjekt als Subjekt; die `pending`-Antwort hat eine eigene ID, damit ein Empfänger, der
 nach `source` + `id` dedupliziert, die endgültige behält. Referenzen der Art `device` werden
-angenommen; flexpool hält keine.
+angenommen; flexpool hält keine. Ohne Löschempfänger wird die Bestätigung nur festgehalten.
 
 Bis sie ankommt, wartet eine Bestätigung in `outbox/` neben dem Journal, damit ein Neustart sie nicht
 verliert; das Journal selbst hält nur ihre ID, den SHA-256 ihrer Bytes und den Schlüssel des

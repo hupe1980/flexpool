@@ -1117,6 +1117,6 @@ pub async fn run(alarms: Arc<Alarms>) {
 
 #[derive(utoipa::OpenApi)]
 #[openapi(paths(list, acknowledge, shelve, unshelve, get_handover, note, accept, journal, deliveries, resend),
-    components(schemas(AlarmsView, AlarmView, ShelvedView, TextView, RecordView, KpisView, TopAlarmView, CountsView, AlarmRef, ShelveRequest, NoteRequest, Empty, HandoverView, JournalView, DeliveriesView, Delivery, DeliveryRef, crate::pager::Status)),
+    components(schemas(AlarmsView, AlarmView, ShelvedView, TextView, RecordView, KpisView, TopAlarmView, CountsView, AlarmRef, ShelveRequest, NoteRequest, Empty, HandoverView, JournalView, DeliveriesView, Delivery, DeliveryRef, crate::pager::Status, crate::pager::AudienceKind)),
     tags((name = "alarms", description = "Alarms (ISA-18.2 / EEMUA 191), the journal, the shift handover and paging deliveries. Actions take JSON bodies; remote clients need a bearer token.")))]
 pub(crate) struct AlarmsDoc;

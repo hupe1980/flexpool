@@ -10,6 +10,7 @@ import type {
   BookView,
   ClockView,
   ConnectionsView,
+  ControlsView,
   DayAheadView,
   DeliveriesView,
   Delivery,
@@ -129,7 +130,10 @@ export const api = {
     ),
   release: (day: string, model: string, risk: string) =>
     post<BookView>("/api/v1/book/day-ahead/release", { day, model, risk }),
+  releaseIda1: (day: string) => post<BookView>("/api/v1/book/intraday/release", { day }),
   halt: () => call<HaltView>("/api/v1/book/halt"),
+  controls: (day: string) =>
+    call<ControlsView>(`/api/v1/book/controls?day=${encodeURIComponent(day)}`),
   replay: (day: string) =>
     call<ReplayView>(`/api/v1/book/day-ahead/replay?day=${encodeURIComponent(day)}`),
   why: (day: string, model: string, risk: string, pool: string, start: string) =>

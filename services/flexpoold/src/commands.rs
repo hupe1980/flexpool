@@ -96,7 +96,13 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
         }
     };
     let config = ServiceConfig::from_resolved(&resolved);
-    flexpool_service::telemetry::init(&config.log_format, &config.log_level);
+    // Before the runtime: the OTLP exporter's HTTP client blocks (028/SR-007).
+    let traces = flexpool_service::telemetry::init(
+        "flexpoold",
+        &config.log_format,
+        &config.log_level,
+        &|k| std::env::var(k).ok(),
+    );
     let desk = resolved.text("desk.dir");
     let portfolio_dir = resolved.text("portfolio.dir");
     let portfolio = if portfolio_dir.is_empty() {
@@ -174,7 +180,7 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    runtime.block_on(async move {
+    let code = runtime.block_on(async move {
         // Real devices are read only without a scenario: the sandbox never touches a plant.
         let telemetry = match (&portfolio, &sandbox) {
             (Some((p, edge)), None) if !edge.is_empty() => {
@@ -203,8 +209,11 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
             None
         } else {
             match crate::pager::Pager::new(crate::pager::PagerConfig {
-                urls: webhooks,
-                secret: resolved.text("alarms.webhook_secret"),
+                receivers: crate::pager::Receiver::each(
+                    &webhooks,
+                    &resolved.text("alarms.webhook_secret"),
+                    &crate::pager::Audience::Alarms,
+                ),
                 max_priority: resolved.text("alarms.webhook_priority").parse().unwrap_or(2),
                 desk_url: Some(resolved.text("alarms.desk_url")).filter(|u| !u.is_empty()),
                 sandbox: sandbox.is_some(),
@@ -309,6 +318,7 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
                         cycle_cost: resolved.text("plan.cycle_cost").parse().unwrap_or(0),
                         max_order_mw: resolved.text("book.max_order_mw").parse().unwrap_or(0),
                         max_day_buy_eur: resolved.text("book.max_day_buy_eur").parse().unwrap_or(0),
+                        ida_min_gain_eur: resolved.text("plan.ida_min_gain_eur").parse().unwrap_or(50),
                     },
                     market,
                     erasures,
@@ -323,7 +333,10 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
         }
         tracing::info!("flexpoold stopped");
         ExitCode::SUCCESS
-    })
+    });
+    drop(runtime);
+    traces.shutdown();
+    code
 }
 
 /// `health`: `GET <url>` with a plain socket (the runtime image has no curl); 0 if `ok`.

@@ -1,6 +1,7 @@
-//! `check-notes`: the internal design notes stay consistent — every roadmap item names one spec,
-//! every `D`/`R` reference resolves, and the stated counts match. Skipped when `concepts/` is
-//! absent (it is gitignored, so CI never has it).
+//! `check-notes`: the internal design notes stay consistent — every roadmap item either names the
+//! specs that build it (each existing under `specs/`, no number claimed by two slugs) or says it is
+//! not specified yet; every `D`/`R` reference resolves, and the stated counts match. Skipped when
+//! `concepts/` is absent (it is gitignored, so CI never has it).
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -135,22 +136,104 @@ pub fn check(root: &Path) -> Vec<Finding> {
     }
 
     let roadmap = read("ROADMAP.md");
+    findings.extend(roadmap_findings(&roadmap, &root.join("specs")));
+    findings
+}
+
+/// Spec folder names (`NNN-slug`) in `text`.
+fn spec_ids(text: &str) -> Vec<String> {
+    text.split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|t| {
+            let b = t.as_bytes();
+            b.len() > 4
+                && b[..3].iter().all(u8::is_ascii_digit)
+                && b[3] == b'-'
+                && t[4..]
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Every item either names its specs or says it has none; a named spec exists (when `specs/` is
+/// present) and no number belongs to two slugs. Numbers come from `/speckit-specify` in creation
+/// order, so a planned item carries none.
+fn roadmap_findings(roadmap: &str, specs: &Path) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    let at = |line: usize, message: String| Finding {
+        path: "concepts/ROADMAP.md".into(),
+        line,
+        message,
+    };
     let lines: Vec<&str> = roadmap.lines().collect();
     for (i, line) in lines.iter().enumerate() {
-        if line.starts_with("### `#") {
-            let specified = lines[i + 1..]
-                .iter()
-                .take_while(|l| !l.starts_with('#'))
-                .filter(|l| l.contains("**Specified as:**"))
-                .count();
-            if specified != 1 {
-                findings.push(Finding {
-                    path: "concepts/ROADMAP.md".into(),
-                    line: i + 1,
-                    message: format!("{line} names {specified} specs, expected exactly one"),
-                });
+        if !line.starts_with("### `#") {
+            continue;
+        }
+        let body: Vec<&str> = lines[i + 1..]
+            .iter()
+            .take_while(|l| !l.starts_with('#'))
+            .copied()
+            .collect();
+        let specified = body
+            .iter()
+            .filter(|l| l.contains("**Specified as:**"))
+            .count();
+        let unspecified = body
+            .iter()
+            .filter(|l| l.contains("**Not specified yet**"))
+            .count();
+        if specified + unspecified != 1 {
+            findings.push(at(
+                i + 1,
+                format!("{line} needs one **Specified as:** or **Not specified yet**"),
+            ));
+        }
+        if unspecified == 1 && body.iter().any(|l| !spec_ids(l).is_empty()) {
+            findings.push(at(
+                i + 1,
+                format!("{line} is not specified yet but names a spec number"),
+            ));
+        }
+    }
+    let mut by_number: std::collections::BTreeMap<String, (String, usize)> = Default::default();
+    for (i, line) in lines.iter().enumerate() {
+        for id in spec_ids(line) {
+            if specs.is_dir() && !specs.join(&id).is_dir() {
+                findings.push(at(i + 1, format!("`{id}` does not exist under specs/")));
+            }
+            let number = id[..3].to_owned();
+            match by_number.get(&number) {
+                Some((other, first)) if *other != id => findings.push(at(
+                    i + 1,
+                    format!("`{id}` reuses number {number} of `{other}` (line {first})"),
+                )),
+                Some(_) => {}
+                None => {
+                    by_number.insert(number, (id, i + 1));
+                }
             }
         }
     }
     findings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reused_number_and_a_missing_spec_are_found() {
+        let roadmap = "### `#a`\n**Specified as:** `015-venue`\n\n### `#b`\n**Specified as:** `015-balancing-bids`\n\n### `#c`\n**Not specified yet** (slug `c`).\n\n### `#d`\nnothing\n";
+        let messages: Vec<_> = roadmap_findings(roadmap, Path::new("/nonexistent"))
+            .into_iter()
+            .map(|f| f.message)
+            .collect();
+        assert_eq!(messages.len(), 2, "{messages:?}");
+        assert!(messages[0].contains("`#d`"), "{messages:?}");
+        assert!(messages[1].contains("reuses number 015"), "{messages:?}");
+    }
 }

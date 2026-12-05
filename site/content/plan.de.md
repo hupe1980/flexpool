@@ -74,6 +74,7 @@ Preisspitze.
 |---|---|---|
 | `plan.round_trip_percent` | `88` | Wirkungsgrad hin und zurück am Netzanschluss, 50–100 % |
 | `plan.cycle_cost` | `0` | Kosten je entladener MWh (Verschleiß, Garantie), 0–1.000 €/MWh |
+| `plan.ida_min_gain_eur` | `50` | Kleinster erwarteter Gewinn je Pool für eine IDA1-Änderung, 0–100.000 € ([IDA1](@/book.de.md#ida1-die-erste-intraday-auktion)) |
 
 Beide stehen unter dem Plan.
 
@@ -90,6 +91,8 @@ gelöst. Ein unbekanntes Risiko ist ein `400`, ein unbekanntes Modell oder ein T
 
 ## Grenzen
 
-Nur Day-Ahead, je Pool, nur Batterien; die Einheiten eines Pools fahren gemeinsam. Ein Tag zur Zeit:
-Der Speicher startet halb voll und endet mindestens so voll, statt den nächsten Tag zu bewerten.
-Es gibt kein Intraday, keine verknüpften Gebote und keine Aufteilung je Einheit.
+Day-Ahead und die erste Intraday-Auktion, je Pool, nur Batterien; die Einheiten eines Pools fahren
+gemeinsam. IDA1 löst dasselbe Modell gegen die Day-Ahead-Ergebnisse und die IDA1-Preisszenarien neu
+und handelt nur die Änderung ([IDA1](@/book.de.md#ida1-die-erste-intraday-auktion)). Ein Tag zur
+Zeit: Der Speicher startet halb voll und endet mindestens so voll, statt den nächsten Tag zu
+bewerten. Kein kontinuierliches Intraday, keine verknüpften Gebote, keine Aufteilung je Einheit.

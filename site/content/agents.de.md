@@ -33,7 +33,7 @@ Endpunkt antwortet. Eine zweite Implementierung, die davon abweichen könnte, gi
 | Portfolio | `get_portfolio`, `list_assets`, `get_asset`, `get_live_totals` |
 | Meldungen | `list_alarms`, `get_handover` |
 | Plan | `get_day_ahead_plan`, `explain_plan_step`, `get_price_forecast` |
-| Buch | `get_book`, `get_delivery` |
+| Buch | `get_book`, `get_delivery`, `get_trading_controls` |
 | Flexibilitätsmarkt | `list_flex_requests`, `list_flex_offers`, `list_flex_orders`, `list_flex_settlements`, `list_flex_deliveries` |
 | Datenschutz | `list_erasures` |
 

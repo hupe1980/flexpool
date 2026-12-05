@@ -1,15 +1,18 @@
 // Buch: between plan and market — the pre-trade checks, the release, the kill switch, and after the
 // auction the positions and the Fahrplan. Paper only. Every decision here is the server's: the desk
 // shows the checks it got and sends the trader's intent.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { Problem } from "../data/api.ts";
 import { api } from "../data/api.ts";
 import { usePoll } from "../data/poll.ts";
-import type { CheckView, HaltView, ReplayView } from "../data/schema.ts";
+import type { HaltView, ReplayView } from "../data/schema.ts";
 import { amount, euros } from "../format/number.ts";
 import { berlinTime } from "../format/time.ts";
 import type { Catalogue } from "../i18n/index.ts";
 import { type Lang, locale, useT } from "../i18n/index.ts";
+import { CheckList } from "./Checks.tsx";
+import { Controls } from "./Controls.tsx";
+import { Ida } from "./Ida.tsx";
 import { Lieferung } from "./Lieferung.tsx";
 import { ProblemView } from "./ProblemView.tsx";
 import { Routes } from "./Routes.tsx";
@@ -30,25 +33,6 @@ const RISK_WORD = {
   balanced: "plan.risk.balanced",
   cautious: "plan.risk.cautious",
 } as const;
-
-function checkText(t: Catalogue, c: CheckView, loc: string): string {
-  switch (c.id) {
-    case "order-size":
-      return `${amount(c.value, loc, "MW")} · ${t["book.limit"](c.limit === null || c.limit === undefined ? t["book.limit.rated"] : amount(c.limit, loc, "MW"))}`;
-    case "day-buy":
-      return c.limit === null || c.limit === undefined
-        ? `${euros(c.value, loc)} · ${t["book.limit.none"]}`
-        : `${euros(c.value, loc)} · ${t["book.limit"](euros(c.limit, loc))}`;
-    case "gate":
-      return c.passed
-        ? t["book.gate.left"](amount(Math.round(c.value / 60), loc, "min", 0))
-        : t["book.gate.closed"];
-    case "halt":
-      return c.passed ? "" : t["book.halted.short"];
-    default:
-      return `${amount(c.value, loc, "", 0)}${c.detail ? ` · ${c.detail}` : ""}`;
-  }
-}
 
 export function Buch({ lang, day, clockNow, model, risk, halt, onHaltChanged, onOpenPlan }: Props) {
   const t = useT();
@@ -142,32 +126,13 @@ export function Buch({ lang, day, clockNow, model, risk, halt, onHaltChanged, on
               <p className="m-0 text-sm text-[var(--p2)]">{b.plan_problem}</p>
             ) : null}
             {b.checks.length > 0 && !b.gate_passed ? (
-              <div>
-                <h3 className="m-0 mb-1 text-sm font-semibold">{t["book.checks"]}</h3>
-                <ul className="m-0 grid list-none gap-1 p-0 sm:grid-cols-2">
-                  {b.checks.map((c) => (
-                    <li key={c.id} className="flex items-baseline gap-2 text-sm">
-                      <span
-                        aria-hidden
-                        className={c.passed ? "text-[var(--done)]" : "font-bold text-[var(--p1)]"}
-                      >
-                        {c.passed ? "✓" : "✗"}
-                      </span>
-                      <span>
-                        <span className="font-medium">
-                          {t[`book.check.${c.id}` as "book.check.gate"]}
-                        </span>{" "}
-                        <span className="sr-only">
-                          {c.passed ? t["book.passed"] : t["book.failed.check"]}
-                        </span>
-                        {checkText(t, c, loc) ? (
-                          <span className="text-[var(--text-2)]">— {checkText(t, c, loc)}</span>
-                        ) : null}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <CheckList
+                t={t}
+                loc={loc}
+                checks={b.checks}
+                auction="da"
+                heading={t["book.checks"]}
+              />
             ) : null}
             {b.release ? (
               <div className="rounded-lg bg-[var(--fill)] p-3 text-sm">
@@ -223,6 +188,10 @@ export function Buch({ lang, day, clockNow, model, risk, halt, onHaltChanged, on
             ) : null}
           </section>
 
+          {b.ida1 && b.release && !b.release.withdrawn_at ? (
+            <Ida t={t} loc={loc} day={b.day} ida={b.ida1} onChanged={refresh} />
+          ) : null}
+
           {b.positions.length > 0 ? (
             <section aria-labelledby="book-positions" className="flex flex-col gap-2">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -269,19 +238,46 @@ export function Buch({ lang, day, clockNow, model, risk, halt, onHaltChanged, on
                   </thead>
                   <tbody>
                     {b.positions.map((p) => (
-                      <tr key={p.pool} className="border-t border-[var(--separator)]">
-                        <th scope="row" className="px-3 py-1.5 text-left font-medium">
-                          {p.name}
-                        </th>
-                        <td className="px-3 py-1.5 text-right">
-                          {amount(p.bought_mwh, loc, "MWh")}
-                        </td>
-                        <td className="px-3 py-1.5 text-right">{amount(p.sold_mwh, loc, "MWh")}</td>
-                        <td className="px-3 py-1.5 text-right font-medium">{euros(p.pnl, loc)}</td>
-                        <td className="px-3 py-1.5 text-right">
-                          {t["book.filled"](p.filled, p.orders)}
-                        </td>
-                      </tr>
+                      <Fragment key={p.pool}>
+                        <tr className="border-t border-[var(--separator)]">
+                          <th scope="row" className="px-3 py-1.5 text-left font-medium">
+                            {p.name}
+                          </th>
+                          <td className="px-3 py-1.5 text-right">
+                            {amount(p.bought_mwh, loc, "MWh")}
+                          </td>
+                          <td className="px-3 py-1.5 text-right">
+                            {amount(p.sold_mwh, loc, "MWh")}
+                          </td>
+                          <td className="px-3 py-1.5 text-right font-medium">
+                            {euros(p.pnl, loc)}
+                          </td>
+                          <td className="px-3 py-1.5 text-right">
+                            {t["book.filled"](p.filled, p.orders)}
+                          </td>
+                        </tr>
+                        {p.auctions.length > 1
+                          ? p.auctions.map((a) => (
+                              <tr key={a.auction} className="text-xs text-[var(--text-2)]">
+                                <th scope="row" className="py-0.5 pr-3 pl-6 text-left font-normal">
+                                  {a.auction === "ida1"
+                                    ? t["book.auction.ida1"]
+                                    : t["book.auction.da"]}
+                                </th>
+                                <td className="px-3 py-0.5 text-right">
+                                  {amount(a.bought_mwh, loc, "MWh")}
+                                </td>
+                                <td className="px-3 py-0.5 text-right">
+                                  {amount(a.sold_mwh, loc, "MWh")}
+                                </td>
+                                <td className="px-3 py-0.5 text-right">{euros(a.pnl, loc)}</td>
+                                <td className="px-3 py-0.5 text-right">
+                                  {t["book.filled"](a.filled, a.orders)}
+                                </td>
+                              </tr>
+                            ))
+                          : null}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
@@ -292,6 +288,7 @@ export function Buch({ lang, day, clockNow, model, risk, halt, onHaltChanged, on
           {b.release && !b.release.withdrawn_at && b.published ? (
             <Lieferung t={t} loc={loc} day={b.day} clockNow={clockNow} />
           ) : null}
+          <Controls t={t} loc={loc} day={b.day} />
         </>
       ) : book.problem ? (
         <ProblemView problem={book.problem} />
@@ -463,6 +460,29 @@ function Replay({ t, day, digest }: { t: Catalogue; day: string; digest: string 
           </span>
         ) : null}
       </span>
+      {verdict?.ida1 ? (
+        <span
+          className={`text-sm font-medium ${verdict.ida1.identical ? "text-[var(--done)]" : "text-[var(--p1)]"}`}
+        >
+          <span aria-hidden>{verdict.ida1.identical ? "✓ " : "✗ "}</span>
+          {verdict.ida1.identical ? t["replay.ida1.ok"](verdict.ida1.seq) : t["replay.ida1.diff"]}
+        </span>
+      ) : null}
+      {verdict && (!verdict.controls_current_match || !verdict.routes_current_match) ? (
+        <span className="flex flex-wrap items-baseline gap-2 text-sm">
+          {!verdict.controls_current_match ? (
+            <span className="rounded-sm bg-[var(--p2-fill)] px-1.5 text-xs font-medium">
+              {t["replay.controls.changed"]}
+            </span>
+          ) : null}
+          {!verdict.routes_current_match ? (
+            <span className="rounded-sm bg-[var(--p2-fill)] px-1.5 text-xs font-medium">
+              {t["replay.route.changed"]}
+            </span>
+          ) : null}
+          <span className="text-xs text-[var(--text-2)]">{t["replay.since.hint"]}</span>
+        </span>
+      ) : null}
     </div>
   );
 }

@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT OR Apache-2.0"
     },
-    "version": "0.6.0"
+    "version": "0.7.0"
   },
   "paths": {
     "/api/v1/alarms": {
@@ -353,6 +353,52 @@
               }
             }
           }
+        }
+      }
+    },
+    "/api/v1/book/controls": {
+      "get": {
+        "tags": [
+          "book"
+        ],
+        "summary": "Every control between the plan and the market, gaps first, with the tests that prove them and\ntheir fingerprint (029, REMIT Art. 5a). Read only: no operation changes a control.",
+        "operationId": "get_controls",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "description": "Delivery day `YYYY-MM-DD` (default: the replayed day).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The controls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlsView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_trading_controls"
         }
       }
     },
@@ -743,6 +789,67 @@
           },
           "400": {
             "description": "Bad reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Body is not JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/book/intraday/release": {
+      "post": {
+        "tags": [
+          "book"
+        ],
+        "summary": "Releases the IDA1 change of a day's day-ahead position after every pre-trade check on the\nposition after it (030-intraday-auction/SR-002). A person's decision: no MCP tool (030-intraday-auction/SR-001).",
+        "operationId": "release_ida1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdaReleaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Released and journaled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No IDA1 plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No day-ahead release, halted, gate passed or a check failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2399,6 +2506,35 @@
           }
         }
       },
+      "AlgorithmView": {
+        "type": "object",
+        "description": "What the plan may choose from.",
+        "required": [
+          "models",
+          "risks",
+          "rules"
+        ],
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Forecast models."
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Risk settings."
+          },
+          "rules": {
+            "type": "string",
+            "description": "The rule packs' fingerprint (`sha256:…`)."
+          }
+        }
+      },
       "AssetDetailView": {
         "type": "object",
         "description": "`GET /api/v1/assets/{id}`.",
@@ -2610,6 +2746,58 @@
           }
         }
       },
+      "AuctionView": {
+        "type": "object",
+        "description": "One auction of a pool's position.",
+        "required": [
+          "auction",
+          "bought_mwh",
+          "sold_mwh",
+          "pnl",
+          "filled",
+          "orders"
+        ],
+        "properties": {
+          "auction": {
+            "type": "string",
+            "description": "`da` or `ida1`."
+          },
+          "bought_mwh": {
+            "type": "number",
+            "format": "double",
+            "description": "MWh bought."
+          },
+          "sold_mwh": {
+            "type": "number",
+            "format": "double",
+            "description": "MWh sold."
+          },
+          "pnl": {
+            "type": "number",
+            "format": "double",
+            "description": "Paper result, €."
+          },
+          "filled": {
+            "type": "integer",
+            "description": "Orders filled.",
+            "minimum": 0
+          },
+          "orders": {
+            "type": "integer",
+            "description": "Orders released.",
+            "minimum": 0
+          }
+        }
+      },
+      "AudienceKind": {
+        "type": "string",
+        "description": "Whom a delivery is for, as the desk shows it (028).",
+        "enum": [
+          "alarms",
+          "market",
+          "erasure"
+        ]
+      },
       "BacktestPoolView": {
         "type": "object",
         "description": "One pool's backtest.",
@@ -2774,6 +2962,17 @@
               "$ref": "#/components/schemas/PositionView"
             },
             "description": "After publication: positions from the released orders."
+          },
+          "ida1": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IdaView",
+                "description": "The first intraday auction (030); none without IDA1 rules for the day."
+              }
+            ]
           }
         }
       },
@@ -3022,6 +3221,107 @@
           }
         }
       },
+      "ControlGroup": {
+        "type": "string",
+        "description": "Where a control sits between the plan and the market.",
+        "enum": [
+          "algorithm",
+          "pre-trade",
+          "kill-switch",
+          "release",
+          "monitoring",
+          "records",
+          "access"
+        ]
+      },
+      "ControlStatus": {
+        "type": "string",
+        "description": "Whether a control acts.",
+        "enum": [
+          "gap",
+          "in-force"
+        ]
+      },
+      "ControlView": {
+        "type": "object",
+        "description": "One control.",
+        "required": [
+          "id",
+          "group",
+          "status",
+          "settings",
+          "evidence"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id, e.g. `order-size`; the desk words it."
+          },
+          "group": {
+            "$ref": "#/components/schemas/ControlGroup",
+            "description": "Where it sits."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ControlStatus",
+            "description": "In force, or a gap."
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingView"
+            },
+            "description": "The settings and rules it depends on."
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tests in this repository that prove it."
+          }
+        }
+      },
+      "ControlsView": {
+        "type": "object",
+        "description": "Every control, gaps first, with their fingerprint.",
+        "required": [
+          "version",
+          "sandbox",
+          "day",
+          "fingerprint",
+          "algorithm",
+          "controls"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "flexpool's version."
+          },
+          "sandbox": {
+            "type": "boolean",
+            "description": "Scenario mode: the controls of a sandbox."
+          },
+          "day": {
+            "type": "string",
+            "description": "The delivery day whose rules apply."
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "SHA-256 over every control's id, status and values and the algorithm (`sha256:…`): equal\non every read until a control changes; recorded with each release (029-trading-controls/SR-003)."
+          },
+          "algorithm": {
+            "$ref": "#/components/schemas/AlgorithmView",
+            "description": "What the plan may choose from."
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlView"
+            },
+            "description": "The controls, gaps first."
+          }
+        }
+      },
       "CountsView": {
         "type": "object",
         "description": "Unacknowledged alarms per priority.",
@@ -3205,6 +3505,24 @@
           "receiver": {
             "type": "string",
             "description": "The receiver's key, as the journal names it."
+          },
+          "audience": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AudienceKind",
+                "description": "Whom the receiver takes events for; absent when it is no longer configured."
+              }
+            ]
+          },
+          "operator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a market: the grid operator's UFTP domain."
           },
           "durable": {
             "type": "boolean",
@@ -3468,6 +3786,8 @@
           "message_id",
           "request",
           "status",
+          "recipient",
+          "market_configured",
           "share",
           "split",
           "document"
@@ -3509,6 +3829,14 @@
                 "description": "The `flex-prognosis@1` sent with it, the baseline its settlement measures against."
               }
             ]
+          },
+          "recipient": {
+            "type": "string",
+            "description": "The grid operator it is for: the UFTP domain of the document's recipient."
+          },
+          "market_configured": {
+            "type": "boolean",
+            "description": "Whether that operator's market is configured (`flex.markets`), so a send can leave; a\ndraft for an operator without one is refused with `409`. Always true in the sandbox."
           },
           "share": {
             "type": "integer",
@@ -3803,6 +4131,32 @@
           }
         }
       },
+      "GainView": {
+        "type": "object",
+        "description": "A range of gains, €.",
+        "required": [
+          "expected",
+          "p10",
+          "p90"
+        ],
+        "properties": {
+          "expected": {
+            "type": "number",
+            "format": "double",
+            "description": "Mean over the scenarios."
+          },
+          "p10": {
+            "type": "number",
+            "format": "double",
+            "description": "10 % quantile."
+          },
+          "p90": {
+            "type": "number",
+            "format": "double",
+            "description": "90 % quantile."
+          }
+        }
+      },
       "HaltView": {
         "type": "object",
         "description": "The kill switch.",
@@ -3946,6 +4300,232 @@
             "type": "string",
             "description": "Service name.",
             "example": "flexpoold"
+          }
+        }
+      },
+      "IdaPoolView": {
+        "type": "object",
+        "description": "One pool's IDA1 change.",
+        "required": [
+          "pool",
+          "name",
+          "orders",
+          "mwh",
+          "gain",
+          "kept"
+        ],
+        "properties": {
+          "pool": {
+            "type": "string",
+            "description": "Pool id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Pool name."
+          },
+          "orders": {
+            "type": "integer",
+            "description": "Orders of the change.",
+            "minimum": 0
+          },
+          "mwh": {
+            "type": "number",
+            "format": "double",
+            "description": "Energy of the change, MWh."
+          },
+          "gain": {
+            "$ref": "#/components/schemas/GainView",
+            "description": "Gain of the re-plan over keeping the day-ahead position."
+          },
+          "kept": {
+            "type": "boolean",
+            "description": "The expected gain is below the threshold: the pool keeps its position."
+          }
+        }
+      },
+      "IdaReleaseRequest": {
+        "type": "object",
+        "description": "An IDA1 release.",
+        "properties": {
+          "day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Delivery day (default: the replayed day)."
+          }
+        }
+      },
+      "IdaReleaseView": {
+        "type": "object",
+        "description": "The IDA1 release of a day.",
+        "required": [
+          "at",
+          "by",
+          "digest",
+          "orders",
+          "mwh",
+          "buy_eur"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "Released at."
+          },
+          "by": {
+            "type": "string",
+            "description": "Released by."
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 of the change."
+          },
+          "orders": {
+            "type": "integer",
+            "description": "Orders.",
+            "minimum": 0
+          },
+          "mwh": {
+            "type": "number",
+            "format": "double",
+            "description": "Energy of the orders, MWh."
+          },
+          "buy_eur": {
+            "type": "number",
+            "format": "double",
+            "description": "Worst-case purchase, €."
+          },
+          "withdrawn_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Withdrawn by a halt at."
+          },
+          "withdrawn_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Withdrawn by."
+          }
+        }
+      },
+      "IdaReplayView": {
+        "type": "object",
+        "description": "*Recompute* of the IDA1 release.",
+        "required": [
+          "seq",
+          "digest_recorded",
+          "identical"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The record's sequence number.",
+            "minimum": 0
+          },
+          "digest_recorded": {
+            "type": "string",
+            "description": "The change's fingerprint then."
+          },
+          "digest_recomputed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Recomputed from the record and the day-ahead position, if it still can be."
+          },
+          "identical": {
+            "type": "boolean",
+            "description": "The change is the same."
+          }
+        }
+      },
+      "IdaState": {
+        "type": "string",
+        "description": "Where IDA1 stands for the day.",
+        "enum": [
+          "waiting",
+          "open",
+          "closed",
+          "unavailable"
+        ]
+      },
+      "IdaView": {
+        "type": "object",
+        "description": "The first intraday auction of the day (030).",
+        "required": [
+          "gate",
+          "state",
+          "min_gain_eur",
+          "pools",
+          "checks",
+          "can_release",
+          "published"
+        ],
+        "properties": {
+          "gate": {
+            "type": "string",
+            "description": "The IDA1 gate (RFC 3339)."
+          },
+          "state": {
+            "$ref": "#/components/schemas/IdaState",
+            "description": "Where it stands."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why IDA1 is unavailable."
+          },
+          "issued_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The re-plan's decision instant: the day-ahead publication."
+          },
+          "min_gain_eur": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The least expected gain per pool to trade, €.",
+            "minimum": 0
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdaPoolView"
+            },
+            "description": "The change per pool."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckView"
+            },
+            "description": "The pre-trade checks on the position after IDA1."
+          },
+          "can_release": {
+            "type": "boolean",
+            "description": "Every check passes, the gate is open and there are orders."
+          },
+          "release": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IdaReleaseView",
+                "description": "The IDA1 release."
+              }
+            ]
+          },
+          "published": {
+            "type": "boolean",
+            "description": "The IDA1 results are known."
           }
         }
       },
@@ -4310,6 +4890,7 @@
           "end_utc",
           "resolution",
           "quarters",
+          "revision",
           "release",
           "pools"
         ],
@@ -4336,9 +4917,13 @@
             "description": "Values per series: 92, 96 or 100.",
             "minimum": 0
           },
+          "revision": {
+            "type": "string",
+            "description": "`sha256:` over the day, the quarters and per pool its route and both series: equal on every\nread of one release, different when anything nominated changes. An equal revision is a\nretry, a new one a revision."
+          },
           "release": {
             "$ref": "#/components/schemas/NominationRelease",
-            "description": "The release the values come from; a new digest is a revision."
+            "description": "The release the values come from."
           },
           "pools": {
             "type": "array",
@@ -4869,7 +5454,7 @@
               },
               {
                 "$ref": "#/components/schemas/RouteView",
-                "description": "The route; none means the pool cannot be nominated."
+                "description": "The route frozen at release; none means the pool cannot be nominated."
               }
             ]
           },
@@ -5066,7 +5651,8 @@
           "sold_mwh",
           "pnl",
           "filled",
-          "orders"
+          "orders",
+          "auctions"
         ],
         "properties": {
           "pool": {
@@ -5109,9 +5695,27 @@
               },
               {
                 "$ref": "#/components/schemas/RouteView",
-                "description": "Where its Fahrplan is nominated; none if the portfolio names no route."
+                "description": "Where its Fahrplan is nominated: the route frozen at release; none if the portfolio named\nnone then."
               }
             ]
+          },
+          "next_route": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RouteView",
+                "description": "The portfolio's route now, when it differs from the released one: it applies from the next\nrelease; this one stays nominated as released."
+              }
+            ]
+          },
+          "auctions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuctionView"
+            },
+            "description": "Per auction: the day-ahead, and IDA1 once its results are known (030). The totals above are\ntheir sums."
           }
         }
       },
@@ -5583,6 +6187,9 @@
           "rules_now",
           "digest_recorded",
           "identical",
+          "routes_current_match",
+          "controls_current",
+          "controls_current_match",
           "differences"
         ],
         "properties": {
@@ -5642,6 +6249,50 @@
           "identical": {
             "type": "boolean",
             "description": "The orders are the same."
+          },
+          "routes_recorded": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The routes' fingerprint recorded at release (none in a record from before 0.7)."
+          },
+          "routes_current": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The fingerprint of the portfolio's routes now, for the same pools."
+          },
+          "routes_current_match": {
+            "type": "boolean",
+            "description": "Whether the portfolio still names the released routes. A difference is no failed replay:\nthe release stays nominated as released, a change applies from the next one."
+          },
+          "controls_recorded": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The controls' fingerprint recorded at release (none in a record from before 0.7)."
+          },
+          "controls_current": {
+            "type": "string",
+            "description": "The controls' fingerprint now."
+          },
+          "controls_current_match": {
+            "type": "boolean",
+            "description": "Whether the controls in force now are the recorded ones. A difference is no failed\nreplay: it says the documentation of that day differs from today's (029-trading-controls/SR-003)."
+          },
+          "ida1": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IdaReplayView",
+                "description": "The IDA1 release correcting this day-ahead release, recomputed (030-intraday-auction/SR-003)."
+              }
+            ]
           },
           "differences": {
             "type": "array",
@@ -5850,6 +6501,24 @@
           "url": {
             "type": "string",
             "description": "The source's URL."
+          }
+        }
+      },
+      "SettingView": {
+        "type": "object",
+        "description": "One setting a control depends on, with its current value.",
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The configuration key or rule id."
+          },
+          "value": {
+            "type": "string",
+            "description": "Its value now; a secret is `configured` or `not set`."
           }
         }
       },

@@ -179,7 +179,7 @@ pub fn harden(
         .layer(TraceLayer::new_for_http().make_span_with(|request: &http::Request<Body>| {
             let id = request.headers().get(&REQUEST_ID).and_then(|v| v.to_str().ok()).unwrap_or("");
             let trace = request.extensions().get::<crate::trace::Trace>().map(crate::trace::Trace::trace_id_hex).unwrap_or_default();
-            tracing::info_span!("request", method = %request.method(), path = request.uri().path(), request_id = id, trace_id = trace)
+            tracing::info_span!("http", method = %request.method(), path = request.uri().path(), request_id = id, trace_id = trace)
         }))
         // W3C Trace Context: the caller's trace, or a new one, before the span above is made.
         .layer(middleware::from_fn(crate::trace::propagate))

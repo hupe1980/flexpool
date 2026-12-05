@@ -27,6 +27,13 @@ die Freigabe ist der Datensatz, den ein Marktzugang senden wird.
   ausgeführt wurden, der **Fahrplan** als CSV, die **Nominierung** als JSON und je Pool, wohin sein
   Fahrplan geht. Ohne Freigabe: *Nicht freigegeben — es wurde nichts
   gehandelt.*
+- **IDA1** — nach den Day-Ahead-Ergebnissen wird der Plan gegen sie neu gerechnet und als Korrektur
+  für die erste Intraday-Auktion angeboten (Gate 15:00 am Vortag): je Pool die Änderung, ihr
+  erwarteter Gewinn mit P10–P90, die Prüfungen der Position danach und *IDA1-Gebote freigeben*
+  ([IDA1](#ida1-die-erste-intraday-auktion)). Nach ihren Ergebnissen zeigt jede Position den
+  Day-Ahead- und den IDA1-Anteil.
+- **Handelskontrollen** — jede Kontrolle zwischen Plan und Markt mit ihren Werten jetzt, Lücken
+  zuerst, und ein Markdown-Download für die Kontrolldokumentation ([Handelskontrollen](@/controls.de.md)).
 
 Jede Freigabe, Rücknahme, jedes Anhalten und Fortsetzen steht im [Journal](@/alarms.de.md#das-journal)
 — verkettet, beim Start geprüft und in der *Übergabe* unter *Handel*.
@@ -48,11 +55,33 @@ Kontrolle.
 |---|---|---|
 | `GET` | `/api/v1/book/day-ahead?day=&model=&risk=` | Halt, Prüfungen für diesen Plan, die Freigabe, Positionen nach der Veröffentlichung |
 | `POST` | `/api/v1/book/day-ahead/release` | `{day, model, risk}` → freigegeben, oder [`409 conflict`](@/problems/conflict.de.md) mit Halt, Gate oder verletzter Prüfung |
+| `POST` | `/api/v1/book/intraday/release` | `{day}` → die IDA1-Änderung freigegeben, oder [`409 conflict`](@/problems/conflict.de.md) mit fehlender Day-Ahead-Freigabe, früherer IDA1-Freigabe, Halt, Gate oder verletzter Prüfung |
 | `GET` | `/api/v1/book/halt` | `{halted, since, by, reason}` |
 | `POST` | `/api/v1/book/halt` · `/api/v1/book/resume` | `{reason}` (1–500 Zeichen) |
 | `GET` | `/api/v1/book/day-ahead/delivery?day=` | Fahrplan gegen gemessene Lieferung je Pool und Viertelstunde ([Lieferung](@/delivery.de.md)) |
 | `GET` | `/api/v1/book/day-ahead/schedule.csv?day=` | Der Fahrplan: `pool,start_utc,end_utc,mw` je Viertelstunde, Verkauf positiv; `425` vor der Veröffentlichung |
 | `GET` | `/api/v1/book/day-ahead/nomination?day=` | Die Nominierung für mako: je Pool die Route und ganze kW je Viertelstunde und Richtung |
+| `GET` | `/api/v1/book/controls?day=` | Jede Kontrolle mit ihren Werten jetzt, Lücken zuerst, und ihr Fingerabdruck ([Handelskontrollen](@/controls.de.md)) |
+
+## IDA1: die erste Intraday-Auktion
+
+IDA1 schließt um 15:00 am Vortag. Nach den Day-Ahead-Ergebnissen wird jeder Pool gegen sie und die
+IDA1-Preisszenarien neu geplant, ausgehend von seiner freigegebenen Position:
+
+- **Nur die Änderung.** Die Gebote sind der Unterschied zwischen Neuplanung und Day-Ahead-Position.
+- **Nur wenn es sich lohnt.** Ein Pool mit erwartetem Gewinn unter `plan.ida_min_gain_eur` behält
+  seine Position.
+- **Deterministisch.** Entschieden zum Stand der Day-Ahead-Veröffentlichung; jede Abfrage ist
+  derselbe Plan.
+- **Geprüft nach der Änderung.** Nettogebotsgröße je Viertelstunde, Einkauf Day-Ahead plus IDA1, der
+  IDA-Preisbereich (±9.999 €/MWh), das IDA1-Gate, der Halt.
+- **Einmal freigegeben, durch einen Menschen.** Der Journal-Eintrag `released-ida1` nennt die
+  Day-Ahead-Prüfsumme, die er korrigiert; ein Halt vor 15:00 zieht ihn zurück. Nach den
+  IDA1-Ergebnissen folgen Fahrplan, Nominierung und Lieferung beiden Auktionen.
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `plan.ida_min_gain_eur` | `50` | Kleinster erwarteter Gewinn je Pool für eine IDA1-Änderung, € (0–100.000) |
 
 ## Der Fahrplan
 
@@ -63,8 +92,8 @@ Anführungszeichen, ein führendes `=`, `+`, `-`, `@` wird entschärft; die Date
 einer Tabellenkalkulation öffnen.
 
 Die **Nominierung** ist, woraus mako den ENTSO-E-Fahrplan (ESS) baut und per AS4 an den ÜNB schickt;
-flexpool selbst sendet nichts. Sie trägt den Digest der Freigabe — ein neuer Digest ist eine Revision —
-und je Pool seine [Route](@/portfolio.de.md) und zwei Reihen ganzer kW, nie negativ:
+flexpool selbst sendet nichts. Sie trägt je Pool die bei der Freigabe eingefrorene Route und zwei
+Reihen ganzer kW, nie negativ:
 
 | Reihe | Out-Party | In-Party |
 |---|---|---|
@@ -74,6 +103,27 @@ und je Pool seine [Route](@/portfolio.de.md) und zwei Reihen ganzer kW, nie nega
 ESS-Sender ist `balance_group`, Empfänger `tso`, Gebiet `control_area`, AS4-Empfänger `tso_mp_id`.
 Beide Dateien kommen aus denselben Viertelstunden; `sell_kw − buy_kw` ist die MW der CSV in kW. Ein
 Pool mit `"route": null` kann nicht nominiert werden.
+
+### Eine Nominierung, die nicht wandert
+
+Was mako sendet, darf sich unter ihm nicht ändern. Die Freigabe **friert deshalb die
+[Route](@/portfolio.de.md) jedes Pools ein** — Bilanzkreis, Gegenpartei, Gebiet, ÜNB —, und der
+Journaleintrag trägt sie mit ihrem SHA-256 (`routes=sha256:…`). Ein nach der Freigabe geändertes
+Portfolio ändert die nächste Freigabe, nie diese: *Buch* markiert einen solchen Pool mit *Route
+geändert seit Freigabe* und zeigt die neue Route als die *Ab der nächsten Freigabe*; die Positionen
+tragen sie als `next_route`.
+
+| Feld | Bedeutet |
+|---|---|
+| `revision` | SHA-256 über den Tag, seine Viertelstunden und je Pool die Kennung, die eingefrorene Route und beide Reihen. Bei jedem Lesen einer Freigabe gleich: mako behandelt eine gleiche Revision als Wiederholung und sendet eine neue, wenn sie sich ändert |
+| `release.digest` | Der SHA-256 der Gebote, wie bei der Freigabe festgehalten |
+
+Eine Freigabe überlebt einen Neustart: Mit `journal.path` stellt flexpoold die letzte Freigabe jedes
+jüngsten Tages beim ersten Lesen aus dem Journal wieder her — die Gebote aus dem Eintrag neu geplant
+und gegen seinen Digest geprüft, die Routen aus dem Eintrag genommen und gegen ihren Fingerabdruck
+geprüft —, sodass die Nominierung nach dem Neustart dieselbe Revision hat wie davor. *Nachrechnen*
+([Erklärungen](@/explanations.de.md)) meldet zusätzlich, ob das heutige Portfolio noch die
+festgehaltenen Routen hat; das ändert sein Urteil über die Gebote nicht.
 
 ## Lieferung
 

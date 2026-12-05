@@ -6,6 +6,37 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-05
+
+### Added
+
+- IDA1 on paper: after the day-ahead results each pool is re-planned and the change offered with
+  its expected gain (P10–P90) when it exceeds `plan.ida_min_gain_eur` (default 50 €).
+  `POST /api/v1/book/intraday/release` (no MCP tool) checks the position after the change and
+  journals `released-ida1`; a halt before the gate withdraws it. Positions, Fahrplan and nomination
+  follow both auctions; *Book* has an IDA1 card. Rules `ida1.publication`, `ida.price-limits`.
+- Trading controls (REMIT Art. 5a): `GET /api/v1/book/controls` lists every control with the values
+  its checks use now, gaps first, its tests and a fingerprint journaled with each release. *Book*
+  shows them and downloads them as Markdown. MCP tool `get_trading_controls` (read).
+- A nomination that cannot drift: the release freezes each pool's route; the nomination has a
+  `revision` (SHA-256 over day, quarters, routes and series). *Book* marks a route changed since
+  release. *Recompute* reports changed controls and routes.
+- With `journal.path`, releases survive a restart.
+- One market per grid operator (`flex.markets`, `flex.market_secrets`): offers and D-Prognoses go
+  only to their recipient's market, signed with its secret; without one they are refused before
+  they are recorded.
+- Erasure confirmations have their own receivers (`erasure.webhooks`, `erasure.webhook_secret`).
+- OpenTelemetry traces over OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+- `LOG_FORMAT` and `RUST_LOG` feed `log.format` and `log.level` (`FLEXPOOL_LOG_*` wins).
+- `flexpoold.example.toml` names every key with its default.
+
+### Changed
+
+- **Breaking:** `events.webhooks` and `events.webhook_secret` are removed.
+- **Breaking:** `log.format` is `text` or `json` (was `pretty` or `json`).
+- The IEC 60870-5-104 adapter uses `iec60870`'s listen-only session.
+- `flexibility` 0.5, `iec60870` 0.5, `ems-drv` 0.14.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added
@@ -369,7 +400,8 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/hupe1980/flexpool/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/hupe1980/flexpool/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/hupe1980/flexpool/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/hupe1980/flexpool/compare/v0.3.0...v0.4.0

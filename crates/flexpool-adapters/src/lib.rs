@@ -2,11 +2,12 @@
 //!
 //! - [`sunspec`]: SunSpec inverters and batteries over Modbus TCP, through ems's sans-I/O driver in
 //!   listening-only mode — it only ever issues function code 3 reads.
-//! - [`iec104`]: plant controllers over IEC 60870-5-104 as a controlling station — it only ever
-//!   sends STARTDT, TESTFR and general interrogation.
+//! - [`iec104`]: plant controllers over IEC 60870-5-104 through the kit's listen-only session —
+//!   it holds no handle that could send a request; only STARTDT, TESTFR and general interrogation go
+//!   out.
 //!
 //! Neither module has a code path that writes a register or sends a command (SR-001). Every
-//! connection reconnects with [`Backoff`] and reports its state to the [`Hub`], which owns the
+//! connection reconnects (SunSpec with [`Backoff`], IEC 104 with the kit's own) and reports its state to the [`Hub`], which owns the
 //! bounded live [`flexpool_telemetry::Store`].
 
 mod backoff;

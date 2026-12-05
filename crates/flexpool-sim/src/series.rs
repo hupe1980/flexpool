@@ -67,6 +67,12 @@ impl Series {
         Self::default()
     }
 
+    /// Whether no interval has a version.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.versions.is_empty()
+    }
+
     /// Adds a version; its revision number is assigned. History only grows forward.
     ///
     /// # Errors

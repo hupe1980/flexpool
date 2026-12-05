@@ -83,3 +83,21 @@ names the trace id. Each inbound event is processed in a span named by the OpenT
 semantic conventions for messaging and CloudEvents (`cloudevents.event_id`,
 `cloudevents.event_source`, `cloudevents.event_type`, `cloudevents.event_subject`), with
 the event's own `traceparent` recorded as its link.
+
+### Export over OTLP
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` and flexpoold exports spans over OTLP/HTTP (protobuf) as
+`service.name=flexpoold`; the other `OTEL_EXPORTER_OTLP_*` variables (headers, timeout, the
+traces endpoint) configure the exporter. Without it no exporter exists. Two spans leave, and only
+these, with fields chosen where they are made:
+
+| Span | Fields |
+|---|---|
+| `request` | method, route template (`/api/v1/flex/offers/{id}/send`, never the path), status |
+| `delivery` | event type, the receiver's key (never its URL), status, attempt |
+
+Each one's parent is the trace flexpool already carries, so the request span, the CloudEvents it
+leads to and the webhook delivery share one trace id; a delivery's `traceparent` names its own span,
+so the receiver's work hangs under it. Spans wait in a bounded batch queue: a slow collector drops
+spans, never delays a request. A plain `http://` endpoint off this host is logged as a warning at
+start.

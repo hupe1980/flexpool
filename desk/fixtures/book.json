@@ -4,8 +4,16 @@
   "gate": "2025-10-01T10:00:00Z",
   "gate_passed": true,
   "published": true,
-  "halt": { "halted": false, "since": null, "by": null, "reason": null },
-  "limits": { "max_order_mw": 0, "max_day_buy_eur": 0 },
+  "halt": {
+    "halted": false,
+    "since": null,
+    "by": null,
+    "reason": null
+  },
+  "limits": {
+    "max_order_mw": 0,
+    "max_day_buy_eur": 0
+  },
   "plan": {
     "model": "blend",
     "risk": "balanced",
@@ -16,8 +24,20 @@
   },
   "plan_problem": null,
   "checks": [
-    { "id": "order-size", "passed": true, "value": 45.8, "limit": null, "detail": null },
-    { "id": "day-buy", "passed": true, "value": 27306.42, "limit": null, "detail": null },
+    {
+      "id": "order-size",
+      "passed": true,
+      "value": 45.8,
+      "limit": null,
+      "detail": null
+    },
+    {
+      "id": "day-buy",
+      "passed": true,
+      "value": 27306.42,
+      "limit": null,
+      "detail": null
+    },
     {
       "id": "price-limits",
       "passed": true,
@@ -25,7 +45,13 @@
       "limit": 0.0,
       "detail": "-500 … 4000 EUR/MWh"
     },
-    { "id": "units", "passed": true, "value": 0.0, "limit": 0.0, "detail": null },
+    {
+      "id": "units",
+      "passed": true,
+      "value": 0.0,
+      "limit": 0.0,
+      "detail": null
+    },
     {
       "id": "gate",
       "passed": false,
@@ -33,7 +59,13 @@
       "limit": 0.0,
       "detail": "2025-10-01T10:00:00Z"
     },
-    { "id": "halt", "passed": true, "value": 0.0, "limit": 0.0, "detail": null }
+    {
+      "id": "halt",
+      "passed": true,
+      "value": 0.0,
+      "limit": 0.0,
+      "detail": null
+    }
   ],
   "can_release": false,
   "release": {
@@ -57,7 +89,31 @@
       "sold_mwh": 168.12,
       "pnl": 8161.36,
       "filled": 34,
-      "orders": 34
+      "orders": 34,
+      "route": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "counterparty": "11XFLEXPOOL-TRDF",
+        "control_area": "10YDE-EON------1",
+        "tso": "10XDE-EON-NETZ-C",
+        "tso_mp_id": "9900000000011"
+      },
+      "next_route": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "counterparty": "11XFLEXPOOLSUEDG",
+        "control_area": "10YDE-EON------1",
+        "tso": "10XDE-EON-NETZ-C",
+        "tso_mp_id": "9900000000011"
+      },
+      "auctions": [
+        {
+          "auction": "da",
+          "bought_mwh": 191.02,
+          "sold_mwh": 168.12,
+          "pnl": 8161.36,
+          "filled": 34,
+          "orders": 34
+        }
+      ]
     },
     {
       "pool": "sued",
@@ -66,7 +122,105 @@
       "sold_mwh": 47.9,
       "pnl": 2338.9,
       "filled": 34,
-      "orders": 34
+      "orders": 34,
+      "route": {
+        "balance_group": "11XFLEXPOOLSUEDG",
+        "counterparty": "11XFLEXPOOL-TRDF",
+        "control_area": "10YDE-EON------1",
+        "tso": "10XDE-EON-NETZ-C",
+        "tso_mp_id": "9900000000011"
+      },
+      "next_route": null,
+      "auctions": [
+        {
+          "auction": "da",
+          "bought_mwh": 54.43,
+          "sold_mwh": 47.9,
+          "pnl": 2338.9,
+          "filled": 34,
+          "orders": 34
+        }
+      ]
     }
-  ]
+  ],
+  "ida1": {
+    "gate": "2025-10-01T13:00:00Z",
+    "state": "open",
+    "reason": null,
+    "issued_at": "2025-10-01T10:57:00Z",
+    "min_gain_eur": 50,
+    "pools": [
+      {
+        "pool": "nord",
+        "name": "Pool Nord",
+        "orders": 25,
+        "mwh": 209.55,
+        "gain": {
+          "expected": 710.68,
+          "p10": 384.16,
+          "p90": 1008.19
+        },
+        "kept": false
+      },
+      {
+        "pool": "sued",
+        "name": "Pool Süd",
+        "orders": 24,
+        "mwh": 59.55,
+        "gain": {
+          "expected": 219.12,
+          "p10": 123.76,
+          "p90": 300.78
+        },
+        "kept": false
+      }
+    ],
+    "checks": [
+      {
+        "id": "order-size",
+        "passed": true,
+        "value": 45.8,
+        "limit": null,
+        "detail": null
+      },
+      {
+        "id": "day-buy",
+        "passed": true,
+        "value": 40920.44,
+        "limit": null,
+        "detail": "day-ahead and IDA1 together"
+      },
+      {
+        "id": "price-limits",
+        "passed": true,
+        "value": 0.0,
+        "limit": 0.0,
+        "detail": "-9999 … 9999 EUR/MWh"
+      },
+      {
+        "id": "units",
+        "passed": true,
+        "value": 0.0,
+        "limit": 0.0,
+        "detail": null
+      },
+      {
+        "id": "gate",
+        "passed": true,
+        "value": 7380.0,
+        "limit": 0.0,
+        "detail": "2025-10-01T13:00:00Z"
+      },
+      {
+        "id": "halt",
+        "passed": true,
+        "value": 0.0,
+        "limit": 0.0,
+        "detail": null
+      }
+    ],
+    "can_release": true,
+    "release": null,
+    "published": false
+  }
 }

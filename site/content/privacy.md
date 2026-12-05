@@ -70,9 +70,11 @@ own.
 | nothing | `none-held` |
 
 An offer no order accepted is no voucher: the erased unit leaves it at once. Both answers go
-out through `events.webhooks`, caused by the erasure event, with the erasure's subject as their
+only to the erasure receivers (`erasure.webhooks`, signed with `erasure.webhook_secret`; never a
+market), caused by the erasure event, with the erasure's subject as their
 subject; the `pending` one has an id of its own, so a consumer that deduplicates on `source` +
-`id` keeps the final one. References of kind `device` are accepted; flexpool holds none.
+`id` keeps the final one. Without an erasure receiver the confirmation is only recorded. References of
+kind `device` are accepted; flexpool holds none.
 
 Until it arrives, a confirmation waits in `outbox/` beside the journal, so a restart cannot lose it;
 the journal itself records only its id, the SHA-256 of its bytes and the receiver's key — never the

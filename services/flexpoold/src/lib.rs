@@ -10,6 +10,7 @@ pub mod alarms;
 pub mod book;
 pub mod cli;
 pub mod commands;
+pub mod controls;
 pub mod desk;
 pub mod erasure;
 pub mod events;
@@ -186,20 +187,6 @@ pub const DAEMON_SETTINGS: &[Setting] = &[
         kind: Kind::Text,
     },
     Setting {
-        key: "events.webhooks",
-        help: "Comma-separated webhook URLs for the market's events (offers, erasure confirmations): https://, or http:// to loopback (empty: none)",
-        default: Some(""),
-        secret: false,
-        kind: Kind::Text,
-    },
-    Setting {
-        key: "events.webhook_secret",
-        help: "Standard Webhooks secret (whsec_…) signing every market event; `flexpool alarms secret` makes one",
-        default: Some(""),
-        secret: true,
-        kind: Kind::Text,
-    },
-    Setting {
         key: "events.inbound_secrets",
         help: "Comma-separated Standard Webhooks secrets that may sign events sent to POST /api/v1/events (empty: every event is refused)",
         default: Some(""),
@@ -211,6 +198,20 @@ pub const DAEMON_SETTINGS: &[Setting] = &[
         help: "Our UFTP domain, the sender of flexibility offers, e.g. agr.example (empty: no offers)",
         default: Some(""),
         secret: false,
+        kind: Kind::Text,
+    },
+    Setting {
+        key: "flex.markets",
+        help: "Each grid operator's market, where its offers and D-Prognoses go and nowhere else: comma-separated domain=URL, e.g. dso.example=https://market.dso.example/api/v1/events (https://, or http:// to loopback)",
+        default: Some(""),
+        secret: false,
+        kind: Kind::Text,
+    },
+    Setting {
+        key: "flex.market_secrets",
+        help: "The Standard Webhooks secret each grid operator issued for its market: comma-separated domain=whsec_…, one per market, never shared between two",
+        default: Some(""),
+        secret: true,
         kind: Kind::Text,
     },
     Setting {
@@ -235,6 +236,20 @@ pub const DAEMON_SETTINGS: &[Setting] = &[
         kind: Kind::Text,
     },
     Setting {
+        key: "erasure.webhooks",
+        help: "Comma-separated webhook URLs for erasure confirmations: https://, or http:// to loopback (empty: confirmations are only recorded)",
+        default: Some(""),
+        secret: false,
+        kind: Kind::Text,
+    },
+    Setting {
+        key: "erasure.webhook_secret",
+        help: "Standard Webhooks secret (whsec_…) signing erasure confirmations; `flexpool alarms secret` makes one",
+        default: Some(""),
+        secret: true,
+        kind: Kind::Text,
+    },
+    Setting {
         key: "erasure.pending_file",
         help: "File keeping erasures that wait for a person (a unit still in the portfolio) across restarts (empty: in memory)",
         default: Some(""),
@@ -243,7 +258,7 @@ pub const DAEMON_SETTINGS: &[Setting] = &[
     },
     Setting {
         key: "journal.path",
-        help: "The journal, flexpoold's system of record (append-only, hash-chained); undelivered events wait in `outbox/` beside it. Empty: in memory (not allowed with events.webhooks outside the sandbox)",
+        help: "The journal, flexpoold's system of record (append-only, hash-chained); undelivered events wait in `outbox/` beside it. Empty: in memory (not allowed with flex.markets or erasure.webhooks outside the sandbox)",
         default: Some(""),
         secret: false,
         kind: Kind::Text,
@@ -289,6 +304,16 @@ pub const DAEMON_SETTINGS: &[Setting] = &[
         default: Some("0"),
         secret: false,
         kind: Kind::UInt { min: 0, max: 1000 },
+    },
+    Setting {
+        key: "plan.ida_min_gain_eur",
+        help: "The least expected gain per pool, EUR, for which the IDA1 re-plan trades (below it the pool keeps its day-ahead position)",
+        default: Some("50"),
+        secret: false,
+        kind: Kind::UInt {
+            min: 0,
+            max: 100_000,
+        },
     },
     Setting {
         key: "book.max_order_mw",
@@ -387,27 +412,37 @@ pub fn cross_check(r: &Resolved) -> Vec<ConfigProblem> {
             message: "not a Standard Webhooks secret (whsec_ followed by base64)".into(),
         });
     }
-    let market_hooks = list(r, "events.webhooks");
-    for url in &market_hooks {
+    let (markets, market_problems) = market_receivers(r);
+    problems.extend(market_problems);
+    let erasure_hooks = list(r, "erasure.webhooks");
+    for url in &erasure_hooks {
         if let Some(message) = pager::url_problem(url) {
             problems.push(ConfigProblem {
-                key: "events.webhooks".into(),
-                source: Some(source_of("events.webhooks")),
+                key: "erasure.webhooks".into(),
+                source: Some(source_of("erasure.webhooks")),
                 message,
             });
         }
+        if markets.iter().any(|m| &m.url == url) {
+            problems.push(ConfigProblem {
+                key: "erasure.webhooks".into(),
+                source: Some(source_of("erasure.webhooks")),
+                message: format!("{} is also a market in flex.markets; a grid operator's market takes only its offers and D-Prognoses", pager::redact(url)),
+            });
+        }
     }
-    let market_secret = r.text("events.webhook_secret");
-    if !market_hooks.is_empty() && market_secret.is_empty() {
+    let erasure_secret = r.text("erasure.webhook_secret");
+    if !erasure_hooks.is_empty() && erasure_secret.is_empty() {
         problems.push(ConfigProblem {
-            key: "events.webhook_secret".into(),
-            source: Some(source_of("events.webhook_secret")),
-            message: "market webhooks need a signing secret; run `flexpool alarms secret`".into(),
+            key: "erasure.webhook_secret".into(),
+            source: Some(source_of("erasure.webhook_secret")),
+            message: "erasure webhooks need a signing secret; run `flexpool alarms secret`".into(),
         });
-    } else if !market_secret.is_empty() && standardwebhooks::Webhook::new(&market_secret).is_err() {
+    } else if !erasure_secret.is_empty() && standardwebhooks::Webhook::new(&erasure_secret).is_err()
+    {
         problems.push(ConfigProblem {
-            key: "events.webhook_secret".into(),
-            source: Some(source_of("events.webhook_secret")),
+            key: "erasure.webhook_secret".into(),
+            source: Some(source_of("erasure.webhook_secret")),
             message: "not a Standard Webhooks secret (whsec_ followed by base64)".into(),
         });
     }
@@ -452,7 +487,7 @@ pub fn cross_check(r: &Resolved) -> Vec<ConfigProblem> {
             message: "must be a share above 0 and at most 1, such as 0.5".into(),
         }),
     }
-    let sends = !webhooks.is_empty() || !market_hooks.is_empty();
+    let sends = !webhooks.is_empty() || !markets.is_empty() || !erasure_hooks.is_empty();
     let source = r.text("events.source");
     if !source.is_empty() && !events::is_uri(&source) {
         problems.push(ConfigProblem {
@@ -510,6 +545,104 @@ pub fn list(r: &Resolved, key: &str) -> Vec<String> {
         .collect()
 }
 
+/// The `domain=value` entries of `key`, domains lower-cased; an entry without `=` is a problem.
+fn pairs(r: &Resolved, key: &str) -> (Vec<(String, String)>, Vec<String>) {
+    let mut out = Vec::new();
+    let mut bad = Vec::new();
+    for entry in list(r, key) {
+        match entry.split_once('=') {
+            Some((d, v)) if !d.trim().is_empty() && !v.trim().is_empty() => {
+                out.push((d.trim().to_ascii_lowercase(), v.trim().to_owned()));
+            }
+            // A secret entry is never echoed.
+            _ => bad.push(entry),
+        }
+    }
+    (out, bad)
+}
+
+/// The grid operators' markets from `flex.markets` and `flex.market_secrets`, one receiver each
+/// with the secret its operator issued (028/SR-001, SR-002), and every problem with them.
+#[must_use]
+pub fn market_receivers(r: &Resolved) -> (Vec<pager::Receiver>, Vec<ConfigProblem>) {
+    let source_of = |key: &str| {
+        r.entries()
+            .find(|e| e.key == key)
+            .map(|e| e.source.clone())
+            .unwrap_or(Source::Default)
+    };
+    let problem = |key: &str, message: String| ConfigProblem {
+        key: key.into(),
+        source: Some(source_of(key)),
+        message,
+    };
+    let mut problems = Vec::new();
+    let (urls, bad_urls) = pairs(r, "flex.markets");
+    let (secrets, bad_secrets) = pairs(r, "flex.market_secrets");
+    for entry in bad_urls {
+        problems.push(problem("flex.markets", format!("{entry:?} is not domain=URL, e.g. dso.example=https://market.dso.example/api/v1/events")));
+    }
+    if !bad_secrets.is_empty() {
+        problems.push(problem(
+            "flex.market_secrets",
+            "every entry must be domain=whsec_…".into(),
+        ));
+    }
+    let mut receivers = Vec::new();
+    for (domain, url) in &urls {
+        if domain.parse::<uftp::InternetDomain>().is_err() {
+            problems.push(problem(
+                "flex.markets",
+                format!("{domain:?} is not a UFTP domain such as dso.example"),
+            ));
+        }
+        if urls.iter().filter(|(d, _)| d == domain).count() > 1 {
+            problems.push(problem("flex.markets", format!("{domain} is named twice")));
+        }
+        if urls.iter().filter(|(_, u)| u == url).count() > 1 {
+            problems.push(problem(
+                "flex.markets",
+                format!(
+                    "{} is the market of two operators; each operator has its own",
+                    pager::redact(url)
+                ),
+            ));
+        }
+        if let Some(message) = pager::url_problem(url) {
+            problems.push(problem("flex.markets", message));
+        }
+        match secrets.iter().find(|(d, _)| d == domain) {
+            None => problems.push(problem("flex.market_secrets", format!("no secret for {domain}: add {domain}=whsec_… with the secret its operator issued"))),
+            Some((_, secret)) if standardwebhooks::Webhook::new(secret).is_err() => {
+                problems.push(problem("flex.market_secrets", format!("the secret for {domain} is not a Standard Webhooks secret (whsec_ followed by base64)")));
+            }
+            Some((_, secret)) => receivers.push(pager::Receiver {
+                url: url.clone(),
+                secret: secret.clone(),
+                audience: pager::Audience::market(domain),
+            }),
+        }
+    }
+    for (domain, secret) in &secrets {
+        if !urls.iter().any(|(d, _)| d == domain) {
+            problems.push(problem(
+                "flex.market_secrets",
+                format!("a secret for {domain}, which flex.markets does not name"),
+            ));
+        }
+        if secrets.iter().filter(|(_, s)| s == secret).count() > 1 {
+            problems.push(problem(
+                "flex.market_secrets",
+                format!(
+                    "{domain} shares its secret with another market; each operator issues its own"
+                ),
+            ));
+        }
+    }
+    problems.dedup();
+    (receivers, problems)
+}
+
 /// The webhook URLs configured in `alarms.webhooks`.
 #[must_use]
 pub fn webhook_urls(r: &Resolved) -> Vec<String> {
@@ -531,8 +664,8 @@ pub const SANDBOX_DOMAIN: &str = "aggregator.sandbox.example";
 /// in `alarms`' journal what it owes (027) and is resumed from it here.
 ///
 /// # Errors
-/// An outbox that cannot be built (a bad URL or secret), or `events.webhooks` outside scenario
-/// mode without `journal.path` (027/SR-001).
+/// An outbox that cannot be built (a bad URL or secret), or receivers outside scenario mode
+/// without `journal.path` (027/SR-001).
 pub fn market_parts(
     r: &Resolved,
     portfolio: &Arc<flexpool_portfolio::Portfolio>,
@@ -541,25 +674,28 @@ pub fn market_parts(
     sandbox: bool,
 ) -> Result<MarketParts, String> {
     let source = event_source(r);
-    let hooks = list(r, "events.webhooks");
-    let (pager, outbox) = if hooks.is_empty() {
+    let mut receivers = market_receivers(r).0;
+    receivers.extend(pager::Receiver::each(
+        &list(r, "erasure.webhooks"),
+        &r.text("erasure.webhook_secret"),
+        &pager::Audience::Erasure,
+    ));
+    let (pager, outbox) = if receivers.is_empty() {
         (None, None)
     } else {
         let alarms = alarms
             .filter(|a| sandbox || a.journal_path().is_some())
             .ok_or(
-                "events.webhooks needs journal.path: what the market sends must survive a restart",
+                "flex.markets and erasure.webhooks need journal.path: what is sent must survive a restart",
             )?;
         let pager = pager::Pager::new(pager::PagerConfig {
-            urls: hooks,
-            secret: r.text("events.webhook_secret"),
+            receivers,
             max_priority: 3,
             desk_url: None,
             sandbox,
             source: source.clone(),
             durable: true,
-        })
-        .map_err(|e| e.replace("alarms.webhook_secret", "events.webhook_secret"))?;
+        })?;
         let outbox = outbox::Outbox::new(Arc::clone(&pager), alarms);
         (Some(pager), Some(outbox))
     };
@@ -682,6 +818,7 @@ pub fn router(config: &ServiceConfig, parts: Parts<'_>) -> Router {
                     Arc::clone(&plans),
                     Arc::clone(a),
                     Arc::clone(t),
+                    controls::Access::of(&config.auth),
                 )));
             }
             app = app.merge(plan::routes(plans));

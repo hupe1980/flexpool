@@ -33,7 +33,7 @@ second implementation that could drift.
 | Portfolio | `get_portfolio`, `list_assets`, `get_asset`, `get_live_totals` |
 | Alarms | `list_alarms`, `get_handover` |
 | Plan | `get_day_ahead_plan`, `explain_plan_step`, `get_price_forecast` |
-| Book | `get_book`, `get_delivery` |
+| Book | `get_book`, `get_delivery`, `get_trading_controls` |
 | Flexibility market | `list_flex_requests`, `list_flex_offers`, `list_flex_orders`, `list_flex_settlements`, `list_flex_deliveries` |
 | Data protection | `list_erasures` |
 

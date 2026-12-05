@@ -80,6 +80,16 @@ export type AlarmView = {
   action: TextView;
 };
 
+/** What the plan may choose from. */
+export type AlgorithmView = {
+  /** Forecast models. */
+  models: string[];
+  /** Risk settings. */
+  risks: string[];
+  /** The rule packs' fingerprint (`sha256:…`). */
+  rules: string;
+};
+
 /** `GET /api/v1/assets/{id}`. */
 export type AssetDetailView = {
   /** The asset. */
@@ -153,6 +163,25 @@ export type AssetTelemetryView = {
   recent: RecentView[];
 };
 
+/** One auction of a pool's position. */
+export type AuctionView = {
+  /** `da` or `ida1`. */
+  auction: string;
+  /** MWh bought. */
+  bought_mwh: number;
+  /** MWh sold. */
+  sold_mwh: number;
+  /** Paper result, €. */
+  pnl: number;
+  /** Orders filled. */
+  filled: number;
+  /** Orders released. */
+  orders: number;
+};
+
+/** Whom a delivery is for, as the desk shows it (028). */
+export type AudienceKind = "alarms" | "market" | "erasure";
+
 /** One pool's backtest. */
 export type BacktestPoolView = {
   /** Pool id. */
@@ -205,6 +234,7 @@ export type BookView = {
   release?: null | ReleaseView;
   /** After publication: positions from the released orders. */
   positions: PositionView[];
+  ida1?: null | IdaView;
 };
 
 /** A pre-trade check. */
@@ -287,6 +317,43 @@ export type ConnectionView = {
   errors: ErrorView[];
 };
 
+/** Where a control sits between the plan and the market. */
+export type ControlGroup = "algorithm" | "pre-trade" | "kill-switch" | "release" | "monitoring" | "records" | "access";
+
+/** Whether a control acts. */
+export type ControlStatus = "gap" | "in-force";
+
+/** Every control, gaps first, with their fingerprint. */
+export type ControlsView = {
+  /** flexpool's version. */
+  version: string;
+  /** Scenario mode: the controls of a sandbox. */
+  sandbox: boolean;
+  /** The delivery day whose rules apply. */
+  day: string;
+  /** SHA-256 over every control's id, status and values and the algorithm (`sha256:…`): equal
+on every read until a control changes; recorded with each release (029-trading-controls/SR-003). */
+  fingerprint: string;
+  /** What the plan may choose from. */
+  algorithm: AlgorithmView;
+  /** The controls, gaps first. */
+  controls: ControlView[];
+};
+
+/** One control. */
+export type ControlView = {
+  /** Stable id, e.g. `order-size`; the desk words it. */
+  id: string;
+  /** Where it sits. */
+  group: ControlGroup;
+  /** In force, or a gap. */
+  status: ControlStatus;
+  /** The settings and rules it depends on. */
+  settings: SettingView[];
+  /** Tests in this repository that prove it. */
+  evidence: string[];
+};
+
 /** Unacknowledged alarms per priority. */
 export type CountsView = {
   /** P1. */
@@ -353,6 +420,9 @@ export type Delivery = {
   url: string;
   /** The receiver's key, as the journal names it. */
   receiver: string;
+  audience?: null | AudienceKind;
+  /** For a market: the grid operator's UFTP domain. */
+  operator?: string | null;
   /** Recorded in the journal (the market's outbox) rather than only held in memory. */
   durable: boolean;
   /** Status. */
@@ -461,6 +531,11 @@ export type FlexOfferView = {
   /** When it was sent. */
   sent_at?: string | null;
   prognosis?: null | PrognosisRef;
+  /** The grid operator it is for: the UFTP domain of the document's recipient. */
+  recipient: string;
+  /** Whether that operator's market is configured (`flex.markets`), so a send can leave; a
+draft for an operator without one is refused with `409`. Always true in the sandbox. */
+  market_configured: boolean;
   /** The share of the wanted deviation offered, in 64ths (64: all of it). */
   share: number;
   /** How the offer splits across the batteries, proven by `flexibility::pool::check_split`. */
@@ -575,6 +650,16 @@ export type ForecastView = {
   models: string[];
 };
 
+/** A range of gains, €. */
+export type GainView = {
+  /** Mean over the scenarios. */
+  expected: number;
+  /** 10 % quantile. */
+  p10: number;
+  /** 90 % quantile. */
+  p90: number;
+};
+
 /** The kill switch. */
 export type HaltView = {
   /** Trading is halted. */
@@ -618,6 +703,86 @@ export type Health = {
   version: string;
   /** Service name. */
   service: string;
+};
+
+/** One pool's IDA1 change. */
+export type IdaPoolView = {
+  /** Pool id. */
+  pool: string;
+  /** Pool name. */
+  name: string;
+  /** Orders of the change. */
+  orders: number;
+  /** Energy of the change, MWh. */
+  mwh: number;
+  /** Gain of the re-plan over keeping the day-ahead position. */
+  gain: GainView;
+  /** The expected gain is below the threshold: the pool keeps its position. */
+  kept: boolean;
+};
+
+/** An IDA1 release. */
+export type IdaReleaseRequest = {
+  /** Delivery day (default: the replayed day). */
+  day?: string | null;
+};
+
+/** The IDA1 release of a day. */
+export type IdaReleaseView = {
+  /** Released at. */
+  at: string;
+  /** Released by. */
+  by: string;
+  /** SHA-256 of the change. */
+  digest: string;
+  /** Orders. */
+  orders: number;
+  /** Energy of the orders, MWh. */
+  mwh: number;
+  /** Worst-case purchase, €. */
+  buy_eur: number;
+  /** Withdrawn by a halt at. */
+  withdrawn_at?: string | null;
+  /** Withdrawn by. */
+  withdrawn_by?: string | null;
+};
+
+/** *Recompute* of the IDA1 release. */
+export type IdaReplayView = {
+  /** The record's sequence number. */
+  seq: number;
+  /** The change's fingerprint then. */
+  digest_recorded: string;
+  /** Recomputed from the record and the day-ahead position, if it still can be. */
+  digest_recomputed?: string | null;
+  /** The change is the same. */
+  identical: boolean;
+};
+
+/** Where IDA1 stands for the day. */
+export type IdaState = "waiting" | "open" | "closed" | "unavailable";
+
+/** The first intraday auction of the day (030). */
+export type IdaView = {
+  /** The IDA1 gate (RFC 3339). */
+  gate: string;
+  /** Where it stands. */
+  state: IdaState;
+  /** Why IDA1 is unavailable. */
+  reason?: string | null;
+  /** The re-plan's decision instant: the day-ahead publication. */
+  issued_at?: string | null;
+  /** The least expected gain per pool to trade, €. */
+  min_gain_eur: number;
+  /** The change per pool. */
+  pools: IdaPoolView[];
+  /** The pre-trade checks on the position after IDA1. */
+  checks: CheckView[];
+  /** Every check passes, the gate is open and there are orders. */
+  can_release: boolean;
+  release?: null | IdaReleaseView;
+  /** The IDA1 results are known. */
+  published: boolean;
 };
 
 /** A battery not following its setpoint now. */
@@ -753,7 +918,11 @@ export type NominationView = {
   resolution: string;
   /** Values per series: 92, 96 or 100. */
   quarters: number;
-  /** The release the values come from; a new digest is a revision. */
+  /** `sha256:` over the day, the quarters and per pool its route and both series: equal on every
+read of one release, different when anything nominated changes. An equal revision is a
+retry, a new one a revision. */
+  revision: string;
+  /** The release the values come from. */
   release: NominationRelease;
   /** Per pool. */
   pools: PoolNominationView[];
@@ -1020,6 +1189,10 @@ export type PositionView = {
   /** Orders released. */
   orders: number;
   route?: null | RouteView;
+  next_route?: null | RouteView;
+  /** Per auction: the day-ahead, and IDA1 once its results are known (030). The totals above are
+their sums. */
+  auctions: AuctionView[];
 };
 
 /** One day-ahead price. */
@@ -1213,6 +1386,21 @@ export type ReplayView = {
   digest_recomputed?: string | null;
   /** The orders are the same. */
   identical: boolean;
+  /** The routes' fingerprint recorded at release (none in a record from before 0.7). */
+  routes_recorded?: string | null;
+  /** The fingerprint of the portfolio's routes now, for the same pools. */
+  routes_current?: string | null;
+  /** Whether the portfolio still names the released routes. A difference is no failed replay:
+the release stays nominated as released, a change applies from the next one. */
+  routes_current_match: boolean;
+  /** The controls' fingerprint recorded at release (none in a record from before 0.7). */
+  controls_recorded?: string | null;
+  /** The controls' fingerprint now. */
+  controls_current: string;
+  /** Whether the controls in force now are the recorded ones. A difference is no failed
+replay: it says the documentation of that day differs from today's (029-trading-controls/SR-003). */
+  controls_current_match: boolean;
+  ida1?: null | IdaReplayView;
   /** What differs: `rules`, `forecast` (with the reason) or `orders`. */
   differences: string[];
 };
@@ -1304,6 +1492,14 @@ export type SettingsView = {
   round_trip_percent: number;
   /** Cost per MWh discharged, €/MWh. */
   cycle_cost: number;
+};
+
+/** One setting a control depends on, with its current value. */
+export type SettingView = {
+  /** The configuration key or rule id. */
+  key: string;
+  /** Its value now; a secret is `configured` or `not set`. */
+  value: string;
 };
 
 /** One battery's share of an offer. */

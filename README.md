@@ -73,10 +73,12 @@ nothing reaches a market until a person releases it. In German and English, ligh
 | 🔮 | **Forecast** | Day-ahead price quantiles, scored against published prices, with a place for your own model |
 | 🧮 | **Plan** | Scenarios and a storage optimiser with a risk knob: a schedule, water values and protective orders per battery pool |
 | 📒 | **Book** | Pre-trade checks, a release a person makes, a kill switch, positions and the Fahrplan nomination for mako |
+| 🔁 | **IDA1** | After the day-ahead results, the plan re-solved against them: per pool the change worth trading in the first intraday auction, checked on the position after it, released by a person and recomputable |
 | ⚡ | **Delivery** | The Fahrplan against measured power, the running quarter projected, and what to trade back |
 | 💬 | **Explanations** | *Why?* on every order from its facts; *Recompute* recomputes any release from its journal record |
+| 🛡️ | **Trading controls** | Every control between plan and market with its values now, gaps first, fingerprinted into each release and downloadable as REMIT Art. 5a documentation |
 | 🤝 | **Flexibility market** | UFTP 3.1 requests become offers built from the units behind a congestion point, delivered exactly as recorded across restarts; every settlement is recomputed before it is accepted |
-| 🔌 | **Interfaces** | REST with OpenAPI 3.1, CloudEvents with published schemas, Standard Webhooks, read-only MCP tools, W3C Trace Context |
+| 🔌 | **Interfaces** | REST with OpenAPI 3.1, CloudEvents with published schemas, Standard Webhooks, read-only MCP tools, W3C Trace Context, OpenTelemetry traces over OTLP |
 | 🔒 | **Data protection** | Personal data declared on every event; `erasure@1` acted on and confirmed truthfully |
 
 ## 🏗️ Workspace

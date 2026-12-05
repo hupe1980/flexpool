@@ -46,7 +46,8 @@ before), the price publication, the three intraday auctions. A move returns ever
 Market data is **bitemporal**: each price knows the interval it is about and the instant it became
 known. Asking for day-ahead prices before their publication answers
 [`425 not-yet-known`](@/problems/not-yet-known.md) with the publication time — the same rule every
-later decision is held to.
+later decision is held to. The synthetic market also generates **IDA1 prices** (the day-ahead
+price plus correlated noise), published 20 minutes after the IDA1 gate (`ida1.publication`).
 
 ```sh
 curl -s 'localhost:8380/api/v1/market/day-ahead/prices?day=2025-10-02'
