@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: docker build --build-arg DAEMON=flexpoold -t flexpoold:ci .
+      - run: docker build -f deploy/Dockerfile --build-arg DAEMON=flexpoold -t flexpoold:ci .
       - name: The image runs as non-root and has no shell (workspace/SR-005)
         run: |
           test "$(docker image inspect flexpoold:ci --format '{{.Config.User}}')" = "nonroot:nonroot"
