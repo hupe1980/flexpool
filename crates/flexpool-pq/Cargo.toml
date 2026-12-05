@@ -1,0 +1,28 @@
+[package]
+name        = "flexpool-pq"
+description = "flexpool prequalification: the TSOs' operating test (the double-peak curve) as a programme, a second-by-second battery response for rehearsals, and its evaluation as the German PQ conditions evaluate it. No I/O, no clock."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+publish     = true
+homepage.workspace = true
+documentation = "https://docs.rs/flexpool-pq"
+keywords    = ["energy", "balancing", "prequalification", "fcr", "afrr"]
+categories  = ["science", "simulation"]
+
+[dependencies]
+flexpool-core      = { workspace = true }
+flexpool-rules     = { workspace = true }
+flexpool-telemetry = { workspace = true }
+rust_decimal       = { workspace = true }
+serde              = { workspace = true }
+time               = { workspace = true }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[lints]
+workspace = true

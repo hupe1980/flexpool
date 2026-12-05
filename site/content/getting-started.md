@@ -7,12 +7,14 @@ description = "Run flexpoold in three minutes with Docker, then from source."
 
 ```sh
 git clone https://github.com/hupe1980/flexpool && cd flexpool
-docker compose up -d --wait
+just demo                 # docker compose -f deploy/compose.yaml up -d --build --wait
 curl -s localhost:8380/healthz
-# {"status":"ok","version":"0.7.0","service":"flexpoold"}
+# {"status":"ok","version":"0.8.0","service":"flexpoold"}
 ```
 
-The daemon listens on `127.0.0.1:8380` only. Every response carries an `x-request-id`; every error
+The stack runs both services: `flexpoold` on `127.0.0.1:8380` and the real-time core `flexrtd`
+as a group of three on `127.0.0.1:8390`–`8392` ([Real-time reserve](@/realtime.md)), on loopback only.
+Every response carries an `x-request-id`; every error
 is a [problem document](@/problems/_index.md) whose `type` links to the page that explains it.
 
 ```sh
@@ -20,7 +22,7 @@ curl -si localhost:8380/does-not-exist
 # HTTP/1.1 404 Not Found
 # content-type: application/problem+json
 # {"type":".../problems/not-found/","title":"Not found","status":404,"code":"not-found",...}
-docker compose down
+just demo-down            # docker compose -f deploy/compose.yaml down; -v also forgets the conduit's keys
 ```
 
 The demo stack replays a market day on a test clock — see [Sandbox and scenarios](@/sandbox.md).
@@ -32,7 +34,7 @@ The demo stack replays a market day on a test clock — see [Sandbox and scenari
 With Rust 1.100 and [`just`](https://just.systems):
 
 ```sh
-just run                 # flexpoold on 127.0.0.1:8380
+just dev                 # flexpoold on 127.0.0.1:8380
 just ci                  # the full gate
 ```
 
@@ -41,7 +43,7 @@ just ci                  # the full gate
 | Binary | What it does |
 |---|---|
 | `flexpoold` | The daemon: `flexpoold` (or `flexpoold serve`), `flexpoold check-config`, `flexpoold health` |
-| `flexpool` | Offline tools: `portfolio check`, `portfolio demo`, `scenario check`, `scenario run`, `alarms verify`, `alarms secret`, `token new`, `health` |
+| `flexpool` | Offline tools: `portfolio check`, `portfolio summary`, `portfolio demo`, `scenario check`, `scenario run`, `alarms verify`, `alarms secret`, `token new`, `health` |
 
 `just install` puts `flexpool` on your path. It reads files only and never starts the daemon.
 
@@ -55,6 +57,10 @@ every problem at once:
 flexpoold check-config --config flexpoold.example.toml
 FLEXPOOL_LOG_LEVEL=debug flexpoold check-config
 ```
+
+Every secret setting can also come from a file: `FLEXPOOL_<NAME>_FILE`, e.g.
+`FLEXPOOL_AUTH_TOKEN_HASHES_FILE=/run/secrets/tokens`, minus a trailing line break. Setting both
+forms is refused; `check-config` names the source, never the value.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -94,13 +100,14 @@ FLEXPOOL_LOG_LEVEL=debug flexpoold check-config
 | `erasure.webhook_secret` | — | Standard Webhooks secret signing them (secret) |
 | `plan.round_trip_percent` | `88` | Battery round-trip efficiency, 50–100 % ([Plan](@/plan.md#settings)) |
 | `plan.cycle_cost` | `0` | Cost per MWh discharged, 0–1,000 €/MWh |
+| `plan.ida_min_gain_eur` | `50` | Least expected gain per pool for an IDA1 change, € |
+| `plan.reserve_n_minus_1` | `on` | Reserve per direction at most the group's power without its largest battery |
+| `rt.signing_key` | — | Ed25519 key signing the plans `flexrtd` fetches (secret) ([Real-time reserve](@/realtime.md)) |
+| `rt.core_public_key` | — | `flexrtd`'s public key; its reports must verify against it |
 | `book.max_order_mw` | `0` | Pre-trade limit: largest order, MW (0: rated power) ([Book](@/book.md#limits)) |
 | `book.max_day_buy_eur` | `0` | Pre-trade limit: largest worst-case purchase per day, € (0: none) |
 
 Exit codes: `0` success · `1` unhealthy · `2` configuration problems · `3` the listen address is taken.
-
-A removed key is refused with the key that replaced it: `events.webhooks` is now `flex.markets`
-(per grid operator) and `erasure.webhooks`.
 
 ## Operations
 

@@ -4,7 +4,7 @@ description = "The flexpoold HTTP API: health, the OpenAPI 3.1 description and p
 +++
 
 The machine-readable description is served by every daemon at `/api/v1/openapi.json`
-(OpenAPI 3.1) and committed in the repository as `openapi/flexpoold.json`.
+(OpenAPI 3.1) and committed in the repository as `schemas/openapi/flexpoold.json`.
 
 | Method | Path | Answer |
 |---|---|---|
@@ -70,11 +70,19 @@ See [Plan](@/plan.md). Paper only.
 |---|---|---|
 | `GET` | `/api/v1/plan/day-ahead?day=&model=&risk=` | Per battery pool: schedule, state of charge, water values, protective limit orders, revenue across scenarios; `committed` from the gate on; `result` per pool once prices are published |
 | `GET` | `/api/v1/plan/day-ahead/backtest?model=&risk=` | The last 14 days with prices, each planned at its gate: paper, perfect foresight, capture per pool |
+| `GET` | `/api/v1/plan/day-ahead/why?pool=&start=` | The facts and binding limits behind one unit ([Explanations](@/explanations.md)) |
+| `GET` | `/api/v1/plan/day-ahead/what-if?pool=&start=&change=` | The pool re-solved with one changed setting ([Explanations](@/explanations.md)) |
 
 ## Book
 
-See [Book](@/book.md): pre-trade checks, release, the kill switch, positions, the Fahrplan CSV and the nomination
-under `/api/v1/book/…`. Actions take JSON only.
+See [Book](@/book.md): pre-trade checks, the day-ahead, balancing and IDA1 releases, replays, the
+kill switch, positions, the Fahrplan CSV, the nomination and the trading controls under
+`/api/v1/book/…`. Actions take JSON only.
+
+## Prequalification and real time
+
+See [Prequalification](@/pq.md#api) (`/api/v1/pq/…`) and [Real-time reserve](@/realtime.md#api)
+(`/api/v1/rt/…`).
 
 ## Events and the flexibility market
 

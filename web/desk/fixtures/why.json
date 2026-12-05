@@ -1,0 +1,62 @@
+{
+  "day": "2025-10-02",
+  "pool": "nord",
+  "name": "Pool Nord",
+  "start": "2025-10-02T16:30:00Z",
+  "minutes": 15,
+  "order": {
+    "side": "sell",
+    "mw": "45.8",
+    "limit": "109.68"
+  },
+  "quantiles": [122.26, 129.76, 145.01, 159.21, 163.45],
+  "low": 109.68,
+  "high": 175.21,
+  "expected_price": 143.67,
+  "water_value": 133.51,
+  "eta_charge": 0.9381,
+  "eta_discharge": 0.9381,
+  "cycle_cost": 0.0,
+  "soc_before_pct": 90.0,
+  "soc_after_pct": 76.61,
+  "charge_mw": 0.0,
+  "discharge_mw": 45.82,
+  "power_mw": 45.82,
+  "what_ifs": ["risk:neutral", "risk:cautious"],
+  "binding": ["power"],
+  "rules": [
+    {
+      "id": "da.mtu",
+      "clause": "15-minute market time unit from delivery day 2025-10-01",
+      "source": "15-minute products live on EPEX SPOT Day-Ahead markets",
+      "url": "https://www.epexspot.com/en/news/15-minute-products-live-epex-spot-day-ahead-markets"
+    },
+    {
+      "id": "da.gate",
+      "clause": "Order book closes 12:00 CET/CEST on the day before delivery",
+      "source": "15-minute products live on EPEX SPOT Day-Ahead markets",
+      "url": "https://www.epexspot.com/en/news/15-minute-products-live-epex-spot-day-ahead-markets"
+    },
+    {
+      "id": "da.price-limits",
+      "clause": "Harmonised clearing price range, reference values",
+      "source": "ACER Decision 02/2026 on the harmonised maximum and minimum clearing price for SDAC",
+      "url": "https://www.acer.europa.eu/documents/individual-decisions"
+    },
+    {
+      "id": "da.volume-granularity",
+      "clause": "Order volume step 0.1 MW; offers rounded toward zero",
+      "source": "EPEX SPOT Day-Ahead market: order granularity and results publication",
+      "url": "https://www.epexspot.com/en/tradingproducts"
+    },
+    {
+      "id": "da.price-granularity",
+      "clause": "Price step 0.01 EUR/MWh",
+      "source": "EPEX SPOT Day-Ahead market: order granularity and results publication",
+      "url": "https://www.epexspot.com/en/tradingproducts"
+    }
+  ],
+  "model": "blend",
+  "risk": "balanced",
+  "issued_at": "2025-10-01T05:00:00Z"
+}

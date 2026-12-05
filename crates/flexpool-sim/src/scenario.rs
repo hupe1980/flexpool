@@ -20,9 +20,14 @@
 //! min_kw           = -400                 # the requested band, one direction
 //! max_kw           = -100
 //! dispute_isp      = 72                   # optional: the operator settles this quarter differently
+//! [[tso_gap]]                             # optional, any number: the TSO's aFRR setpoint for a
+//! group = "nord-rg1"                      # reserve group is missing (the real-time plane)
+//! from  = "2025-10-02T20:10:00+02:00"
+//! to    = "2025-10-02T20:10:45+02:00"
 //! ```
 //!
-//! Whether a fault's asset exists is checked against the portfolio by the caller.
+//! Whether a fault's asset or a gap's reserve group exists is checked against the portfolio by the
+//! caller.
 
 use std::path::PathBuf;
 
@@ -71,6 +76,19 @@ pub struct Scenario {
     pub faults: Vec<Fault>,
     /// A grid operator that asks for flexibility, orders and settles on the test clock.
     pub dso: Option<Dso>,
+    /// Seconds without the TSO's aFRR setpoint, in file order.
+    pub tso_gaps: Vec<TsoGap>,
+}
+
+/// A gap in the TSO's aFRR setpoint for one reserve group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TsoGap {
+    /// The reserve group.
+    pub group: String,
+    /// Start, Unix seconds (inclusive).
+    pub from: i64,
+    /// End, Unix seconds (exclusive).
+    pub to: i64,
 }
 
 /// A simulated grid operator: one request for a band of deviation behind a congestion point.
@@ -109,6 +127,14 @@ struct Raw {
     clock: Option<RawClock>,
     fault: Option<Vec<RawFault>>,
     dso: Option<RawDso>,
+    tso_gap: Option<Vec<RawGap>>,
+}
+
+#[derive(Deserialize)]
+struct RawGap {
+    group: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -144,7 +170,10 @@ struct RawClock {
 }
 
 const KNOWN: &[(&str, &[&str])] = &[
-    ("", &["name", "day", "market", "clock", "fault", "dso"]),
+    (
+        "",
+        &["name", "day", "market", "clock", "fault", "dso", "tso_gap"],
+    ),
     ("market", &["source", "seed", "file", "history_days"]),
     ("clock", &["start", "end"]),
     (
@@ -186,6 +215,47 @@ fn unknown_keys(table: &toml::Table) -> Vec<ScenarioProblem> {
             if !["asset", "kind", "from", "to"].contains(&key.as_str()) {
                 out.push(problem(&format!("fault[{}].{key}", i + 1), "unknown key"));
             }
+        }
+    }
+    let gaps = table.get("tso_gap").and_then(toml::Value::as_array);
+    for (i, g) in gaps.into_iter().flatten().enumerate() {
+        for key in g.as_table().into_iter().flat_map(toml::Table::keys) {
+            if !["group", "from", "to"].contains(&key.as_str()) {
+                out.push(problem(&format!("tso_gap[{}].{key}", i + 1), "unknown key"));
+            }
+        }
+    }
+    out
+}
+
+fn gaps(raw: Vec<RawGap>, problems: &mut Vec<ScenarioProblem>) -> Vec<TsoGap> {
+    let mut out = Vec::new();
+    for (i, g) in raw.into_iter().enumerate() {
+        let at = |k: &str| format!("tso_gap[{}].{k}", i + 1);
+        let group = g.group.filter(|s| !s.trim().is_empty());
+        if group.is_none() {
+            problems.push(problem(&at("group"), "required: a reserve group id"));
+        }
+        let mut when = |k: &str, v: Option<String>| match v {
+            Some(s) => instant(&at(k), &s, problems),
+            None => {
+                problems.push(problem(&at(k), "required"));
+                None
+            }
+        };
+        let (from, to) = (when("from", g.from), when("to", g.to));
+        if let (Some(from), Some(to)) = (from, to)
+            && to <= from
+        {
+            problems.push(problem(&at("to"), "must be after from"));
+            continue;
+        }
+        if let (Some(group), Some(from), Some(to)) = (group, from, to) {
+            out.push(TsoGap {
+                group,
+                from: from.unix_timestamp(),
+                to: to.unix_timestamp(),
+            });
         }
     }
     out
@@ -477,6 +547,7 @@ impl Scenario {
             .as_deref()
             .and_then(|s| instant("clock.end", s, &mut problems));
         let faults = faults(raw.fault.unwrap_or_default(), &mut problems);
+        let tso_gaps = gaps(raw.tso_gap.unwrap_or_default(), &mut problems);
         let (Some(business), Some(market)) = (business, market) else {
             return Err(problems);
         };
@@ -506,6 +577,7 @@ impl Scenario {
             end,
             faults,
             dso,
+            tso_gaps,
         })
     }
 }

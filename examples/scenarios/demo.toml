@@ -1,0 +1,52 @@
+# The demo day: the first full week of the 15-minute day-ahead market, synthetic prices.
+# Validate:  flexpool scenario check examples/scenarios/demo.toml
+# Replay:    flexpool scenario run examples/scenarios/demo.toml
+name = "demo"
+day  = "2025-10-02"
+
+[market]
+source = "synthetic"   # deterministic for the seed; use source = "file" + file = "…csv" for real data
+seed   = 7
+
+[clock]
+start = "2025-10-01T07:00:00+02:00"   # an hour before the FCR gate, five before the day-ahead
+
+# Disturbed assets, so Lage, Anlagen, Integrationen and the delivery have something to say.
+# Check against the portfolio:  flexpool scenario check examples/scenarios/demo.toml --portfolio examples/portfolios/demo
+[[fault]]
+asset = "home-nord-00008-ev"          # a wallbox loses its connection over lunch
+kind  = "offline"
+from  = "2025-10-01T11:30:00+02:00"
+to    = "2025-10-01T13:30:00+02:00"
+
+[[fault]]
+asset = "pv-sued-1"                   # the park's meter freezes after the day-ahead gate
+kind  = "stuck"
+from  = "2025-10-01T12:05:00+02:00"
+to    = "2025-10-01T15:00:00+02:00"
+
+# On the delivery day a battery trips during the evening discharge: online and reporting, but 0 kW.
+# Release the plan in Buch, advance into the evening: Lieferung shows the shortfall, Meldungen the alarm.
+[[fault]]
+asset = "bess-kiel-1"
+kind  = "tripped"
+from  = "2025-10-02T18:45:00+02:00"
+to    = "2025-10-02T19:30:00+02:00"
+
+# The TSO's aFRR setpoint for RG Nord 1 is missing for 45 s during the evening. flexrtd, the
+# real-time plane, ramps the reserve to 0 after 30 s and asks the operator to call the TSO.
+[[tso_gap]]
+group = "nord-rg1"
+from  = "2025-10-02T20:10:00+02:00"
+to    = "2025-10-02T20:10:45+02:00"
+
+# The grid operator in the north asks the homes' batteries for less consumption in the evening
+# peak of the delivery day. Answer it in Flexibilität; it orders what you send and settles after
+# delivery, counting ISP 72 differently so the dispute can be seen.
+[dso]
+congestion_point = "ea1.2026-11.netz-nord.example:cp-hh-nord"
+request_at       = "2025-10-01T16:00:00+02:00"
+isps             = [69, 76]                  # 17:00–19:00
+min_kw           = -600
+max_kw           = -200
+dispute_isp      = 72

@@ -4,15 +4,19 @@ description = "Zwischen Plan und Markt: Vorhandelsprüfungen, die Freigabe mit P
 +++
 
 Der Plan sagt, was gut zu tun wäre. Im Buch entscheidet ein Mensch: die Prüfungen, die Freigabe, der
-Kill-Switch — und nach der Auktion, was gekauft und verkauft wurde. Noch geht nichts an einen Markt;
-die Freigabe ist der Datensatz, den ein Marktzugang senden wird.
+Kill-Switch — und nach der Auktion, was gekauft und verkauft wurde. Nichts geht an einen Markt: Die
+Freigabe ist ein Journaleintrag.
 
 ## Im Desk
 
-{{ <screenshot view="book" alt="Buch während der Lieferung: die Freigabe von 68 Geboten mit Prüfsumme, die Positionen nach der Auktion je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde." eager={true} lang="de" /> }}
+{{ <screenshot view="book" alt="Buch während der Lieferung: die bezuschlagte Regelleistung auf eine Zeile gefaltet, die Day-Ahead-Freigabe von 76 Geboten mit Prüfsumme, die Positionen nach der Auktion je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde." eager={true} lang="de" /> }}
 
 *Buch* (<kbd>g</kbd> <kbd>b</kbd>):
 
+- **Regelleistung** — vor dem Day-Ahead die FCR- und aFRR-Leistungsgebote je Pool und
+  4-Stunden-Block: MW, Leistungspreis, wie oft dieser Preis bisher bezuschlagt worden wäre, der
+  aFRR-Arbeitspreis und je Block, wie viel der erlaubten Leistung je Richtung gebunden ist. Nach den
+  Ergebnissen zeigt jedes Gebot seinen Zuschlag ([Regelleistung](#regelleistung-fcr-und-afrr)).
 - **Vorhandelsprüfungen** für den in *Plan* gewählten Plan (Modell und Risiko): größtes Gebot,
   höchster Einkauf am Tag, Limits innerhalb der Preisgrenzen, Gebote auf den Marktzeiteinheiten des
   Tages, Gate noch offen, Handel nicht angehalten. Jede mit Wert und Grenze.
@@ -55,6 +59,8 @@ Kontrolle.
 |---|---|---|
 | `GET` | `/api/v1/book/day-ahead?day=&model=&risk=` | Halt, Prüfungen für diesen Plan, die Freigabe, Positionen nach der Veröffentlichung |
 | `POST` | `/api/v1/book/day-ahead/release` | `{day, model, risk}` → freigegeben, oder [`409 conflict`](@/problems/conflict.de.md) mit Halt, Gate oder verletzter Prüfung |
+| `POST` | `/api/v1/book/balancing/release` | `{day, model, risk}` → die Gebote mit offenem Gate freigegeben, oder [`409 conflict`](@/problems/conflict.de.md) mit früherer Freigabe, Halt, beiden Gates vorbei oder verletzter Prüfung |
+| `GET` | `/api/v1/book/balancing/replay?day=` | Die Regelleistungsfreigabe aus ihrem Journal-Eintrag nachgerechnet: `identical` und beide Prüfsummen |
 | `POST` | `/api/v1/book/intraday/release` | `{day}` → die IDA1-Änderung freigegeben, oder [`409 conflict`](@/problems/conflict.de.md) mit fehlender Day-Ahead-Freigabe, früherer IDA1-Freigabe, Halt, Gate oder verletzter Prüfung |
 | `GET` | `/api/v1/book/halt` | `{halted, since, by, reason}` |
 | `POST` | `/api/v1/book/halt` · `/api/v1/book/resume` | `{reason}` (1–500 Zeichen) |
@@ -62,6 +68,34 @@ Kontrolle.
 | `GET` | `/api/v1/book/day-ahead/schedule.csv?day=` | Der Fahrplan: `pool,start_utc,end_utc,mw` je Viertelstunde, Verkauf positiv; `425` vor der Veröffentlichung |
 | `GET` | `/api/v1/book/day-ahead/nomination?day=` | Die Nominierung für mako: je Pool die Route und ganze kW je Viertelstunde und Richtung |
 | `GET` | `/api/v1/book/controls?day=` | Jede Kontrolle mit ihren Werten jetzt, Lücken zuerst, und ihr Fingerabdruck ([Handelskontrollen](@/controls.de.md)) |
+
+## Regelleistung: FCR und aFRR
+
+Die Leistungsauktionen schließen vor dem Day-Ahead: FCR um 08:00, aFRR um 09:00 am Vortag, in sechs
+4-Stunden-Produkten. Jeder Pool mit einer [Reservegruppe](@/portfolio.de.md) aus Batterien bietet
+aus demselben Speicherplan wie seine Energie:
+
+- **Mit dem Energieplan gewählt.** Der Optimierer wägt jedes MW Reserve gegen den mittleren
+  bisherigen Grenzpreis ab, in ganzen MW. Die Leistung für die Reserve bleibt in ihrer Richtung frei,
+  ihre Energie bleibt im Speicher, wie es die PQ-Bedingungen der ÜNB verlangen: 20 Minuten
+  FCR-Leistung auf jeder Seite des Ladestands (ihre Gleichungen 3.7 und 3.8), 60 Minuten aFRR-Leistung.
+- **Bepreist nach dem, was sie kostet.** Was ein MW mehr Reserve den Energieplan kostet, ist die
+  Untergrenze des Gebots. FCR ist pay-as-cleared und bietet diese Kosten. aFRR ist pay-as-bid und
+  bietet den Preis, der gegen die bisherigen Grenzpreise am meisten verdient hätte. Der
+  aFRR-Arbeitspreis folgt aus den Wasserwerten des Blocks.
+- **Besichert.** Je Richtung höchstens die Leistung der Reservegruppe ohne ihre größte Batterie
+  (N-1), FCR höchstens 80 % der Batterieleistung. Eine Gruppe mit nur einer Batterie bietet unter
+  N-1 nichts, und die Karte sagt das.
+- **Einmal freigegeben, durch einen Menschen.** *Gebote freigeben* umfasst die Produktfamilien,
+  deren Gate noch offen ist, nach jeder Prüfung. Der Journal-Eintrag `released-balancing` trägt
+  jede Eingabe, die das Nachrechnen braucht. Ein Halt vor einem Gate zieht diese Familie zurück.
+- **Im Day-Ahead gehalten.** Bis zu den Ergebnissen hält der Day-Ahead-Plan alle freigegebene
+  Reserve frei, danach nur die bezuschlagten MW. Die Day-Ahead-Freigabe hält die Reserve fest, die
+  sie freigehalten hat (`reserve.<pool>=…`), damit ihr Nachrechnen dieselbe hält.
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `plan.reserve_n_minus_1` | `on` | Reserve je Richtung höchstens die Leistung der Gruppe ohne ihre größte Batterie |
 
 ## IDA1: die erste Intraday-Auktion
 
@@ -100,32 +134,32 @@ Reihen ganzer kW, nie negativ:
 | `sell_kw` | `balance_group` (der Pool) | `counterparty` |
 | `buy_kw` | `counterparty` | `balance_group` |
 
-ESS-Sender ist `balance_group`, Empfänger `tso`, Gebiet `control_area`, AS4-Empfänger `tso_mp_id`.
+ESS-Sender ist `sender`, Empfänger `tso`, Gebiet `control_area`, AS4-Empfänger `tso_mp_id`.
 Beide Dateien kommen aus denselben Viertelstunden; `sell_kw − buy_kw` ist die MW der CSV in kW. Ein
 Pool mit `"route": null` kann nicht nominiert werden.
 
 ### Eine Nominierung, die nicht wandert
 
-Was mako sendet, darf sich unter ihm nicht ändern. Die Freigabe **friert deshalb die
-[Route](@/portfolio.de.md) jedes Pools ein** — Bilanzkreis, Gegenpartei, Gebiet, ÜNB —, und der
-Journaleintrag trägt sie mit ihrem SHA-256 (`routes=sha256:…`). Ein nach der Freigabe geändertes
-Portfolio ändert die nächste Freigabe, nie diese: *Buch* markiert einen solchen Pool mit *Route
-geändert seit Freigabe* und zeigt die neue Route als die *Ab der nächsten Freigabe*; die Positionen
-tragen sie als `next_route`.
+Die Freigabe friert die [Route](@/portfolio.de.md) jedes Pools ein (Sender, Bilanzkreis,
+Gegenpartei, Gebiet, ÜNB) und schreibt sie mit ihrem SHA-256 ins Journal (`routes=sha256:…`). Eine
+spätere Portfolioänderung gilt ab der nächsten Freigabe: *Buch* markiert den Pool mit *Route
+geändert seit Freigabe*, die Positionen tragen sie als `next_route`.
 
 | Feld | Bedeutet |
 |---|---|
 | `revision` | SHA-256 über den Tag, seine Viertelstunden und je Pool die Kennung, die eingefrorene Route und beide Reihen. Bei jedem Lesen einer Freigabe gleich: mako behandelt eine gleiche Revision als Wiederholung und sendet eine neue, wenn sie sich ändert |
 | `release.digest` | Der SHA-256 der Gebote, wie bei der Freigabe festgehalten |
 
-Eine Freigabe überlebt einen Neustart: Mit `journal.path` stellt flexpoold die letzte Freigabe jedes
-jüngsten Tages beim ersten Lesen aus dem Journal wieder her — die Gebote aus dem Eintrag neu geplant
-und gegen seinen Digest geprüft, die Routen aus dem Eintrag genommen und gegen ihren Fingerabdruck
-geprüft —, sodass die Nominierung nach dem Neustart dieselbe Revision hat wie davor. *Nachrechnen*
-([Erklärungen](@/explanations.de.md)) meldet zusätzlich, ob das heutige Portfolio noch die
-festgehaltenen Routen hat; das ändert sein Urteil über die Gebote nicht.
+Mit `journal.path` überlebt eine Freigabe einen Neustart: Gebote und Routen werden aus dem Eintrag
+wiederhergestellt und gegen ihre Digests geprüft; die Nominierung behält ihre Revision.
 
 ## Lieferung
 
 Während des Liefertags zeigt *Buch* den Fahrplan gegen die gemessene Leistung der Batterien, die
 Abweichung und ihren Wert — siehe [Lieferung](@/delivery.de.md).
+
+## Regelleistung in Echtzeit
+
+Ist `rt.core_public_key` gesetzt, zeigt *Buch* auch, was der Echtzeitkern `flexrtd` mit der
+bezuschlagten aFRR macht, Sekunde für Sekunde, wie seine signierten Berichte es sagen. Die Karte zeigt
+nur an — siehe [Regelleistung in Echtzeit](@/realtime.de.md).

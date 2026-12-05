@@ -105,3 +105,68 @@ pub fn ida1(
         })
         .collect()
 }
+
+/// The products a balancing clearing price exists for, in this order: FCR, aFRR⁺, aFRR⁻.
+pub const CAPACITY_PRODUCTS: [&str; 3] = ["fcr", "afrr-pos", "afrr-neg"];
+
+/// The starts of the 4-hour balancing products of `day`: local 00:00, 04:00, … 20:00 (031). On a
+/// clock-change day the first product lasts 3 or 5 hours.
+#[must_use]
+pub fn blocks(day: &BusinessDay) -> Vec<OffsetDateTime> {
+    let mut out = Vec::with_capacity(6);
+    let mut start = day.start();
+    while start < day.end() {
+        let local = flexpool_core::calendar::to_berlin(start);
+        if local.minute() == 0
+            && local.hour().is_multiple_of(4)
+            && out.last().is_none_or(|l| *l != start)
+        {
+            out.push(start);
+        }
+        start += Duration::minutes(15);
+    }
+    out
+}
+
+/// The clearing capacity prices of `day` per block — FCR, aFRR⁺, aFRR⁻ in €/MW for the block —
+/// deterministic for `seed`: a day level, a daily shape (aFRR⁺ dearer in the evening, aFRR⁻ at
+/// midday, when solar pushes the system long) and noise, quantised and never negative. Synthetic: a
+/// stand-in for recorded regelleistung.net results.
+#[must_use]
+pub fn capacity(
+    day: &BusinessDay,
+    seed: u64,
+    price_step: Granularity,
+) -> Vec<(OffsetDateTime, [EurPerMwh; 3])> {
+    let mut rng = SplitMix64::new(
+        seed ^ u64::from(day.date().to_julian_day().unsigned_abs()) ^ 0xFC4A_FC4A_FC4A_FC4A,
+    );
+    let level = [
+        30.0 + 25.0 * rng.unit(),
+        22.0 + 26.0 * rng.unit(),
+        16.0 + 24.0 * rng.unit(),
+    ];
+    let starts = blocks(day);
+    starts
+        .iter()
+        .enumerate()
+        .map(|(i, start)| {
+            let end = starts.get(i + 1).copied().unwrap_or_else(|| day.end());
+            let hours = (end - *start).as_seconds_f64() / 3600.0;
+            let centre = f64::from(flexpool_core::calendar::to_berlin(*start).hour()) + 2.0;
+            let shape = [
+                1.0,
+                1.0 + 0.5 * bump(centre, 19.0, 3.0),
+                1.0 + 0.6 * bump(centre, 13.0, 3.0),
+            ];
+            let mut prices = [EurPerMwh::ZERO; 3];
+            for (k, p) in prices.iter_mut().enumerate() {
+                let v = level[k] * shape[k] * (0.75 + 0.5 * rng.unit()) * hours / 4.0;
+                *p = quantize(v.max(0.0), price_step)
+                    .map(|q| EurPerMwh::new(q.value))
+                    .unwrap_or(EurPerMwh::ZERO);
+            }
+            (*start, prices)
+        })
+        .collect()
+}

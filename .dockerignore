@@ -7,6 +7,6 @@ specs
 site/public
 **/*.log
 .env*
-desk/node_modules
-desk/dist
-desk/test-results
+web/desk/node_modules
+web/desk/dist
+web/desk/test-results

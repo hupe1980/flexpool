@@ -2,8 +2,8 @@
 //!
 //! Layers, later wins: defaults → TOML file → the conventional variables of [`ENV_ALIASES`]
 //! (`LOG_FORMAT`, `RUST_LOG`) → environment (`FLEXPOOL_` + the key upper-cased with `.` replaced
-//! by `_`). A [`RETIRED`] key is refused naming its replacement. Every value remembers its [`Source`]. Unknown file keys, unknown
-//! `FLEXPOOL_*` variables and invalid values are all collected into one list of
+//! by `_`); a secret also from `FLEXPOOL_<NAME>_FILE`. Every value remembers its [`Source`]. Unknown
+//! file keys, unknown `FLEXPOOL_*` variables and invalid values are all collected into one list of
 //! [`ConfigProblem`]s — an operator fixes a file once, not once per error.
 //!
 //! Settings marked secret are printed as [`REDACTED`] everywhere: in `check-config`, in `Debug`
@@ -24,39 +24,13 @@ pub const CONFIG_ENV: &str = "FLEXPOOL_CONFIG";
 
 const ENV_PREFIX: &str = "FLEXPOOL_";
 
+/// A secret setting's variable with this suffix names a file to read the secret from
+/// (`FLEXPOOL_AUTH_TOKEN_HASHES_FILE`); trailing line breaks are dropped.
+pub const FILE_SUFFIX: &str = "_FILE";
+
 /// The conventional variables read for a setting when its `FLEXPOOL_*` variable is not set
 /// (all-platforms §7): they override the file, and `FLEXPOOL_*` overrides them.
 pub const ENV_ALIASES: &[(&str, &str)] = &[("LOG_FORMAT", "log.format"), ("RUST_LOG", "log.level")];
-
-/// Settings that were removed, with what replaces them: naming one is refused with that hint
-/// rather than as an unknown setting, so an operator fixes an old file in one edit.
-pub const RETIRED: &[(&str, &str)] = &[
-    (
-        "events.webhooks",
-        "flex.markets (each grid operator's market) and erasure.webhooks (erasure confirmations)",
-    ),
-    (
-        "events.webhook_secret",
-        "flex.market_secrets (the secret each grid operator issued) and erasure.webhook_secret",
-    ),
-];
-
-/// The problem for an unknown `key` (a dotted key, or a `FLEXPOOL_*` variable).
-fn unknown(key: &str) -> String {
-    RETIRED
-        .iter()
-        .find(|(retired, _)| {
-            *retired == key
-                || format!(
-                    "{ENV_PREFIX}{}",
-                    retired.replace('.', "_").to_ascii_uppercase()
-                ) == key
-        })
-        .map_or_else(
-            || "unknown setting".to_owned(),
-            |(_, instead)| format!("removed: use {instead}"),
-        )
-}
 
 /// What a setting's value must look like.
 #[derive(Debug, Clone, Copy)]
@@ -374,7 +348,7 @@ pub fn resolve(
                                 );
                             }
                             None => problems.push(ConfigProblem {
-                                message: unknown(&key),
+                                message: "unknown setting".to_owned(),
                                 key,
                                 source: Some(Source::File(path.to_owned())),
                             }),
@@ -402,14 +376,41 @@ pub fn resolve(
         .filter(|(k, _)| k.starts_with(ENV_PREFIX) && k != CONFIG_ENV)
         .collect();
     env.sort();
-    for (var, value) in env {
+    for (var, value) in env.iter().cloned() {
+        // all-platforms §6: a secret also comes from a file (Docker and Kubernetes secrets).
+        let from_file = var
+            .strip_suffix(FILE_SUFFIX)
+            .and_then(|name| by_env.get(name).map(|s| (name.to_owned(), *s)))
+            .filter(|(_, s)| s.secret);
+        if let Some((name, setting)) = from_file {
+            if env.iter().any(|(k, _)| *k == name) {
+                problems.push(ConfigProblem {
+                    key: setting.key.to_owned(),
+                    source: Some(Source::Env(var)),
+                    message: format!("set {name} or {name}{FILE_SUFFIX}, not both"),
+                });
+                continue;
+            }
+            match std::fs::read_to_string(&value) {
+                Ok(secret) => {
+                    let secret = secret.trim_end_matches(['\n', '\r']).to_owned();
+                    values.insert(setting.key, (secret, Source::Env(var)));
+                }
+                Err(e) => problems.push(ConfigProblem {
+                    key: setting.key.to_owned(),
+                    source: Some(Source::Env(var)),
+                    message: format!("cannot read {value}: {}", e.kind()),
+                }),
+            }
+            continue;
+        }
         match by_env.get(&var) {
             Some(setting) => {
                 values.insert(setting.key, (value, Source::Env(var)));
             }
             None => problems.push(ConfigProblem {
                 key: var.clone(),
-                message: unknown(&var),
+                message: "unknown setting".to_owned(),
                 source: Some(Source::Env(var)),
             }),
         }

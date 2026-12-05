@@ -39,7 +39,7 @@ fn ascii(prefix: char, n: u64) -> String {
     }
 }
 
-/// A pool's Fahrplan route: fictitious Bilanzkreise and MP-ID with computed check characters,
+/// A pool's Fahrplan route: a fictitious sender, Bilanzkreise and MP-ID with computed check characters,
 /// in TenneT's control area (its public EIC codes, as in mako's examples).
 fn fahrplan(balance_group: &str) -> String {
     let eic = |prefix: &str| {
@@ -51,8 +51,9 @@ fn fahrplan(balance_group: &str) -> String {
         .map(|m| m.as_ref().to_owned())
         .unwrap_or_default();
     format!(
-        "[pool.fahrplan]\nbalance_group = \"{}\"\ncounterparty = \"{}\"\n\
+        "[pool.fahrplan]\nsender = \"{}\"\nbalance_group = \"{}\"\ncounterparty = \"{}\"\n\
 control_area = \"10YDE-EON------1\"\ntso = \"10XDE-EON-NETZ-C\"\ntso_mp_id = \"{mp_id}\"\n",
+        eic("11XFLEXPOOL-ESS"),
         eic(balance_group),
         eic("11XFLEXPOOL-TRD"),
     )

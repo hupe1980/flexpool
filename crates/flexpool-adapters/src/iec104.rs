@@ -2,7 +2,9 @@
 //!
 //! The session is `iec60870`'s listen-only [`Session`]: the adapter holds no
 //! handle that could send a request, so it cannot send a command. The kit sends STARTDT, TESTFR and
-//! the general interrogations configured here, and reconnects 1 s doubling to 60 s (SR-004).
+//! the general interrogations configured here, and reconnects 1 s doubling to 60 s, each wait
+//! shortened by a random part of up to half, so stations behind one gateway never reconnect in
+//! lock-step (SR-004).
 //! 104 reports by exception, so a constant value is not resent: the interrogation is repeated every
 //! `poll_secs`, which keeps correct values fresh and lets a silent station age into stale. Time tags
 //! (CP56Time2a) carry no zone and are ignored; the reception time is the source time.
@@ -33,7 +35,7 @@ pub async fn run(hub: Arc<Hub>, s: Iec104Station) {
             SessionEvent::Disconnected { reason, retry_in } => {
                 hub.down(
                     &s.id,
-                    &format!("{reason}; next attempt in {} s", retry_in.as_secs()),
+                    &format!("{reason}; next attempt in {:.1} s", retry_in.as_secs_f64()),
                 );
                 hub.connecting(&s.id);
             }

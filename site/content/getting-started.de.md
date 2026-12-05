@@ -7,19 +7,21 @@ description = "flexpoold in drei Minuten mit Docker starten, danach aus dem Quel
 
 ```sh
 git clone https://github.com/hupe1980/flexpool && cd flexpool
-docker compose up -d --wait
+just demo                 # docker compose -f deploy/compose.yaml up -d --build --wait
 curl -s localhost:8380/healthz
-# {"status":"ok","version":"0.7.0","service":"flexpoold"}
+# {"status":"ok","version":"0.8.0","service":"flexpoold"}
 ```
 
-Der Dienst lauscht nur auf `127.0.0.1:8380`. Jede Antwort trägt eine `x-request-id`; jeder Fehler
+Der Stack startet beide Dienste: `flexpoold` auf `127.0.0.1:8380` und den Echtzeitkern `flexrtd`
+als Gruppe aus drei auf `127.0.0.1:8390`–`8392` ([Regelleistung in Echtzeit](@/realtime.de.md)), nur auf Loopback.
+Jede Antwort trägt eine `x-request-id`; jeder Fehler
 ist ein [Problem-Dokument](@/problems/_index.de.md), dessen `type` auf die erklärende Seite verweist.
 
 ```sh
 curl -si localhost:8380/gibt-es-nicht
 # HTTP/1.1 404 Not Found
 # content-type: application/problem+json
-docker compose down
+just demo-down            # docker compose -f deploy/compose.yaml down; -v vergisst auch die Schlüssel der Leitung
 ```
 
 Der Demo-Stack spielt einen Markttag auf einer Testuhr nach — siehe [Sandbox und Szenarien](@/sandbox.de.md).
@@ -31,7 +33,7 @@ Der Demo-Stack spielt einen Markttag auf einer Testuhr nach — siehe [Sandbox u
 Mit Rust 1.100 und [`just`](https://just.systems):
 
 ```sh
-just run                 # flexpoold auf 127.0.0.1:8380
+just dev                 # flexpoold auf 127.0.0.1:8380
 just ci                  # das vollständige Gate
 ```
 
@@ -40,7 +42,7 @@ just ci                  # das vollständige Gate
 | Programm | Was es tut |
 |---|---|
 | `flexpoold` | Der Daemon: `flexpoold` (oder `flexpoold serve`), `flexpoold check-config`, `flexpoold health` |
-| `flexpool` | Werkzeuge ohne Daemon: `portfolio check`, `portfolio demo`, `scenario check`, `scenario run`, `alarms verify`, `alarms secret`, `token new`, `health` |
+| `flexpool` | Werkzeuge ohne Daemon: `portfolio check`, `portfolio summary`, `portfolio demo`, `scenario check`, `scenario run`, `alarms verify`, `alarms secret`, `token new`, `health` |
 
 `just install` legt `flexpool` in den Pfad. Es liest nur Dateien und startet nie den Daemon.
 
@@ -55,12 +57,13 @@ flexpoold check-config --config flexpoold.example.toml
 FLEXPOOL_LOG_LEVEL=debug flexpoold check-config
 ```
 
+Jedes Geheimnis kann auch aus einer Datei kommen: `FLEXPOOL_<NAME>_FILE`, z. B.
+`FLEXPOOL_AUTH_TOKEN_HASHES_FILE=/run/secrets/tokens`, ohne abschließenden Zeilenumbruch. Beide
+Formen zugleich werden abgelehnt; `check-config` nennt die Herkunft, nie den Wert.
+
 Die Schlüssel und Voreinstellungen stehen auf der [englischen Seite](@/getting-started.md#configuration).
 
 Exit-Codes: `0` Erfolg · `1` nicht gesund · `2` Konfigurationsprobleme · `3` Adresse belegt.
-
-Ein entfernter Schlüssel wird mit dem abgelehnt, der ihn ersetzt: Aus `events.webhooks` wurden
-`flex.markets` (je Netzbetreiber) und `erasure.webhooks`.
 
 ## Betrieb
 

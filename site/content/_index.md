@@ -8,12 +8,14 @@ headline = "Flexibility you can explain."
 lede = "flexpool pools batteries, homes and depots, plans them against day-ahead prices, offers their flexibility to grid operators and proves what was delivered. Every number is exact, every decision has a reason, and every step can be replayed."
 demo_anchor = "with-docker-three-minutes"
 terminal_label = "Running the demo"
-terminal = """<span class="c">$</span> docker compose up -d --wait
+terminal = """<span class="c">$</span> just demo
 <span class="c">$</span> curl -s localhost:8380/healthz
-{"status":"ok","version":"0.7.0","service":"flexpoold"}
-<span class="c">$</span> flexpool scenario run scenarios/demo.toml
+{"status":"ok","version":"0.8.0","service":"flexpoold"}
+<span class="c">$</span> flexpool scenario run examples/scenarios/demo.toml
 day       2025-10-02
 events
+  2025-10-01 08:00 +02:00  gate closed  fcr.gate
+  2025-10-01 09:00 +02:00  gate closed  afrr.gate
   2025-10-01 12:00 +02:00  gate closed  da.gate
   2025-10-01 12:57 +02:00  published    da.prices
   2025-10-01 15:00 +02:00  gate closed  ida1.gate
@@ -44,13 +46,18 @@ link = "@/forecast.md"
 
 [[extra.features]]
 title = "A plan with a risk knob"
-text = "Scenarios, a storage optimiser with CVaR, water values and protective limit orders per battery pool, corrected in IDA1 once the day-ahead results are in."
+text = "Scenarios, a storage optimiser with CVaR, water values and protective limit orders per battery pool, balancing reserve chosen in the same model, corrected in IDA1 once the day-ahead results are in."
 link = "@/plan.md"
 
 [[extra.features]]
 title = "A book with a kill switch"
 text = "Pre-trade checks, a release journaled with its digest, positions, the Fahrplan nomination for mako, and one switch that withdraws every open order."
 link = "@/book.md"
+
+[[extra.features]]
+title = "Prequalification, rehearsed"
+text = "The TSO's operating test for FCR and aFRR, run on the sandbox and judged by the PQ conditions: the double peak with its bands, evidence recomputed from the journal, and the portfolio against the KRITIS thresholds."
+link = "@/pq.md"
 
 [[extra.features]]
 title = "Delivery and imbalance"
@@ -100,7 +107,7 @@ text = "recomputed, digest compared"
 view = "book"
 title = "Book and delivery"
 text = "The release with its digest, positions after the auction, and the Fahrplan against measured power, with what to trade back."
-alt = "The Book view during delivery: 68 released orders with their digest, positions per pool, and a battery trip in Pool Nord with buy proposals for the next hour."
+alt = "The Book view during delivery: 76 released orders with their digest, positions per pool, and a battery trip in Pool Nord with buy proposals for the next hour."
 
 [[extra.shots]]
 view = "timeline"

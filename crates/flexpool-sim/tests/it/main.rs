@@ -344,6 +344,37 @@ fn faults_are_parsed_and_every_mistake_in_them_is_reported() {
     }
 }
 
+#[test]
+fn tso_gaps_are_parsed_and_their_mistakes_reported() {
+    let head = "name = \"g\"\nday = \"2025-10-02\"\n[market]\nsource = \"synthetic\"\nseed = 1\n";
+    let ok = format!(
+        "{head}[[tso_gap]]\ngroup = \"nord-rg1\"\nfrom = \"2025-10-02T19:10:00+02:00\"\nto = \"2025-10-02T19:10:45+02:00\"\n"
+    );
+    let s = Scenario::parse(&ok).unwrap();
+    assert_eq!(s.tso_gaps.len(), 1);
+    assert_eq!(s.tso_gaps[0].group, "nord-rg1");
+    assert_eq!(s.tso_gaps[0].to - s.tso_gaps[0].from, 45);
+
+    let bad = format!(
+        "{head}[[tso_gap]]\nfrom = \"2025-10-02T19:10:00+02:00\"\nto = \"2025-10-02T19:00:00+02:00\"\nwhy = 1\n"
+    );
+    let problems: Vec<String> = Scenario::parse(&bad)
+        .unwrap_err()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    for want in [
+        "tso_gap[1].why: unknown key",
+        "tso_gap[1].group: required",
+        "tso_gap[1].to: must be after from",
+    ] {
+        assert!(
+            problems.iter().any(|p| p.starts_with(want)),
+            "missing {want:?} in {problems:#?}"
+        );
+    }
+}
+
 const DSO_BASE: &str =
     "name = \"x\"\nday = \"2025-10-02\"\n[market]\nsource = \"synthetic\"\nseed = 7\n";
 
@@ -427,4 +458,66 @@ fn ida1_results_are_known_only_from_their_publication() {
     let again = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None).unwrap();
     let same = again.ida1_series().at(at).range(day.start(), day.end());
     assert!(ida.iter().zip(&same).all(|(a, b)| a.value == b.value));
+}
+
+/// 031: six 4-hour blocks from local midnight; the first one lasts 3 or 5 hours on clock-change
+/// days.
+#[test]
+fn balancing_blocks_follow_the_berlin_day() {
+    use flexpool_sim::synthetic::blocks;
+    let len = |d| {
+        let day = BusinessDay::new(d).unwrap();
+        let b = blocks(&day);
+        assert_eq!(b.len(), 6);
+        assert_eq!(b[0], day.start());
+        (b[1] - b[0]).whole_hours()
+    };
+    assert_eq!(len(date!(2025 - 10 - 02)), 4);
+    assert_eq!(len(date!(2026 - 03 - 29)), 3);
+    assert_eq!(len(date!(2025 - 10 - 26)), 5);
+}
+
+/// 031: capacity clearing prices per product and block, FCR known from its results and aFRR from
+/// its own, deterministic for the seed, never negative, with history.
+#[test]
+fn capacity_results_are_known_only_from_their_publication() {
+    let r = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None).unwrap();
+    let day = *r.business_day();
+    let [fcr, pos, neg] = r.capacity_series();
+    let fcr_at = datetime!(2025-10-01 08:30 +02:00);
+    let afrr_at = datetime!(2025-10-01 09:30 +02:00);
+    assert!(
+        fcr.at(fcr_at - time::Duration::seconds(1))
+            .range(day.start(), day.end())
+            .is_empty()
+    );
+    assert_eq!(fcr.at(fcr_at).range(day.start(), day.end()).len(), 6);
+    assert!(pos.at(fcr_at).range(day.start(), day.end()).is_empty());
+    for s in [fcr, pos, neg] {
+        let v = s.at(afrr_at).range(day.start(), day.end());
+        assert_eq!(v.len(), 6);
+        assert!(v.iter().all(|o| !o.value.value().is_sign_negative()));
+        assert_eq!(v[0].minutes, 240);
+    }
+    let yesterday = BusinessDay::new(date!(2025 - 10 - 01)).unwrap();
+    assert_eq!(
+        fcr.at(fcr_at)
+            .range(yesterday.start(), yesterday.end())
+            .len(),
+        6
+    );
+    let again = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None).unwrap();
+    let same = again.capacity_series()[1]
+        .at(afrr_at)
+        .range(day.start(), day.end());
+    let first = pos.at(afrr_at).range(day.start(), day.end());
+    assert!(first.iter().zip(&same).all(|(a, b)| a.value == b.value));
+    let events: Vec<String> = r
+        .clock()
+        .events()
+        .iter()
+        .map(|e| format!("{:?}", e.kind))
+        .collect();
+    assert!(events.iter().any(|e| e.contains("fcr.results")));
+    assert!(events.iter().any(|e| e.contains("afrr.gate")));
 }

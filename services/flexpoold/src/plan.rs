@@ -25,6 +25,10 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::forecast::Forecasts;
 
+mod reserve;
+
+pub(crate) use reserve::{BalancingPlanned, BalancingPool, Held, held_line, parse_held};
+
 /// Plans kept in the cache (plan/SR-002).
 pub const CACHE: usize = 64;
 /// Days the backtest looks back.
@@ -43,6 +47,8 @@ pub struct Settings {
     pub max_day_buy_eur: u64,
     /// The least expected gain per pool for an IDA1 re-plan to trade, € (030).
     pub ida_min_gain_eur: u32,
+    /// Reserve per direction at most the reserve group's power without its largest battery (031).
+    pub reserve_n_minus_1: bool,
 }
 
 impl Default for Settings {
@@ -53,13 +59,14 @@ impl Default for Settings {
             max_order_mw: 0,
             max_day_buy_eur: 0,
             ida_min_gain_eur: 50,
+            reserve_n_minus_1: true,
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Key {
-    Plan(Date, String, Risk, i64, bool),
+    Plan(Date, String, Risk, i64, bool, String),
     Backtest(Date, String, Risk, i64),
 }
 
@@ -71,6 +78,8 @@ pub struct Plans {
     settings: Settings,
     cache: Mutex<VecDeque<(Key, Arc<serde_json::Value>)>>,
     solving: Semaphore,
+    /// The reserve each day's plans hold — set by the book, which knows the balancing awards (031).
+    holding: reserve::Holding,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -103,6 +112,8 @@ pub(crate) struct PlannedPool {
     pub rated_mw: f64,
     pub storage: Storage,
     pub plan: PoolPlan,
+    /// The balancing reserve the plan holds (031).
+    pub reserve: Option<flexpool_plan::Reserve>,
 }
 
 /// The plan of a day, typed.
@@ -118,6 +129,8 @@ pub(crate) struct Planned {
     pub rho: f64,
     pub starts: Vec<OffsetDateTime>,
     pub hours: f64,
+    /// The scenario draws the plan was solved on, shared: a what-if solves on the same (036).
+    pub draws: Arc<Vec<Vec<f64>>>,
     /// The forecast's quantiles per unit (011: why).
     pub quantiles: Vec<[f64; 5]>,
     /// The settings the plan was made with (011: the decision record).
@@ -125,6 +138,8 @@ pub(crate) struct Planned {
     pub market: Market,
     pub pools: Vec<PlannedPool>,
     pub skipped: Vec<SkippedView>,
+    /// The balancing reserve held per pool (031).
+    pub held: Held,
 }
 
 /// One pool's IDA1 re-plan, typed (030).
@@ -151,8 +166,15 @@ pub(crate) struct IdaPlanned {
     pub pools: Vec<IdaPool>,
 }
 
-/// A pool's day-ahead position for the IDA1 re-plan: id, name, storage, net MW per unit.
-pub(crate) type Position = (String, String, Storage, Vec<f64>);
+/// A pool's day-ahead position for the IDA1 re-plan: id, name, storage, net MW per unit and the
+/// balancing reserve it holds.
+pub(crate) type Position = (
+    String,
+    String,
+    Storage,
+    Vec<f64>,
+    Option<flexpool_plan::Reserve>,
+);
 
 impl Plans {
     /// The IDA1 re-plan of `day` for the day-ahead `positions`, with `risk` and `min_gain` €.
@@ -185,7 +207,7 @@ impl Plans {
         let hours = f64::from(forecast.minutes) / 60.0;
         let pools = positions
             .iter()
-            .map(|(id, name, storage, position)| {
+            .map(|(id, name, storage, position, reserve)| {
                 let change = flexpool_plan::rebalance(
                     storage,
                     position,
@@ -195,6 +217,7 @@ impl Plans {
                     risk,
                     &market,
                     f64::from(min_gain),
+                    reserve.as_ref(),
                 )
                 .map_err(Problem::Plan)?;
                 Ok(IdaPool {
@@ -253,6 +276,7 @@ impl Plans {
             settings,
             cache: Mutex::new(VecDeque::new()),
             solving: Semaphore::new(1),
+            holding: reserve::Holding::default(),
         })
     }
 
@@ -310,10 +334,18 @@ impl Plans {
             .forecasts
             .gate(day)
             .ok_or(Problem::NotFound(format!("no day-ahead gate for {day}")))?;
-        self.planned_at(day, model, risk, now.min(gate), self.settings)
+        self.planned_at(
+            day,
+            model,
+            risk,
+            now.min(gate),
+            self.settings,
+            &self.held(day),
+        )
     }
 
-    /// The plan as it was made at `at` with `settings` — the replay of a decision record.
+    /// The plan as it was made at `at` with `settings`, holding `held` — the replay of a decision
+    /// record.
     pub(crate) fn planned_at(
         &self,
         day: Date,
@@ -321,6 +353,7 @@ impl Plans {
         risk: Risk,
         at: OffsetDateTime,
         settings: Settings,
+        held: &Held,
     ) -> Result<Planned, Problem> {
         let gate = self
             .forecasts
@@ -348,14 +381,24 @@ impl Plans {
                 });
                 continue;
             };
-            let plan =
-                plan(&storage, &scenarios, &starts, hours, risk, &market).map_err(Problem::Plan)?;
+            let reserve = self.reserve(day, &starts, held.get(&p.id))?;
+            let plan = plan(
+                &storage,
+                &scenarios,
+                &starts,
+                hours,
+                risk,
+                &market,
+                reserve.as_ref(),
+            )
+            .map_err(Problem::Plan)?;
             pools.push(PlannedPool {
                 id: p.id,
                 name: p.name,
                 rated_mw: p.rated_mw,
                 storage,
                 plan,
+                reserve,
             });
         }
         Ok(Planned {
@@ -371,9 +414,11 @@ impl Plans {
             settings,
             starts,
             hours,
+            draws: Arc::new(scenarios),
             market,
             pools,
             skipped,
+            held: held.clone(),
         })
     }
 
@@ -429,12 +474,13 @@ impl Plans {
         risk: Risk,
         at: OffsetDateTime,
         settings: Settings,
+        held: Held,
     ) -> Result<Planned, Problem> {
         let Ok(_permit) = self.solving.acquire().await else {
             return Err(Problem::NotFound("the planner is shutting down".into()));
         };
         let p = Arc::clone(self);
-        tokio::task::spawn_blocking(move || p.planned_at(day, &model, risk, at, settings))
+        tokio::task::spawn_blocking(move || p.planned_at(day, &model, risk, at, settings, &held))
             .await
             .unwrap_or_else(|_| {
                 Err(Problem::Plan(PlanError::Solver(
@@ -459,17 +505,28 @@ impl Plans {
         for p in &planned.pools {
             let outcome = published
                 .as_ref()
-                .map(|prices| evaluate(&p.plan, &p.storage, &planned.starts, prices, planned.hours))
+                .map(|prices| {
+                    evaluate(
+                        &p.plan,
+                        &p.storage,
+                        &planned.starts,
+                        prices,
+                        planned.hours,
+                        p.reserve.as_ref(),
+                    )
+                })
                 .transpose()
                 .map_err(Problem::Plan)?;
-            pools.push(pool_view(
+            let mut view = pool_view(
                 p.id.clone(),
                 p.name.clone(),
                 &p.storage,
                 &p.plan,
                 outcome.as_ref(),
                 published.as_deref(),
-            ));
+            );
+            view.reserve = reserve::views(day, planned.held.get(&p.id));
+            pools.push(view);
         }
         let (forecast_model, issued, gate, minutes, n, rho, skipped) = (
             planned.model,
@@ -533,10 +590,10 @@ impl Plans {
             let hours = f64::from(forecast.minutes) / 60.0;
             for (k, p) in pools.iter().enumerate() {
                 let Some(storage) = p.storage else { continue };
-                let planned = plan(&storage, &scenarios, &starts, hours, risk, &market)
+                let planned = plan(&storage, &scenarios, &starts, hours, risk, &market, None)
                     .map_err(Problem::Plan)?;
-                let o =
-                    evaluate(&planned, &storage, &starts, &prices, hours).map_err(Problem::Plan)?;
+                let o = evaluate(&planned, &storage, &starts, &prices, hours, None)
+                    .map_err(Problem::Plan)?;
                 totals[k].0 += o.paper;
                 totals[k].1 += o.perfect;
             }
@@ -637,6 +694,7 @@ fn pool_view(
             perfect: r2(o.perfect),
             capture: o.capture.map(|c| r2(c * 100.0) / 100.0),
         }),
+        reserve: Vec::new(),
     }
 }
 
@@ -738,6 +796,8 @@ pub struct PoolPlanView {
     pub orders: Vec<OrderView>,
     /// After publication.
     pub result: Option<ResultView>,
+    /// The balancing reserve the schedule keeps, per block with any (031).
+    pub reserve: Vec<reserve::ReserveView>,
 }
 
 /// A pool that is not planned.
@@ -921,7 +981,15 @@ async fn get_plan(State(p): State<Arc<Plans>>, Query(q): Query<PlanParams>) -> R
     let now = p.forecasts.now();
     let at = p.forecasts.gate(day).map_or(now, |g| now.min(g));
     let published = p.forecasts.published(day, now).is_some();
-    let key = Key::Plan(day, model.clone(), risk, at.unix_timestamp(), published);
+    let held = held_line(&p.held(day));
+    let key = Key::Plan(
+        day,
+        model.clone(),
+        risk,
+        at.unix_timestamp(),
+        published,
+        held,
+    );
     serve(p, key, move |p| {
         p.compute(day, &model, risk)
             .map(|v| serde_json::to_value(v).unwrap_or_default())
@@ -1012,6 +1080,9 @@ pub struct WhyView {
     pub discharge_mw: f64,
     /// The pool's power for the plan, MW.
     pub power_mw: f64,
+    /// The what-ifs offered for this pool, in a fixed order (036): `risk:<name>`, `no-reserve`,
+    /// `no-order-limit`, `no-cycle-cost`.
+    pub what_ifs: Vec<String>,
     /// Limits that bind: `soc-max`, `soc-min`, `power`, `end-level`.
     pub binding: Vec<&'static str>,
     /// The market rules applied, with their sources.
@@ -1049,23 +1120,7 @@ impl Plans {
         pool: &str,
         start: OffsetDateTime,
     ) -> Result<WhyView, ClientError> {
-        let p = planned.pools.iter().find(|p| p.id == pool).ok_or_else(|| {
-            ClientError::new(ErrorCode::NotFound, format!("no planned pool {pool:?}"))
-        })?;
-        let t = planned
-            .starts
-            .iter()
-            .position(|s| *s == start)
-            .ok_or_else(|| {
-                ClientError::new(
-                    ErrorCode::InvalidRequest,
-                    format!(
-                        "{} is not a market time unit of {}",
-                        rfc3339(start),
-                        planned.day
-                    ),
-                )
-            })?;
+        let (p, t) = unit_of(planned, pool, start)?;
         let step = &p.plan.steps[t];
         let st = &p.storage;
         let e = st.energy_mwh;
@@ -1131,6 +1186,7 @@ impl Plans {
             charge_mw: r2(step.charge_mw),
             discharge_mw: r2(step.discharge_mw),
             power_mw: r2(st.power_mw),
+            what_ifs: offered(planned, p).iter().map(|c| c.name()).collect(),
             binding,
             rules: [
                 "da.mtu",
@@ -1146,6 +1202,263 @@ impl Plans {
             risk: planned.risk,
             issued_at: rfc3339(planned.issued_at),
         })
+    }
+}
+
+/// The pool and the index of the unit starting at `start` in `planned`.
+fn unit_of<'a>(
+    planned: &'a Planned,
+    pool: &str,
+    start: OffsetDateTime,
+) -> Result<(&'a PlannedPool, usize), ClientError> {
+    let p = planned.pools.iter().find(|p| p.id == pool).ok_or_else(|| {
+        ClientError::new(ErrorCode::NotFound, format!("no planned pool {pool:?}"))
+    })?;
+    let t = planned
+        .starts
+        .iter()
+        .position(|s| *s == start)
+        .ok_or_else(|| {
+            ClientError::new(
+                ErrorCode::InvalidRequest,
+                format!(
+                    "{} is not a market time unit of {}",
+                    rfc3339(start),
+                    planned.day
+                ),
+            )
+        })?;
+    Ok((p, t))
+}
+
+/// One setting a what-if changes (036): only settings the operator controls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Change {
+    /// Another risk setting.
+    Risk(Risk),
+    /// No balancing reserve held.
+    NoReserve,
+    /// No order-size limit: the pool's rated power.
+    NoOrderLimit,
+    /// No cycle cost.
+    NoCycleCost,
+}
+
+impl Change {
+    fn parse(s: &str) -> Option<Self> {
+        match s {
+            "no-reserve" => Some(Self::NoReserve),
+            "no-order-limit" => Some(Self::NoOrderLimit),
+            "no-cycle-cost" => Some(Self::NoCycleCost),
+            _ => s
+                .strip_prefix("risk:")
+                .and_then(Risk::parse)
+                .map(Self::Risk),
+        }
+    }
+
+    fn name(self) -> String {
+        match self {
+            Self::Risk(r) => format!("risk:{}", r.name()),
+            Self::NoReserve => "no-reserve".into(),
+            Self::NoOrderLimit => "no-order-limit".into(),
+            Self::NoCycleCost => "no-cycle-cost".into(),
+        }
+    }
+}
+
+/// The what-ifs that can matter for `p` (036/FR-001), by template from its facts.
+fn offered(planned: &Planned, p: &PlannedPool) -> Vec<Change> {
+    let mut out: Vec<Change> = Risk::ALL
+        .into_iter()
+        .filter(|r| *r != planned.risk)
+        .map(Change::Risk)
+        .collect();
+    if p.reserve.is_some() {
+        out.push(Change::NoReserve);
+    }
+    if planned.settings.max_order_mw > 0 && p.storage.power_mw < p.rated_mw - 1e-9 {
+        out.push(Change::NoOrderLimit);
+    }
+    if planned.settings.cycle_cost > 0 {
+        out.push(Change::NoCycleCost);
+    }
+    out
+}
+
+/// A pool's revenue across the scenarios, €.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WhatIfRevenueView {
+    /// Mean.
+    pub expected: f64,
+    /// Mean of the worst 10 %.
+    pub cvar10: f64,
+}
+
+/// One unit of a what-if: the net position of the plan and of the variant.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WhatIfUnitView {
+    /// Unit start (RFC 3339).
+    pub start: String,
+    /// The plan's net position, MW (sell positive).
+    pub plan_mw: f64,
+    /// The variant's net position, MW (sell positive).
+    pub variant_mw: f64,
+}
+
+/// What one pool's plan would be with one setting changed (036): a question, never a plan.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WhatIfView {
+    /// Delivery day.
+    pub day: String,
+    /// Pool id.
+    pub pool: String,
+    /// Pool name.
+    pub name: String,
+    /// The change asked.
+    pub change: String,
+    /// The plan's risk setting.
+    #[schema(value_type = String)]
+    pub risk: Risk,
+    /// The asked unit.
+    pub at: WhatIfUnitView,
+    /// The plan's revenue.
+    pub plan: WhatIfRevenueView,
+    /// The variant's revenue.
+    pub variant: WhatIfRevenueView,
+    /// Every unit of the day.
+    pub units: Vec<WhatIfUnitView>,
+}
+
+/// Which unit of which pool, and the change.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct WhatIfParams {
+    /// Delivery day (default: the replayed day).
+    pub day: Option<String>,
+    /// Forecast model (default `blend`).
+    pub model: Option<String>,
+    /// Risk (default `balanced`).
+    pub risk: Option<String>,
+    /// Pool id.
+    pub pool: String,
+    /// Unit start (RFC 3339).
+    pub start: String,
+    /// `risk:<neutral|balanced|cautious>`, `no-reserve`, `no-order-limit` or `no-cycle-cost`, as
+    /// offered by *Warum?*.
+    pub change: String,
+}
+
+impl Plans {
+    /// The what-if (036): `pool`'s plan solved again on the plan's own scenarios with `change`,
+    /// on copies — the plan, its cache, the settings and the held reserve are not touched
+    /// (036/SR-001), and nothing is journaled.
+    fn what_if(
+        &self,
+        planned: &Planned,
+        pool: &str,
+        start: OffsetDateTime,
+        change: &str,
+    ) -> Result<WhatIfView, Box<Response>> {
+        let (p, t) = unit_of(planned, pool, start).map_err(|e| Box::new(e.into_response()))?;
+        let offer = offered(planned, p);
+        let Some(change) = Change::parse(change).filter(|c| offer.contains(c)) else {
+            let names: Vec<String> = offer.iter().map(|c| c.name()).collect();
+            return Err(Box::new(
+                ClientError::new(
+                    ErrorCode::InvalidRequest,
+                    format!(
+                        "{change:?} is not a what-if for pool {pool}; offered: {}",
+                        names.join(", ")
+                    ),
+                )
+                .into_response(),
+            ));
+        };
+        let mut storage = p.storage;
+        let mut reserve = p.reserve.clone();
+        let mut risk = planned.risk;
+        match change {
+            Change::Risk(r) => risk = r,
+            Change::NoReserve => reserve = None,
+            Change::NoOrderLimit => storage.power_mw = p.rated_mw,
+            Change::NoCycleCost => storage.cycle_cost = 0.0,
+        }
+        let variant = plan(
+            &storage,
+            &planned.draws,
+            &planned.starts,
+            planned.hours,
+            risk,
+            &planned.market,
+            reserve.as_ref(),
+        )
+        .map_err(|e| Box::new(Problem::Plan(e).into_response()))?;
+        let net = |s: &flexpool_plan::Step| r2(s.discharge_mw - s.charge_mw) + 0.0;
+        let unit = |i: usize| WhatIfUnitView {
+            start: rfc3339(planned.starts[i]),
+            plan_mw: net(&p.plan.steps[i]),
+            variant_mw: net(&variant.steps[i]),
+        };
+        let revenue = |r: &flexpool_plan::Revenue| WhatIfRevenueView {
+            expected: r2(r.expected),
+            cvar10: r2(r.cvar10),
+        };
+        Ok(WhatIfView {
+            day: planned.day.to_string(),
+            pool: p.id.clone(),
+            name: p.name.clone(),
+            change: change.name(),
+            risk: planned.risk,
+            at: unit(t),
+            plan: revenue(&p.plan.revenue),
+            variant: revenue(&variant.revenue),
+            units: (0..planned.starts.len()).map(unit).collect(),
+        })
+    }
+}
+
+/// What one pool's plan would be with one setting changed: the plan's and the variant's position
+/// per unit and their revenue, on the plan's own scenarios. A question, never a plan: nothing is
+/// stored, journaled or released.
+#[utoipa::path(get, path = "/api/v1/plan/day-ahead/what-if", tag = "plan", params(WhatIfParams),
+    responses((status = 200, description = "The plan and the variant", body = WhatIfView),
+              (status = 400, description = "Not a unit of the day, or a change not offered for the pool", body = crate::ProblemSchema),
+              (status = 404, description = "No such pool or plan", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "what_if_plan_step", "level": "read"}))))]
+async fn get_what_if(State(p): State<Arc<Plans>>, Query(q): Query<WhatIfParams>) -> Response {
+    let pq = PlanParams {
+        day: q.day,
+        model: q.model,
+        risk: q.risk,
+    };
+    let (day, model, risk) = match parse(&p.forecasts, &pq) {
+        Ok(v) => v,
+        Err(e) => return e.into_response(),
+    };
+    let Ok(start) = OffsetDateTime::parse(&q.start, &Rfc3339) else {
+        return ClientError::new(
+            ErrorCode::InvalidRequest,
+            "start must be an RFC 3339 instant",
+        )
+        .into_response();
+    };
+    // The plan and the variant under one permit of the one-solve bound (036/SR-002).
+    let Ok(_permit) = p.solving.acquire().await else {
+        return Problem::NotFound("the planner is shutting down".into()).into_response();
+    };
+    let plans = Arc::clone(&p);
+    let answer = tokio::task::spawn_blocking(move || {
+        let planned = plans
+            .planned(day, &model, risk)
+            .map_err(|e| Box::new(e.into_response()))?;
+        plans.what_if(&planned, &q.pool, start, &q.change)
+    })
+    .await;
+    match answer {
+        Ok(Ok(v)) => Json(v).into_response(),
+        Ok(Err(r)) => *r,
+        Err(_) => Problem::Plan(PlanError::Solver("the planner failed".into())).into_response(),
     }
 }
 
@@ -1189,11 +1502,12 @@ pub fn routes(plans: Arc<Plans>) -> Router {
         .route("/api/v1/plan/day-ahead", get(get_plan))
         .route("/api/v1/plan/day-ahead/backtest", get(get_backtest))
         .route("/api/v1/plan/day-ahead/why", get(get_why))
+        .route("/api/v1/plan/day-ahead/what-if", get(get_what_if))
         .with_state(plans)
 }
 
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(get_plan, get_backtest, get_why),
-    components(schemas(WhyView, WhyOrderView, RuleView, PlanView, PoolPlanView, StepView, OrderView, RevenueView, ResultView, SettingsView, SkippedView, BacktestView, BacktestPoolView)),
+#[openapi(paths(get_plan, get_backtest, get_why, get_what_if),
+    components(schemas(WhyView, WhyOrderView, WhatIfView, WhatIfUnitView, WhatIfRevenueView, RuleView, PlanView, PoolPlanView, StepView, OrderView, RevenueView, ResultView, SettingsView, SkippedView, BacktestView, BacktestPoolView)),
     tags((name = "plan", description = "The day-ahead plan per battery pool: schedule, water values, protective limit orders and the paper result. Paper only.")))]
 pub(crate) struct PlanDoc;

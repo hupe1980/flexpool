@@ -1,0 +1,27 @@
+{
+  "seq": 2,
+  "at": "2025-10-01T08:00:00Z",
+  "by": "local@127.0.0.1",
+  "day": "2025-10-02",
+  "model": "blend",
+  "risk": "balanced",
+  "issued_at": "2025-10-01T08:00:00Z",
+  "settings": {
+    "round_trip_percent": 88,
+    "cycle_cost": 0,
+    "max_order_mw": 0
+  },
+  "rules_recorded": "9a4fec498c3709b51dd9a58cc442be40bd6898b3d52ac424c1b1a1f348a56708",
+  "rules_now": "9a4fec498c3709b51dd9a58cc442be40bd6898b3d52ac424c1b1a1f348a56708",
+  "digest_recorded": "20539766d0aa4cdb826b167b3e51f9c5e7a254e8f1d57df187cfa5bddfae2133",
+  "digest_recomputed": "20539766d0aa4cdb826b167b3e51f9c5e7a254e8f1d57df187cfa5bddfae2133",
+  "identical": true,
+  "routes_recorded": "e11fc46900cde51f94b58ca67671e6881403a81d75ee689ab793bfaefa80f2b2",
+  "routes_current": "e11fc46900cde51f94b58ca67671e6881403a81d75ee689ab793bfaefa80f2b2",
+  "routes_current_match": true,
+  "controls_recorded": "sha256:a9ce47511b943b60ca693a12d9c379ef2e9e4ce3b574481dd7955907019cb1b3",
+  "controls_current": "sha256:a9ce47511b943b60ca693a12d9c379ef2e9e4ce3b574481dd7955907019cb1b3",
+  "controls_current_match": true,
+  "ida1": null,
+  "differences": []
+}

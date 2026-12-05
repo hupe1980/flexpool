@@ -1,0 +1,38 @@
+# Editions: from 2022-01-01 (second amendment, BGBl. I 2021 S. 4163) the category was "Anlage oder
+# System zur Steuerung/Bündelung elektrischer Leistung"; from 2025-12-06 "Digitaler Energiedienst".
+# The thresholds stayed.
+#
+# When an aggregator is a KRITIS operator: a "Digitaler Energiedienst" (central, cross-site access to
+# the control of energy plants) above a capacity threshold, BSI-KritisV Anhang 1 Teil 3 Nr. 1.1.2 in
+# the version after the NIS2 implementation act (in force 2025-12-06). The measure is the installed
+# net nominal electrical capacity the service can control.
+
+[[rule]]
+id         = "kritis.threshold"
+valid_from = "2025-12-06"
+source     = "bsi-kritisv"
+clause     = "Anhang 1 Teil 3 Nr. 1.1.2: Digitaler Energiedienst, installed net nominal capacity (electrical) from 104 MW"
+mw         = "104"
+
+[[rule]]
+id         = "kritis.threshold-fcr"
+valid_from = "2025-12-06"
+source     = "bsi-kritisv"
+clause     = "Anhang 1 Teil 3 Nr. 1.1.2: from 36 MW when prequalified to provide FCR (Primärregelleistung, § 2 Nr. 8 StromNZV); Teil 2 Nr. 8: from Art. 5(3) of Regulation (EU) 2016/631"
+mw         = "36"
+
+[[rule]]
+id          = "kritis.threshold"
+valid_from  = "2022-01-01"
+valid_until = "2025-12-06"
+source     = "bsi-kritisv"
+clause     = "Anhang 1 Teil 3 Nr. 1.1.2 (2. ÄndV, BGBl. I 2021 S. 4163): Anlage oder System zur Steuerung/Bündelung elektrischer Leistung, installed net nominal capacity from 104 MW"
+mw         = "104"
+
+[[rule]]
+id          = "kritis.threshold-fcr"
+valid_from  = "2022-01-01"
+valid_until = "2025-12-06"
+source     = "bsi-kritisv"
+clause     = "Anhang 1 Teil 3 Nr. 1.1.2 (2. ÄndV): from 36 MW when prequalified to provide FCR (Primärregelleistung, § 2 Nr. 8 StromNZV)"
+mw         = "36"

@@ -29,8 +29,8 @@ const HEADER: &str = "id,kind,technical_unit,owner,rated_kw,energy_kwh,malo,sr_i
 
 #[test]
 fn the_bundled_demo_is_valid_and_summarised() {
-    let toml = include_str!("../../../../portfolio/demo/portfolio.toml");
-    let csv = include_str!("../../../../portfolio/demo/assets.csv");
+    let toml = include_str!("../../../../examples/portfolios/demo/portfolio.toml");
+    let csv = include_str!("../../../../examples/portfolios/demo/assets.csv");
     let p = parse(toml, csv).unwrap();
     let s = p.summary();
     assert_eq!(s.pools.len(), 2);
@@ -242,12 +242,15 @@ fn sc_001_ten_thousand_assets_parse_in_under_two_seconds_and_deterministically()
     assert_eq!(p.summary().assets, 10_000);
 }
 
-/// `UPDATE_DEMO=1 cargo test -p flexpool-portfolio --test it write_demo` rewrites portfolio/demo.
+/// `UPDATE_DEMO=1 cargo test -p flexpool-portfolio --test it write_demo` rewrites examples/portfolios/demo.
 #[test]
 fn write_demo() {
     if std::env::var_os("UPDATE_DEMO").is_some() {
         let (toml, csv) = demo::generate(400, 2025);
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../portfolio/demo");
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/portfolios/demo"
+        );
         std::fs::write(format!("{dir}/portfolio.toml"), toml).unwrap();
         std::fs::write(format!("{dir}/assets.csv"), csv).unwrap();
     }
@@ -433,16 +436,28 @@ fn households_and_congestion_points_are_read_and_checked() {
 
 /// mako's example route (`makod/tests/it/ess_fahrplan.rs`) and a fictitious counterparty.
 fn with_route(balance_group: &str, counterparty: &str, area: &str, tso: &str, mp: &str) -> String {
+    with_sender(SENDER, balance_group, counterparty, area, tso, mp)
+}
+
+fn with_sender(
+    sender: &str,
+    balance_group: &str,
+    counterparty: &str,
+    area: &str,
+    tso: &str,
+    mp: &str,
+) -> String {
     TOML.replace(
         "[[pool]]\nid = \"p1\"\n",
         &format!(
-            "[[pool]]\nid = \"p1\"\n\n[pool.fahrplan]\nbalance_group = \"{balance_group}\"\n\
+            "[[pool]]\nid = \"p1\"\n\n[pool.fahrplan]\nsender = \"{sender}\"\nbalance_group = \"{balance_group}\"\n\
              counterparty = \"{counterparty}\"\ncontrol_area = \"{area}\"\ntso = \"{tso}\"\n\
              tso_mp_id = \"{mp}\"\n"
         ),
     )
 }
 
+const SENDER: &str = "11XFLEXPOOL-ESS5";
 const BK: &str = "11XSUEDWESTSTRO8";
 const TRADE: &str = "11XFLEXPOOL-TRDF";
 const AREA: &str = "10YDE-EON------1";
@@ -456,11 +471,12 @@ fn sr_001_a_valid_route_loads_and_is_optional() {
     let route = p.pools().next().unwrap().fahrplan.clone().unwrap();
     assert_eq!(
         (
+            route.sender.as_ref(),
             route.balance_group.as_ref(),
             route.tso.as_ref(),
             route.control_area.as_ref()
         ),
-        (BK, TSO, AREA)
+        (SENDER, BK, TSO, AREA)
     );
     assert!(
         parse(TOML, HEADER)
@@ -469,43 +485,63 @@ fn sr_001_a_valid_route_loads_and_is_optional() {
             .all(|p| p.fahrplan.is_none())
     );
     let demo = parse(
-        include_str!("../../../../portfolio/demo/portfolio.toml"),
-        include_str!("../../../../portfolio/demo/assets.csv"),
+        include_str!("../../../../examples/portfolios/demo/portfolio.toml"),
+        include_str!("../../../../examples/portfolios/demo/assets.csv"),
     )
     .unwrap();
     assert!(demo.pools().all(|p| p.fahrplan.is_some()));
+    // 037: an operator may send under its BKV's own code.
+    let own = parse(&with_sender(BK, BK, TRADE, AREA, TSO, MP), HEADER).unwrap();
+    let route = own.pools().next().unwrap().fahrplan.clone().unwrap();
+    assert_eq!(route.sender.as_ref(), route.balance_group.as_ref());
 }
 
-/// 014-fahrplan/SR-001: wrong check character, wrong object type, equal Bilanzkreise and a wrong
-/// MP-ID check digit are refused, each naming its line and field.
+/// 014-fahrplan/SR-001, 037-sender-eic/SR-001: wrong check character, wrong object type, equal Bilanzkreise, a wrong
+/// MP-ID check digit and a sender that is missing or is the TSO are refused, each naming its line
+/// and field.
 #[test]
 fn sr_001_a_wrong_route_is_refused_with_line_and_field() {
     let cases = [
         (
             with_route("11XSUEDWESTSTRO9", TRADE, AREA, TSO, MP),
-            10,
+            11,
             "fahrplan.balance_group",
         ),
         (
             with_route(BK, AREA, AREA, TSO, MP),
-            11,
+            12,
             "fahrplan.counterparty",
         ),
         (
             with_route(BK, TRADE, TSO, TSO, MP),
-            12,
+            13,
             "fahrplan.control_area",
         ),
-        (with_route(BK, TRADE, AREA, AREA, MP), 13, "fahrplan.tso"),
+        (with_route(BK, TRADE, AREA, AREA, MP), 14, "fahrplan.tso"),
         (
             with_route(BK, TRADE, AREA, TSO, "9900000000012"),
-            14,
+            15,
             "fahrplan.tso_mp_id",
         ),
         (
             with_route(BK, BK, AREA, TSO, MP),
-            11,
+            12,
             "is the pool's own Bilanzkreis",
+        ),
+        (
+            with_sender("11XFLEXPOOL-ESS6", BK, TRADE, AREA, TSO, MP),
+            10,
+            "fahrplan.sender",
+        ),
+        (
+            with_sender(AREA, BK, TRADE, AREA, TSO, MP),
+            10,
+            "fahrplan.sender \"10YDE-EON------1\": object type Y",
+        ),
+        (
+            with_sender(TSO, BK, TRADE, AREA, TSO, MP),
+            10,
+            "is the TSO, the schedule's receiver",
         ),
     ];
     for (toml, line, needle) in cases {
@@ -519,4 +555,36 @@ fn sr_001_a_wrong_route_is_refused_with_line_and_field() {
     }
     let unknown = with_route(BK, TRADE, AREA, TSO, MP).replace("tso_mp_id", "as4");
     assert!(parse(&unknown, HEADER).is_err());
+    // 037-sender-eic/SR-001: no sender, no route; the Bilanzkreis is never taken in its place.
+    let unsent =
+        with_route(BK, TRADE, AREA, TSO, MP).replace(&format!("sender = \"{SENDER}\"\n"), "");
+    let text = parse(&unsent, HEADER).unwrap_err()[0].to_string();
+    assert!(text.contains("sender"), "{text}");
+}
+
+/// 031: a reserve group names the products it is prequalified for; both when it names none.
+#[test]
+fn reserve_groups_name_their_products() {
+    use flexpool_portfolio::ReserveProduct;
+    let csv = format!("{HEADER}a1,battery,tu1,o1,100,200,,,\n");
+    let p = parse(TOML, &csv).unwrap();
+    let rg = p.reserve_groups().next().unwrap();
+    assert_eq!(rg.products, [ReserveProduct::Fcr, ReserveProduct::Afrr]);
+    let a1 = p.asset(&AssetId::parse("a1").unwrap()).unwrap();
+    assert_eq!(p.reserve_group_of(a1).unwrap().id.as_str(), "rg1");
+    let fcr = TOML.replace(
+        "pool = \"p1\"\n\n[[technical_unit]]",
+        "pool = \"p1\"\nproducts = [\"fcr\"]\n\n[[technical_unit]]",
+    );
+    let p = parse(&fcr, &csv).unwrap();
+    assert_eq!(
+        p.reserve_groups().next().unwrap().products,
+        [ReserveProduct::Fcr]
+    );
+    let bad = TOML.replace(
+        "pool = \"p1\"\n\n[[technical_unit]]",
+        "pool = \"p1\"\nproducts = [\"mfrr\"]\n\n[[technical_unit]]",
+    );
+    let text = parse(&bad, &csv).unwrap_err()[0].to_string();
+    assert!(text.contains("unknown product mfrr"), "{text}");
 }

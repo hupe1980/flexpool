@@ -77,23 +77,111 @@ impl Schedule {
     }
 }
 
+/// The balancing products, in this order wherever three values stand side by side.
+pub const FCR: usize = 0;
+/// Positive aFRR: the storage discharges more (or charges less) on activation.
+pub const AFRR_POS: usize = 1;
+/// Negative aFRR: the storage charges more (or discharges less) on activation.
+pub const AFRR_NEG: usize = 2;
+
+/// Balancing reserve over the units of a day (031): power kept free in both directions and the
+/// energy to sustain it, per 4-hour block and product.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reserve {
+    /// The block of each unit, starting at 0, never decreasing.
+    pub block: Vec<usize>,
+    /// Hours of full delivery kept in store per MW of each product.
+    pub endurance_h: [f64; 3],
+    /// Chosen or held.
+    pub kind: ReserveKind,
+}
+
+/// Whether the reserve is chosen by the optimiser or held at given values.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ReserveKind {
+    /// Choose MW per block and product, each worth `value` €/MW for the block, at most `cap` MW per
+    /// product and `direction` MW per direction (FCR + aFRR⁺, FCR + aFRR⁻).
+    Choose {
+        /// €/MW per block and product.
+        value: Vec<[f64; 3]>,
+        /// MW per product.
+        cap: [f64; 3],
+        /// MW per direction.
+        direction: f64,
+    },
+    /// Hold these MW per block and product: a hard limit of the schedule.
+    Hold(Vec<[f64; 3]>),
+}
+
+impl Reserve {
+    /// The number of blocks.
+    #[must_use]
+    pub fn blocks(&self) -> usize {
+        self.block.last().map_or(0, |b| b + 1)
+    }
+}
+
+/// A solved schedule with its reserve.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Solved {
+    /// The schedule.
+    pub schedule: Schedule,
+    /// MW per block and product (empty without a reserve).
+    pub reserve: Vec<[f64; 3]>,
+    /// What one more MW held costs the objective per block and product, €/MW (held reserve only):
+    /// the opportunity cost of the reserve, from the duals.
+    pub cost: Vec<[f64; 3]>,
+}
+
 /// Solves max (1 − β)·E(R) + β·CVaR₀.₁(R) over `scenarios` (each one price per interval of
 /// `hours`).
 ///
 /// # Errors
 /// [`PlanError::Solver`] if the solver does not report a solution; [`PlanError::Limits`] if the
 /// solution leaves a limit by more than the tolerance.
-#[expect(clippy::too_many_lines, reason = "one problem, built in one place")]
 pub fn solve(
     storage: &Storage,
     scenarios: &[Vec<f64>],
     hours: f64,
     beta: f64,
 ) -> Result<Schedule, PlanError> {
+    solve_with(storage, scenarios, hours, beta, None).map(|s| s.schedule)
+}
+
+/// [`solve`] with a balancing reserve: chosen at its value (added to the objective) or held. A held
+/// reserve keeps, in every unit of its block, discharge − charge + FCR + aFRR⁺ ≤ power and
+/// charge − discharge + FCR + aFRR⁻ ≤ power, and the state of charge from the start to the end of
+/// the block at least the upward and at most the downward endurance energy away from the window.
+///
+/// # Errors
+/// As [`solve`]; [`PlanError::Limits`] if the reserve's blocks do not match the units.
+#[expect(clippy::too_many_lines, reason = "one problem, built in one place")]
+pub fn solve_with(
+    storage: &Storage,
+    scenarios: &[Vec<f64>],
+    hours: f64,
+    beta: f64,
+    reserve: Option<&Reserve>,
+) -> Result<Solved, PlanError> {
     let t_len = scenarios.first().map_or(0, Vec::len);
     let s_len = scenarios.len();
     if t_len == 0 || s_len == 0 {
         return Err(PlanError::Solver("no scenarios".to_owned()));
+    }
+    if let Some(r) = reserve {
+        let held = match &r.kind {
+            ReserveKind::Hold(h) => Some(h.len()),
+            ReserveKind::Choose { value, .. } => Some(value.len()),
+        };
+        if r.block.len() != t_len
+            || r.block.windows(2).any(|w| w[1] < w[0] || w[1] > w[0] + 1)
+            || r.block.first().is_some_and(|b| *b != 0)
+            || held != Some(r.blocks())
+        {
+            return Err(PlanError::Limits(
+                "the reserve's blocks do not match the units".to_owned(),
+            ));
+        }
     }
     let risky = beta > 0.0;
     // Variables: c_t, d_t, e_t, then (risky) the net flow n_t = d_t − c_t, the day's discharge D,
@@ -103,7 +191,10 @@ pub fn solve(
     let total = net + t_len;
     let eta = total + 1;
     let z = eta + 1;
-    let n = if risky { z + s_len } else { 3 * t_len };
+    let base = if risky { z + s_len } else { 3 * t_len };
+    let nb = reserve.map_or(0, Reserve::blocks);
+    let rv = |b: usize, k: usize| base + 3 * b + k;
+    let n = base + 3 * nb;
     #[expect(clippy::cast_precision_loss, reason = "a few hundred scenarios")]
     let s_f = s_len as f64;
     let mean: Vec<f64> = (0..t_len)
@@ -124,6 +215,19 @@ pub fn solve(
         q[eta] = -beta;
         for s in 0..s_len {
             q[z + s] = beta / (CVAR_ALPHA * s_f);
+        }
+    }
+    // A reserve's capacity payment is the same in every scenario: it shifts the mean and the CVaR
+    // alike, so it enters the objective once, with full weight.
+    if let Some(Reserve {
+        kind: ReserveKind::Choose { value, .. },
+        ..
+    }) = reserve
+    {
+        for (b, v) in value.iter().enumerate() {
+            for k in 0..3 {
+                q[rv(b, k)] = -v[k];
+            }
         }
     }
     let (mut rows, mut cols, mut vals, mut b) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -160,6 +264,22 @@ pub fn solve(
         b.push(0.0);
         row += 1;
     }
+    // A held reserve: r = R (zero cone), so each row's dual is what one more MW costs.
+    let mut held_rows = Vec::new();
+    if let Some(Reserve {
+        kind: ReserveKind::Hold(held),
+        ..
+    }) = reserve
+    {
+        for (blk, h) in held.iter().enumerate() {
+            for (k, mw) in h.iter().enumerate() {
+                put(row, rv(blk, k), 1.0);
+                b.push(*mw);
+                held_rows.push(row);
+                row += 1;
+            }
+        }
+    }
     let balance_rows = row;
     // Inequalities (nonnegative cone, Ax ≤ b).
     for t in 0..t_len {
@@ -179,6 +299,75 @@ pub fn solve(
     put(row, e + t_len - 1, -1.0);
     b.push(-storage.start_mwh());
     row += 1;
+    if let Some(r) = reserve {
+        let p_max = storage.power_mw;
+        let (lo, hi) = (SOC_MIN * storage.energy_mwh, SOC_MAX * storage.energy_mwh);
+        let [tf, tp, tn] = r.endurance_h;
+        // Energy kept for upward delivery, drawn through the discharge efficiency, and room kept
+        // for downward delivery, filled through the charge efficiency.
+        let (up_f, up_p) = (tf / eta_d, tp / eta_d);
+        let (dn_f, dn_n) = (tf * eta_c, tn * eta_c);
+        for t in 0..t_len {
+            let blk = r.block[t];
+            let (f, pos, neg) = (rv(blk, FCR), rv(blk, AFRR_POS), rv(blk, AFRR_NEG));
+            // Power: d − c + FCR + aFRR⁺ ≤ P and c − d + FCR + aFRR⁻ ≤ P.
+            put(row, d + t, 1.0);
+            put(row, c + t, -1.0);
+            put(row, f, 1.0);
+            put(row, pos, 1.0);
+            b.push(p_max);
+            put(row + 1, c + t, 1.0);
+            put(row + 1, d + t, -1.0);
+            put(row + 1, f, 1.0);
+            put(row + 1, neg, 1.0);
+            b.push(p_max);
+            // Energy at the end of the unit: e ≥ lo + up, e ≤ hi − down.
+            put(row + 2, e + t, -1.0);
+            put(row + 2, f, up_f);
+            put(row + 2, pos, up_p);
+            b.push(-lo);
+            put(row + 3, e + t, 1.0);
+            put(row + 3, f, dn_f);
+            put(row + 3, neg, dn_n);
+            b.push(hi);
+            row += 4;
+            // And at the start of the block: the end of the unit before, or the start of the day.
+            if t == 0 || r.block[t - 1] != blk {
+                if t > 0 {
+                    put(row, e + t - 1, -1.0);
+                    b.push(-lo);
+                    put(row + 1, e + t - 1, 1.0);
+                    b.push(hi);
+                } else {
+                    b.push(storage.start_mwh() - lo);
+                    b.push(hi - storage.start_mwh());
+                }
+                put(row, f, up_f);
+                put(row, pos, up_p);
+                put(row + 1, f, dn_f);
+                put(row + 1, neg, dn_n);
+                row += 2;
+            }
+        }
+        if let ReserveKind::Choose { cap, direction, .. } = &r.kind {
+            for blk in 0..nb {
+                for (k, mw) in cap.iter().enumerate() {
+                    put(row, rv(blk, k), -1.0);
+                    b.push(0.0);
+                    put(row + 1, rv(blk, k), 1.0);
+                    b.push(mw.max(0.0));
+                    row += 2;
+                }
+                put(row, rv(blk, FCR), 1.0);
+                put(row, rv(blk, AFRR_POS), 1.0);
+                b.push(direction.max(0.0));
+                put(row + 1, rv(blk, FCR), 1.0);
+                put(row + 1, rv(blk, AFRR_NEG), 1.0);
+                b.push(direction.max(0.0));
+                row += 2;
+            }
+        }
+    }
     if risky {
         // η − R_s − z_s ≤ 0 with R_s = Σ p·n_t·Δ − cost·Δ·D, and z_s ≥ 0.
         for (s, prices) in scenarios.iter().enumerate() {
@@ -236,6 +425,21 @@ pub fn solve(
         soc: Vec::with_capacity(t_len),
         water_value: sol.z[..t_len].to_vec(),
     };
+    let held: Vec<[f64; 3]> = (0..nb)
+        .map(|blk| match reserve.map(|r| &r.kind) {
+            Some(ReserveKind::Hold(h)) => h[blk],
+            _ => [0, 1, 2].map(|k| sol.x[rv(blk, k)].max(0.0)),
+        })
+        .collect();
+    // ∂ objective / ∂ R of the held rows: the revenue one more MW of reserve gives up.
+    let cost: Vec<[f64; 3]> = if held_rows.is_empty() {
+        Vec::new()
+    } else {
+        held_rows
+            .chunks(3)
+            .map(|rows| [0, 1, 2].map(|k| -sol.z[rows[k]]))
+            .collect()
+    };
     for t in 0..t_len {
         let mut ct = clamp(sol.x[c + t], 0.0, storage.power_mw, "charge")?;
         let mut dt = clamp(sol.x[d + t], 0.0, storage.power_mw, "discharge")?;
@@ -264,5 +468,63 @@ pub fn solve(
         level = clamp(level, lo, hi, "state of charge")?;
         schedule.soc.push(level);
     }
-    Ok(schedule)
+    if let Some(r) = reserve {
+        check_reserve(storage, &schedule, r, &held, tol)?;
+    }
+    Ok(Solved {
+        schedule,
+        reserve: held,
+        cost,
+    })
+}
+
+/// Whether `schedule` keeps `held` (MW per block and product) as [`solve_with`] promises — the check
+/// every schedule passes before it is used: no plan leaves the solver unchecked.
+///
+/// # Errors
+/// [`PlanError::Limits`] naming the first unit that does not.
+pub fn check_reserve(
+    storage: &Storage,
+    schedule: &Schedule,
+    reserve: &Reserve,
+    held: &[[f64; 3]],
+    tol: f64,
+) -> Result<(), PlanError> {
+    let (eta_c, eta_d) = (storage.eta_charge(), storage.eta_discharge());
+    let (lo, hi) = (SOC_MIN * storage.energy_mwh, SOC_MAX * storage.energy_mwh);
+    let [tf, tp, tn] = reserve.endurance_h;
+    // Rounding tiny flows to zero moves the state of charge by at most about this much.
+    #[expect(clippy::cast_precision_loss, reason = "about a hundred units")]
+    let e_tol = tol
+        + 1e-3 * storage.energy_mwh.max(1.0)
+        + 1e-4 * storage.power_mw * 0.3 * schedule.charge.len() as f64;
+    let mut before = storage.start_mwh();
+    for t in 0..schedule.charge.len() {
+        let Some(h) = reserve.block.get(t).and_then(|b| held.get(*b)) else {
+            return Err(PlanError::Limits(
+                "the reserve has no block for a unit".into(),
+            ));
+        };
+        let net = schedule.discharge[t] - schedule.charge[t];
+        let up = (tf * h[FCR] + tp * h[AFRR_POS]) / eta_d;
+        let down = (tf * h[FCR] + tn * h[AFRR_NEG]) * eta_c;
+        let first = t == 0 || reserve.block[t - 1] != reserve.block[t];
+        let ends = if first {
+            vec![before, schedule.soc[t]]
+        } else {
+            vec![schedule.soc[t]]
+        };
+        if net + h[FCR] + h[AFRR_POS] > storage.power_mw + tol
+            || -net + h[FCR] + h[AFRR_NEG] > storage.power_mw + tol
+            || ends
+                .iter()
+                .any(|e| *e < lo + up - e_tol || *e > hi - down + e_tol)
+        {
+            return Err(PlanError::Limits(format!(
+                "unit {t} does not keep the reserve {h:?}"
+            )));
+        }
+        before = schedule.soc[t];
+    }
+    Ok(())
 }

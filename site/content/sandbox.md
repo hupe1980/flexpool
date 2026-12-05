@@ -17,12 +17,12 @@ seed   = 7
 # file   = "data/2025-10-02.csv"
 
 [clock]
-start = "2025-10-01T10:00:00+02:00"   # optional: two hours before the day-ahead gate
+start = "2025-10-01T07:00:00+02:00"   # optional: an hour before the FCR gate
 ```
 
 ```sh
-flexpool scenario check scenarios/demo.toml   # every problem at once, with its key
-flexpool scenario run   scenarios/demo.toml   # replays to the end, prints a summary
+flexpool scenario check examples/scenarios/demo.toml   # every problem at once, with its key
+flexpool scenario run   examples/scenarios/demo.toml   # replays to the end, prints a summary
 ```
 
 `run` is deterministic: the same file prints the same summary on every machine.
@@ -47,7 +47,10 @@ Market data is **bitemporal**: each price knows the interval it is about and the
 known. Asking for day-ahead prices before their publication answers
 [`425 not-yet-known`](@/problems/not-yet-known.md) with the publication time — the same rule every
 later decision is held to. The synthetic market also generates **IDA1 prices** (the day-ahead
-price plus correlated noise), published 20 minutes after the IDA1 gate (`ida1.publication`).
+price plus correlated noise), published 20 minutes after the IDA1 gate (`ida1.publication`), and
+**FCR and aFRR capacity clearing prices** per 4-hour block for the day and the weeks before it,
+each known only from its results' publication (`fcr.results` 08:30, `afrr.results` 09:30). The
+demo day starts at 07:00, an hour before the FCR gate.
 
 ```sh
 curl -s 'localhost:8380/api/v1/market/day-ahead/prices?day=2025-10-02'
@@ -103,9 +106,19 @@ to    = "2025-10-02T19:30:00+02:00"
 Once orders are released and filled, the sandbox batteries follow the traded schedule — see
 [Delivery](@/delivery.md).
 
-`flexpool scenario check scenarios/demo.toml --portfolio portfolio/demo` checks that every fault
+`flexpool scenario check examples/scenarios/demo.toml --portfolio examples/portfolios/demo` checks that every fault
 names an asset of the portfolio; flexpoold refuses to start otherwise. The demo scenario carries
-these two faults.
+these three faults.
+
+The TSO's aFRR setpoint can go missing too. The [real-time core](@/realtime.md) then ramps the
+group's reserve to 0 after 30 s:
+
+```toml
+[[tso_gap]]
+group = "nord-rg1"                     # a reserve group of the portfolio
+from  = "2025-10-02T20:10:00+02:00"
+to    = "2025-10-02T20:10:45+02:00"
+```
 
 ## A grid operator
 
@@ -113,6 +126,12 @@ A `[dso]` table lets the scenario play a grid operator that asks the pool for fl
 orders what you send and settles after delivery; see
 [Flexibility market](@/flexibility.md#try-it-in-the-sandbox). `scenario check` confirms that a
 battery sits behind its congestion point.
+
+## Prequalification
+
+With a reserve group in the portfolio, the sandbox rehearses the TSO's operating test for FCR and
+aFRR on the simulated batteries, faults included; see [Prequalification](@/pq.md). Outside the
+sandbox a rehearsal is refused.
 
 ## Safety
 

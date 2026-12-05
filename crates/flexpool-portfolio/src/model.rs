@@ -87,7 +87,10 @@ pub struct Pool {
 /// the counterparty; buying, the reverse.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FahrplanRoute {
-    /// The pool's Bilanzkreis: the sender, out when selling.
+    /// The party that sends the schedule (EIC object type X): the aggregator's own code as the TSO
+    /// knows it, never derived from the Bilanzkreis.
+    pub sender: EicCode,
+    /// The pool's Bilanzkreis: out when selling, in when buying.
     pub balance_group: BilanzkreisId,
     /// The other Bilanzkreis: in when selling, out when buying.
     pub counterparty: BilanzkreisId,
@@ -108,6 +111,30 @@ pub struct ReserveGroup {
     pub pool: PoolId,
     /// Display name.
     pub name: String,
+    /// The balancing products it is prequalified for; both when the file names none.
+    pub products: Vec<ReserveProduct>,
+}
+
+/// A balancing product family a reserve group is prequalified for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReserveProduct {
+    /// Frequency containment reserve.
+    Fcr,
+    /// Automatic frequency restoration reserve, both directions.
+    Afrr,
+}
+
+impl ReserveProduct {
+    /// Parses `fcr` or `afrr`.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "fcr" => Some(Self::Fcr),
+            "afrr" => Some(Self::Afrr),
+            _ => None,
+        }
+    }
 }
 
 /// A technical unit in a pool, optionally prequalified into a reserve group.
@@ -208,6 +235,20 @@ impl Portfolio {
     #[must_use]
     pub fn in_home(&self, asset: &Asset) -> bool {
         self.owners.get(&asset.owner).is_some_and(|o| o.household)
+    }
+
+    /// Reserve groups by id.
+    pub fn reserve_groups(&self) -> impl Iterator<Item = &ReserveGroup> {
+        self.reserve_groups.values()
+    }
+
+    /// The reserve group an asset is prequalified in (through its technical unit).
+    #[must_use]
+    pub fn reserve_group_of(&self, asset: &Asset) -> Option<&ReserveGroup> {
+        self.technical_units
+            .get(&asset.technical_unit)
+            .and_then(|tu| tu.reserve_group.as_ref())
+            .and_then(|rg| self.reserve_groups.get(rg))
     }
 
     /// The pool an asset belongs to (through its technical unit).

@@ -3,25 +3,16 @@ title = "Handelskontrollen"
 description = "Jede Kontrolle zwischen Plan und Markt an einer Stelle, mit den Werten, die die Prüfungen gerade verwenden, Lücken zuerst, ein Fingerabdruck in jeder Freigabe und ein Markdown-Dokument für die Kontrolldokumentation nach REMIT Art. 5a."
 +++
 
-Was hält ein falsches Gebot auf? Das fragen die Prüferin, der neue Händler und die Compliance des
-Betreibers. flexpool antwortet aus denselben Einstellungen und Regeln, mit denen es prüft, nicht
-aus einem Dokument, das jemand von Hand nachzieht.
+Jede Kontrolle zwischen Plan und Markt, mit den Werten, die ihre Prüfungen jetzt verwenden.
 
-## Was REMIT verlangt
+## REMIT
 
-Die Verordnung (EU) 2024/1106 hat REMIT um Artikel 5a ergänzt. Wer Energiegroßhandelsprodukte
-algorithmisch handelt, braucht wirksame Systeme und Risikokontrollen, meldet das seiner nationalen
-Regulierungsbehörde und ACER und beschreibt der Behörde auf Verlangen seine Handelsparameter und
-Grenzen, seine wichtigsten Kontrollen und wie sie getestet werden. ACER hat im offenen Brief vom
-30. Juli 2024 erklärt, wie sie den Artikel liest; er folgt Artikel 17 MiFID II.
-
-**flexpool dokumentiert, es entscheidet nicht.** Ob sein Plan, den ein Mensch prüft und freigibt,
-algorithmischer Handel nach Art. 5a ist, sagen der Betreiber und seine Behörde. Die Kontrollen gelten
-so oder so. Diese Seite ist das, worauf die Dokumentation des Betreibers aufbauen kann.
-
-**Die Meldung der Gebote ist Sache des Marktplatzes.** Gebote auf einem organisierten Marktplatz meldet
-dieser Marktplatz an ACER (Durchführungsverordnung 1348/2014, Art. 6 Abs. 1). flexpool führt deshalb
-keine eigene Gebotsmeldung: Das [Journal](@/alarms.de.md#das-journal) hält jede Freigabe fest.
+REMIT Art. 5a (Verordnung (EU) 2024/1106) verlangt von algorithmisch Handelnden, ihre Systeme und
+Risikokontrollen zu dokumentieren. Ob ein Plan, den ein Mensch prüft und freigibt, algorithmischer
+Handel ist, entscheiden der Betreiber und seine Behörde; diese Seite und ihr Download sind, worauf
+diese Dokumentation aufbauen kann. Gebotsmeldungen an ACER sind Sache des Marktplatzes
+(Durchführungsverordnung 1348/2014, Art. 6 Abs. 1); das [Journal](@/alarms.de.md#das-journal) hält
+jede Freigabe fest.
 
 ## Im Desk
 
@@ -44,10 +35,11 @@ keine eigene Gebotsmeldung: Das [Journal](@/alarms.de.md#das-journal) hält jede
 |---|---|---|
 | Planparameter | Algorithmus | — (`plan.round_trip_percent`, `plan.cycle_cost`, `plan.ida_min_gain_eur`) |
 | Größtes Gebot | Vor dem Handel | — (`book.max_order_mw`; 0 begrenzt auf die Nennleistung des Pools) |
+| Regelleistung | Vor dem Handel | `plan.reserve_n_minus_1` ist aus, oder kein Regelwerk deckt den Tag ab (N-1, FCR-Anteil, FCR-Erbringungsdauer) |
 | Größter Tageseinkauf | Vor dem Handel | `book.max_day_buy_eur` ist 0 |
-| Preisgrenzen | Vor dem Handel | kein Regelwerk deckt den Tag ab (Day-Ahead und IDA-Bereich) |
+| Preisgrenzen | Vor dem Handel | kein Regelwerk deckt den Tag ab (Day-Ahead, IDA-Bereich und aFRR-Arbeitspreise) |
 | Marktzeiteinheiten | Vor dem Handel | kein Regelwerk deckt den Tag ab |
-| Gate Closure | Vor dem Handel | kein Regelwerk deckt den Tag ab (Day-Ahead- und IDA1-Gate) |
+| Gate Closure | Vor dem Handel | kein Regelwerk deckt den Tag ab (FCR-, aFRR-, Day-Ahead- und IDA1-Gate) |
 | Notaus | Notaus | — ([Buch](@/book.de.md)) |
 | Freigabe durch einen Menschen | Freigabe | — (kein Agent hat ein Werkzeug dafür; siehe [Agenten](@/agents.de.md)) |
 | Alarme | Überwachung | — ([Alarme](@/alarms.de.md)) |
@@ -66,9 +58,8 @@ Die Kontrollen haben einen Fingerabdruck: SHA-256 über Kennung, Status und Wert
 oder eine Regel ändert.
 
 Jede Freigabe hält ihn im Journal fest (`controls=sha256:…`). *Nachrechnen* vergleicht ihn mit dem
-jetzt geltenden: Weichen sie ab, steht *Kontrollen seit der Freigabe geändert* neben dem Ergebnis.
-Das ist kein fehlgeschlagenes Nachrechnen. Die Freigabe gilt wie freigegeben, und die Dokumentation
-jenes Tages ist die, die der Fingerabdruck nennt.
+jetzt geltenden: Weichen sie ab, steht *Kontrollen seit der Freigabe geändert* neben dem Ergebnis. Das Nachrechnen scheitert daran
+nicht.
 
 ## API
 

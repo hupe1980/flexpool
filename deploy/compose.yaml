@@ -1,0 +1,142 @@
+# flexpool — a demonstration, not a deployment.
+#   just demo (docker compose -f deploy/compose.yaml up -d --build --wait) →  the desk on http://localhost:8380,
+#                                    the real-time core's three nodes on :8390, :8391, :8392
+# `docker compose down -v` also forgets the conduit's keys; the next `up` makes a new pair.
+name: flexpool
+
+# What the three nodes of the real-time core share.
+x-flexrtd: &flexrtd
+  image: flexpool/flexrtd:dev   # built by `keys`
+  pull_policy: never
+  network_mode: "service:flexpoold"
+  depends_on:
+    flexpoold:
+      condition: service_healthy
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  stop_grace_period: 15s
+
+x-flexrtd-env: &flexrtd-env
+  # core.signing_key (the group key) and planning.public_key: the core's end of the conduit.
+  FLEXPOOL_CONFIG: /var/lib/flexpool/keys/flexrtd.toml
+  FLEXPOOL_PLANNING_URL: http://127.0.0.1:8380
+  FLEXPOOL_SANDBOX_SCENARIO: /usr/share/flexpool/scenarios/demo.toml
+  # Five minutes before the scenario's TSO gap at 20:10; the clock waits here for the plan.
+  FLEXPOOL_SANDBOX_START: "2025-10-02T20:05:00+02:00"
+  FLEXPOOL_PORTFOLIO_DIR: /usr/share/flexpool/portfolios/demo
+  FLEXPOOL_CLUSTER_PEERS: "1=http://127.0.0.1:8490,2=http://127.0.0.1:8491,3=http://127.0.0.1:8492"
+  # As for flexpoold: safe only because the ports are published on 127.0.0.1.
+  FLEXPOOL_AUTH_TRUSTED_NETWORKS: "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+
+x-flexrtd-health: &flexrtd-health
+  interval: 5s
+  timeout: 3s
+  retries: 10
+  start_period: 2s
+
+services:
+  # Once: a key pair for each end of the conduit (`flexrtd pair`), kept in the `keys` volume. A
+  # second run keeps them.
+  keys:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: flexrtd
+      args:
+        DAEMON: flexrtd
+    image: flexpool/flexrtd:dev
+    command: ["pair", "--out", "/var/lib/flexpool/keys"]
+    volumes: ["keys:/var/lib/flexpool/keys"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
+  flexpoold:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        DAEMON: flexpoold
+    image: flexpool/flexpoold:dev
+    # Loopback only: nothing outside this machine can reach the daemon (workspace/SR-004).
+    ports:
+      - "127.0.0.1:8380:8380"
+      # The real-time core's nodes share this service's network, so their pages are published here.
+      - "127.0.0.1:8390-8392:8390-8392"
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+    # rt.signing_key and rt.core_public_key: the planner's end of the conduit.
+    volumes: ["keys:/var/lib/flexpool/keys:ro"]
+    environment:
+      FLEXPOOL_CONFIG: /var/lib/flexpool/keys/flexpoold.toml
+      # Sandbox: replay the bundled demo day on a test clock.
+      FLEXPOOL_SANDBOX_SCENARIO: /usr/share/flexpool/scenarios/demo.toml
+      # Inside the container the daemon listens on 0.0.0.0; the port above is published on
+      # loopback only, so remote clock control is still impossible from outside this machine.
+      FLEXPOOL_SANDBOX_ALLOW_REMOTE: "true"
+      # The demo portfolio: 400 assets in two pools.
+      FLEXPOOL_PORTFOLIO_DIR: /usr/share/flexpool/portfolios/demo
+      # Requests reach the container from the Docker bridge, not from loopback. Trusting the
+      # private ranges is safe only because the port is published on 127.0.0.1; anywhere else,
+      # issue a token with `flexpool token new` and set FLEXPOOL_AUTH_TOKEN_HASHES instead.
+      FLEXPOOL_AUTH_TRUSTED_NETWORKS: "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/daemon", "health", "--url", "http://127.0.0.1:8380/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 2s
+    stop_grace_period: 15s
+
+  # The real-time core: a hot-standby group of three (034-rt-failover). Every node shares
+  # flexpoold's network namespace, so the conduit and the Raft traffic between the nodes stay on
+  # loopback exactly as on one machine, and the core still opens every connection to flexpoold.
+  # `docker compose stop flexrtd-1` and another node leads within seconds.
+  flexrtd-1:
+    <<: *flexrtd
+    environment:
+      <<: *flexrtd-env
+      FLEXPOOL_CLUSTER_NODE: "1"
+      FLEXPOOL_HTTP_LISTEN: 0.0.0.0:8390
+      FLEXPOOL_CLUSTER_LISTEN: 127.0.0.1:8490
+    volumes: ["keys:/var/lib/flexpool/keys:ro", "flexrtd-1:/var/lib/flexrtd"]
+    healthcheck:
+      <<: *flexrtd-health
+      test: ["CMD", "/usr/local/bin/daemon", "health", "--url", "http://127.0.0.1:8390/healthz"]
+
+  flexrtd-2:
+    <<: *flexrtd
+    environment:
+      <<: *flexrtd-env
+      FLEXPOOL_CLUSTER_NODE: "2"
+      FLEXPOOL_HTTP_LISTEN: 0.0.0.0:8391
+      FLEXPOOL_CLUSTER_LISTEN: 127.0.0.1:8491
+    volumes: ["keys:/var/lib/flexpool/keys:ro", "flexrtd-2:/var/lib/flexrtd"]
+    healthcheck:
+      <<: *flexrtd-health
+      test: ["CMD", "/usr/local/bin/daemon", "health", "--url", "http://127.0.0.1:8391/healthz"]
+
+  flexrtd-3:
+    <<: *flexrtd
+    environment:
+      <<: *flexrtd-env
+      FLEXPOOL_CLUSTER_NODE: "3"
+      FLEXPOOL_HTTP_LISTEN: 0.0.0.0:8392
+      FLEXPOOL_CLUSTER_LISTEN: 127.0.0.1:8492
+    volumes: ["keys:/var/lib/flexpool/keys:ro", "flexrtd-3:/var/lib/flexrtd"]
+    healthcheck:
+      <<: *flexrtd-health
+      test: ["CMD", "/usr/local/bin/daemon", "health", "--url", "http://127.0.0.1:8392/healthz"]
+
+volumes:
+  keys:
+  flexrtd-1:
+  flexrtd-2:
+  flexrtd-3:

@@ -21,7 +21,9 @@ pub mod outbox;
 pub mod pager;
 pub mod plan;
 pub mod portfolio;
+pub mod pq;
 pub mod profiles;
+pub mod rt;
 pub mod sandbox;
 pub mod sandbox_dso;
 pub mod telemetry;
@@ -149,6 +151,8 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     doc.merge(forecast::ForecastDoc::openapi());
     doc.merge(plan::PlanDoc::openapi());
     doc.merge(book::BookDoc::openapi());
+    doc.merge(pq::PqDoc::openapi());
+    doc.merge(rt::RtDoc::openapi());
     doc.merge(market::MarketDoc::openapi());
     doc.merge(erasure::ErasureDoc::openapi());
     doc.merge(mcp::McpDoc::openapi());
@@ -236,6 +240,20 @@ pub const DAEMON_SETTINGS: &[Setting] = &[
         kind: Kind::Text,
     },
     Setting {
+        key: "rt.signing_key",
+        help: "Ed25519 secret key (64 hex digits) signing the plans the real-time plane fetches; `flexrtd keygen` makes a pair (empty: no plan is served)",
+        default: Some(""),
+        secret: true,
+        kind: Kind::Text,
+    },
+    Setting {
+        key: "rt.core_public_key",
+        help: "The real-time core's Ed25519 public key (64 hex digits): its reports must verify against it (empty: no report is accepted)",
+        default: Some(""),
+        secret: false,
+        kind: Kind::Text,
+    },
+    Setting {
         key: "erasure.webhooks",
         help: "Comma-separated webhook URLs for erasure confirmations: https://, or http:// to loopback (empty: confirmations are only recorded)",
         default: Some(""),
@@ -314,6 +332,13 @@ pub const DAEMON_SETTINGS: &[Setting] = &[
             min: 0,
             max: 100_000,
         },
+    },
+    Setting {
+        key: "plan.reserve_n_minus_1",
+        help: "Balancing reserve per direction at most the reserve group's power without its largest battery (Besicherung): on or off",
+        default: Some("on"),
+        secret: false,
+        kind: Kind::OneOf(&["on", "off"]),
     },
     Setting {
         key: "book.max_order_mw",
@@ -516,6 +541,9 @@ pub fn cross_check(r: &Resolved) -> Vec<ConfigProblem> {
                 "{desk} holds no built desk (index.html missing); run `just desk-build`"
             ),
         });
+    }
+    if let Err(p) = rt::Keys::from_resolved(r) {
+        problems.extend(p);
     }
     problems
 }
@@ -789,6 +817,8 @@ pub struct Parts<'a> {
     pub market: Option<Arc<market::Market>>,
     /// Erasure.
     pub erasures: Option<Arc<erasure::Erasures>>,
+    /// The keys of the conduit to the real-time plane.
+    pub rt: rt::Keys,
 }
 
 /// The complete, hardened router. With a sandbox, every response is marked `x-flexpool-sandbox: true`.
@@ -812,14 +842,26 @@ pub fn router(config: &ServiceConfig, parts: Parts<'_>) -> Router {
         .merge(alarms::routes(alarms));
     if let Ok(f) = forecast::Forecasts::new(parts.sandbox.clone()) {
         if let Some(p) = portfolio {
-            let plans = plan::Plans::new(Arc::clone(&f), p, parts.plan);
+            let plans = plan::Plans::new(Arc::clone(&f), Arc::clone(&p), parts.plan);
             if let (Some(a), Some(t)) = (&book_alarms, &book_telemetry) {
-                app = app.merge(book::routes(book::Book::new(
+                app = app.merge(pq::routes(pq::Pq::new(
+                    Arc::clone(t),
+                    Arc::clone(a),
+                    parts.plan.round_trip_percent,
+                )));
+                let b = book::Book::new(
                     Arc::clone(&plans),
                     Arc::clone(a),
                     Arc::clone(t),
                     controls::Access::of(&config.auth),
+                );
+                app = app.merge(rt::routes(rt::Rt::new(
+                    Arc::clone(&b),
+                    Arc::clone(a),
+                    Arc::clone(&p),
+                    parts.rt.clone(),
                 )));
+                app = app.merge(book::routes(b));
             }
             app = app.merge(plan::routes(plans));
         }

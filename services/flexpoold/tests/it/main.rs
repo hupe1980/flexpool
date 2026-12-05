@@ -112,9 +112,80 @@ async fn openapi_is_3_1_and_lists_every_route() {
     assert!(doc["paths"]["/api/v1/openapi.json"]["get"].is_object());
 }
 
+/// Two schemas of one name overwrite each other in the document without a word: every `ToSchema`
+/// type has its own name (or its own `#[schema(as = …)]`).
+#[test]
+fn every_schema_name_is_unique() {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut files,
+    );
+    let mut names: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    for f in files {
+        let text = std::fs::read_to_string(&f).unwrap();
+        let mut pending: Option<Option<String>> = None;
+        for line in text.lines().map(str::trim) {
+            if line.starts_with("#[derive(") && line.contains("ToSchema") {
+                pending = Some(None);
+            } else if let Some(alias) = line
+                .strip_prefix("#[schema(as = ")
+                .and_then(|r| r.split(')').next())
+            {
+                if let Some(p) = pending.as_mut() {
+                    *p = Some(alias.to_owned());
+                }
+            } else if let Some(p) = pending.take_if(|_| {
+                line.starts_with("pub struct ")
+                    || line.starts_with("pub enum ")
+                    || line.starts_with("pub(crate) struct ")
+                    || line.starts_with("pub(crate) enum ")
+                    || line.starts_with("struct ")
+                    || line.starts_with("enum ")
+            }) {
+                let name = p.unwrap_or_else(|| {
+                    line.split_whitespace()
+                        .nth(if line.starts_with("pub") { 2 } else { 1 })
+                        .unwrap()
+                        .split(['<', '{', '('])
+                        .next()
+                        .unwrap()
+                        .to_owned()
+                });
+                names
+                    .entry(name)
+                    .or_default()
+                    .push(f.file_name().unwrap().to_string_lossy().into_owned());
+            } else if pending.is_some() && !line.starts_with("#[") && !line.starts_with("///") {
+                pending = None;
+            }
+        }
+    }
+    let twice: Vec<_> = names.iter().filter(|(_, f)| f.len() > 1).collect();
+    assert!(twice.is_empty(), "schema names used twice: {twice:?}");
+    assert!(
+        names.len() > 100,
+        "the scan finds the schemas: {}",
+        names.len()
+    );
+}
+
 #[test]
 fn committed_openapi_matches_the_code() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../openapi/flexpoold.json");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../schemas/openapi/flexpoold.json"
+    );
     let generated = serde_json::to_string_pretty(&flexpoold::openapi()).unwrap() + "\n";
     if std::env::var_os("UPDATE_OPENAPI").is_some() {
         std::fs::write(path, &generated).unwrap();
@@ -122,7 +193,7 @@ fn committed_openapi_matches_the_code() {
     let committed = std::fs::read_to_string(path).unwrap_or_default();
     assert!(
         committed == generated,
-        "openapi/flexpoold.json is stale — run `just openapi`"
+        "schemas/openapi/flexpoold.json is stale — run `just openapi`"
     );
 }
 
@@ -507,7 +578,10 @@ mod sandbox {
     /// market-replay/SR-001: scenario mode refuses a non-loopback address unless explicitly allowed.
     #[test]
     fn sr_001_scenario_mode_refuses_non_loopback_without_allow_remote() {
-        let scenario = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/demo.toml");
+        let scenario = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/scenarios/demo.toml"
+        );
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_flexpoold"))
             .env("FLEXPOOL_HTTP_LISTEN", "0.0.0.0:0")
             .env("FLEXPOOL_SANDBOX_SCENARIO", scenario)
@@ -755,8 +829,10 @@ mod portfolio {
     const TOKEN: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
 
     fn demo() -> std::sync::Arc<flexpool_portfolio::Portfolio> {
-        let dir =
-            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../portfolio/demo"));
+        let dir = std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/portfolios/demo"
+        ));
         std::sync::Arc::new(flexpoold::portfolio::load(dir).unwrap().0)
     }
 
@@ -1096,7 +1172,10 @@ mod asset_edge {
     use flexpool_service::auth::{AuthConfig, hash_hex, parse_hashes};
     use flexpool_service::config::{SERVICE_SCHEMA, ServiceConfig, resolve};
 
-    const DEMO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../portfolio/demo");
+    const DEMO: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/portfolios/demo"
+    );
 
     fn demo() -> std::sync::Arc<flexpool_portfolio::Portfolio> {
         std::sync::Arc::new(
@@ -1393,8 +1472,14 @@ mod alarms_api {
     use flexpool_service::auth::{AuthConfig, hash_hex, parse_hashes, parse_networks};
     use flexpool_service::config::{SERVICE_SCHEMA, ServiceConfig, resolve};
 
-    const DEMO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../portfolio/demo");
-    const SCENARIO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/demo.toml");
+    const DEMO: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/portfolios/demo"
+    );
+    const SCENARIO: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/scenarios/demo.toml"
+    );
 
     fn demo() -> std::sync::Arc<flexpool_portfolio::Portfolio> {
         std::sync::Arc::new(
@@ -1439,17 +1524,15 @@ mod alarms_api {
             stop: Some(tx),
             done,
         };
-        for _ in 0..2 {
-            let (s, _) = send(
-                addr,
-                "POST",
-                "/api/v1/sandbox/clock/advance",
-                Some(("application/json", r#"{"to":"next-gate"}"#)),
-                &[("X-Forwarded-User", "setup")],
-            )
-            .await;
-            assert_eq!(s, 200);
-        }
+        let (s, _) = send(
+            addr,
+            "POST",
+            "/api/v1/sandbox/clock/advance",
+            Some(("application/json", r#"{"to":"2025-10-01T12:57:00+02:00"}"#)),
+            &[("X-Forwarded-User", "setup")],
+        )
+        .await;
+        assert_eq!(s, 200);
         d
     }
 
@@ -2434,7 +2517,10 @@ mod forecast_api {
     use flexpool_service::auth::{AuthConfig, hash_hex, parse_hashes, parse_networks};
     use flexpool_service::config::{SERVICE_SCHEMA, ServiceConfig, resolve};
 
-    const SCENARIO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/demo.toml");
+    const SCENARIO: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/scenarios/demo.toml"
+    );
 
     fn proxied() -> AuthConfig {
         AuthConfig {
@@ -2551,17 +2637,23 @@ mod forecast_api {
         )
     }
 
+    /// The next `times` day-ahead events (gate, publication), past the balancing ones.
     async fn advance(addr: SocketAddr, times: usize) {
         for _ in 0..times {
-            let (s, _) = send(
-                addr,
-                "POST",
-                "/api/v1/sandbox/clock/advance",
-                Some(("application/json", r#"{"to":"next-gate"}"#)),
-                &[],
-            )
-            .await;
-            assert_eq!(s, 200);
+            loop {
+                let (s, text) = send(
+                    addr,
+                    "POST",
+                    "/api/v1/sandbox/clock/advance",
+                    Some(("application/json", r#"{"to":"next-gate"}"#)),
+                    &[],
+                )
+                .await;
+                assert_eq!(s, 200);
+                if !(text.contains("\"fcr.") || text.contains("\"afrr.")) {
+                    break;
+                }
+            }
         }
     }
 
@@ -2581,7 +2673,7 @@ mod forecast_api {
         );
         assert_eq!(f["intervals"].as_array().unwrap().len(), 96);
         assert_eq!(f["minutes"], 15);
-        assert_eq!(f["issued_at"], "2025-10-01T08:00:00Z");
+        assert_eq!(f["issued_at"], "2025-10-01T05:00:00Z");
         assert_eq!(f["gate"], "2025-10-01T10:00:00Z");
         assert_eq!(f["late"], false);
         assert!(
@@ -2628,7 +2720,7 @@ mod forecast_api {
                 v["late"].as_bool(),
                 v["submitter"].as_str()
             ),
-            (Some("2025-10-01T08:00:00Z"), Some(false), Some("alice"))
+            (Some("2025-10-01T05:00:00Z"), Some(false), Some("alice"))
         );
         advance(d.addr, 2).await; // past the gate and the publication
         let (s, text) = submit(d.addr, "ext-late", "alice", q).await;
@@ -2817,8 +2909,14 @@ mod plan_api {
     }
     use flexpool_service::config::{SERVICE_SCHEMA, ServiceConfig, resolve};
 
-    const SCENARIO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/demo.toml");
-    const PORTFOLIO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../portfolio/demo");
+    const SCENARIO: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/scenarios/demo.toml"
+    );
+    const PORTFOLIO: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/portfolios/demo"
+    );
 
     async fn start(auth: AuthConfig) -> Daemon {
         start_with(auth, "").await
@@ -2889,12 +2987,19 @@ mod plan_api {
         json_body(&text)
     }
 
+    /// The next day-ahead event (gate, publication), past the balancing ones.
     async fn advance(addr: SocketAddr) {
-        let mut s = TcpStream::connect(addr).await.unwrap();
-        let body = r#"{"to":"next-gate"}"#;
-        s.write_all(format!("POST /api/v1/sandbox/clock/advance HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
-        let mut out = Vec::new();
-        let _ = s.read_to_end(&mut out).await;
+        loop {
+            let mut s = TcpStream::connect(addr).await.unwrap();
+            let body = r#"{"to":"next-gate"}"#;
+            s.write_all(format!("POST /api/v1/sandbox/clock/advance HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
+            let mut out = Vec::new();
+            let _ = s.read_to_end(&mut out).await;
+            let text = String::from_utf8_lossy(&out);
+            if !(text.contains("\"fcr.") || text.contains("\"afrr.")) {
+                break;
+            }
+        }
     }
 
     fn num(v: &serde_json::Value) -> f64 {
@@ -2917,7 +3022,7 @@ mod plan_api {
             ),
             (Some(false), Some(false), Some("balanced"))
         );
-        assert_eq!(p["issued_at"], "2025-10-01T08:00:00Z");
+        assert_eq!(p["issued_at"], "2025-10-01T05:00:00Z");
         assert_eq!(p["scenarios"], 200);
         let pools = p["pools"].as_array().unwrap();
         assert_eq!(pools.len(), 2, "both demo pools hold batteries");
@@ -3157,8 +3262,14 @@ mod book_api {
     use flexpool_service::auth::{AuthConfig, hash_hex, parse_hashes, parse_networks};
     use flexpool_service::config::{SERVICE_SCHEMA, ServiceConfig, resolve};
 
-    const SCENARIO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/demo.toml");
-    const PORTFOLIO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../portfolio/demo");
+    const SCENARIO: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/scenarios/demo.toml"
+    );
+    const PORTFOLIO: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/portfolios/demo"
+    );
 
     fn proxied() -> AuthConfig {
         AuthConfig {
@@ -3265,16 +3376,22 @@ mod book_api {
         json_body(&text)
     }
 
+    /// The next day-ahead event (gate, publication), past the balancing ones.
     async fn advance(addr: SocketAddr) {
-        let (s, _) = send(
-            addr,
-            "POST",
-            "/api/v1/sandbox/clock/advance",
-            Some(("application/json", r#"{"to":"next-gate"}"#)),
-            &[],
-        )
-        .await;
-        assert_eq!(s, 200);
+        loop {
+            let (s, text) = send(
+                addr,
+                "POST",
+                "/api/v1/sandbox/clock/advance",
+                Some(("application/json", r#"{"to":"next-gate"}"#)),
+                &[],
+            )
+            .await;
+            assert_eq!(s, 200);
+            if !(text.contains("\"fcr.") || text.contains("\"afrr.")) {
+                break;
+            }
+        }
     }
 
     async fn journal(addr: SocketAddr) -> Vec<serde_json::Value> {
@@ -3610,6 +3727,22 @@ mod book_api {
         assert_eq!(edited_n["release"]["digest"], before["release"]["digest"]);
         assert_ne!(edited_n["revision"], before["revision"]);
         assert_eq!(nord(&edited_n)["route"]["counterparty"], "11XFLEXPOOLSUEDG");
+
+        // 037-sender-eic/SR-002: another sender alone is another nomination: the revision covers who sends it.
+        let resent = original.replacen(
+            "sender = \"11XFLEXPOOL-ESS5\"",
+            "sender = \"11XFLEXPOOLAGGRH\"",
+            1,
+        );
+        assert_ne!(resent, original, "the demo names a sender as expected");
+        let third = tempfile::tempdir().unwrap();
+        let d = start_journaled(&resent, &third.path().join("journal.jsonl")).await;
+        release_and_publish(d.addr).await;
+        let resent_n = nomination(d.addr).await;
+        assert_eq!(resent_n["release"]["digest"], before["release"]["digest"]);
+        assert_ne!(resent_n["revision"], before["revision"]);
+        assert_eq!(nord(&resent_n)["route"]["sender"], "11XFLEXPOOLAGGRH");
+        assert_eq!(nord(&before)["route"]["sender"], "11XFLEXPOOL-ESS5");
     }
 
     /// 028-umbrella-train/SR-003: a pool released without a route stays un-nominable for that release, even once
@@ -3619,7 +3752,7 @@ mod book_api {
         let original =
             std::fs::read_to_string(std::path::Path::new(PORTFOLIO).join("portfolio.toml"))
                 .unwrap();
-        let nord_route = "[pool.fahrplan]\nbalance_group = \"11XFLEXPOOLNORDQ\"\ncounterparty = \"11XFLEXPOOL-TRDF\"\ncontrol_area = \"10YDE-EON------1\"\ntso = \"10XDE-EON-NETZ-C\"\ntso_mp_id = \"9900000000011\"\n";
+        let nord_route = "[pool.fahrplan]\nsender = \"11XFLEXPOOL-ESS5\"\nbalance_group = \"11XFLEXPOOLNORDQ\"\ncounterparty = \"11XFLEXPOOL-TRDF\"\ncontrol_area = \"10YDE-EON------1\"\ntso = \"10XDE-EON-NETZ-C\"\ntso_mp_id = \"9900000000011\"\n";
         let without = original.replacen(nord_route, "", 1);
         assert_ne!(original, without, "the demo names nord's route as expected");
         let dir = tempfile::tempdir().unwrap();
@@ -3712,10 +3845,11 @@ mod book_api {
         assert_eq!(rec["who"], "alice");
         let text = rec["text"].as_str().unwrap();
         assert!(
-            text.starts_with("day=2025-10-02 model=blend risk=balanced issued=2025-10-01T08:00:00Z round_trip=88 cycle_cost=0 max_order_mw=0 rules=sha256:")
+            text.starts_with("day=2025-10-02 model=blend risk=balanced issued=2025-10-01T05:00:00Z round_trip=88 cycle_cost=0 max_order_mw=0 n1=true rules=sha256:")
                 && text.contains(&format!("digest=sha256:{} routes=sha256:", r["digest"].as_str().unwrap()))
-                // 028/SR-003: the routes in full, so a restart restores them.
-                && text.contains(" route.nord=11XFLEXPOOLNORDQ|11XFLEXPOOL-TRDF|10YDE-EON------1|10XDE-EON-NETZ-C|9900000000011"),
+                // 028/SR-003: the routes in full, so a restart restores them; 037-sender-eic/SR-002:
+                // the sender first.
+                && text.contains(" route.nord=11XFLEXPOOL-ESS5|11XFLEXPOOLNORDQ|11XFLEXPOOL-TRDF|10YDE-EON------1|10XDE-EON-NETZ-C|9900000000011"),
             "{text}"
         );
         // Before publication: no positions, no Fahrplan.
@@ -3801,6 +3935,7 @@ mod book_api {
                     .starts_with("11X"),
                 "{p}"
             );
+            assert_eq!(p["route"]["sender"], "11XFLEXPOOL-ESS5", "{p}");
             let (sell, buy) = (
                 p["sell_kw"].as_array().unwrap(),
                 p["buy_kw"].as_array().unwrap(),
@@ -4310,6 +4445,396 @@ mod book_api {
         assert_eq!(b["ida1"]["release"]["digest"], digest, "{}", b["ida1"]);
         let (_, rep) = send(d.addr, "GET", "/api/v1/book/day-ahead/replay", None, &[]).await;
         assert_eq!(json_body(&rep)["ida1"]["identical"], true, "{rep}");
+    }
+
+    const FCR_GATE: &str = "2025-10-01T08:00:00+02:00";
+    const AFRR_GATE: &str = "2025-10-01T09:00:00+02:00";
+    const AFRR_RESULTS: &str = "2025-10-01T09:30:00+02:00";
+
+    async fn release_balancing(addr: SocketAddr, user: &str) -> (u16, String) {
+        post(addr, "/api/v1/book/balancing/release", "{}", user).await
+    }
+
+    fn bids(pool: &serde_json::Value) -> Vec<(usize, serde_json::Value)> {
+        pool["blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .flat_map(|(i, b)| {
+                b["bids"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(move |x| (i, x.clone()))
+            })
+            .collect()
+    }
+
+    /// 031-balancing-bids/SR-002, US1: before the FCR gate the reserve group's bids are there —
+    /// whole MW, within N-1 per direction and the FCR share, priced at or above their cost; a pool
+    /// whose group has a single battery is skipped, saying why.
+    #[tokio::test]
+    async fn balancing_sr_002_offered_before_the_gates_within_the_checks() {
+        let d = demo().await;
+        let b = &book(d.addr).await["balancing"];
+        assert_eq!(
+            (
+                b["state"].as_str(),
+                b["fcr_open"].as_bool(),
+                b["afrr_open"].as_bool()
+            ),
+            (Some("open"), Some(true), Some(true)),
+            "{b}"
+        );
+        assert_eq!(b["can_release"], true, "{}", b["checks"]);
+        assert!(
+            b["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|c| c["passed"] == true)
+        );
+        assert_eq!(b["skipped"][0]["pool"], "sued");
+        assert_eq!(b["skipped"][0]["reason"], "n-minus-1");
+        let nord = &b["pools"][0];
+        assert_eq!(nord["pool"], "nord");
+        // 20 + 10 + 15 MW of batteries; without the largest, 25 MW per direction.
+        assert_eq!(
+            (nord["group_mw"].as_f64(), nord["direction_mw"].as_f64()),
+            (Some(45.0), Some(25.0))
+        );
+        let all = bids(nord);
+        assert!(!all.is_empty());
+        let mut per_block = vec![[0.0_f64; 3]; 6];
+        for (blk, bid) in &all {
+            let mw = bid["mw"].as_f64().unwrap();
+            assert!(mw >= 1.0 && mw.fract() == 0.0, "whole MW: {bid}");
+            let price: f64 = bid["price"].as_str().unwrap().parse().unwrap();
+            assert!(
+                price + 0.01 >= bid["cost"].as_f64().unwrap(),
+                "at or above its cost: {bid}"
+            );
+            let k = match bid["product"].as_str().unwrap() {
+                "fcr" => 0,
+                "afrr-pos" => 1,
+                "afrr-neg" => 2,
+                other => panic!("{other}"),
+            };
+            assert_eq!(bid["energy_price"].is_null(), k == 0, "{bid}");
+            per_block[*blk][k] += mw;
+        }
+        for r in per_block {
+            assert!(r[0] + r[1] <= 25.0 && r[0] + r[2] <= 25.0, "N-1: {r:?}");
+            assert!(r[0] <= 0.8 * 45.0, "FCR share: {r:?}");
+        }
+        assert!(b["expected_eur"].as_f64().unwrap() > 0.0);
+    }
+
+    /// 031-balancing-bids/SR-002: a halt and a passed gate refuse, naming why; between the gates only
+    /// aFRR is released; a second release is refused.
+    #[tokio::test]
+    async fn balancing_sr_002_the_halt_and_the_gates_refuse() {
+        let d = demo().await;
+        let (s, _) = post(
+            d.addr,
+            "/api/v1/book/halt",
+            r#"{"reason":"desk check"}"#,
+            "bob",
+        )
+        .await;
+        assert_eq!(s, 200);
+        let (s, text) = release_balancing(d.addr, "alice").await;
+        assert_eq!(s, 409, "{text}");
+        assert!(text.contains("halt"), "{text}");
+        assert_eq!(
+            post(
+                d.addr,
+                "/api/v1/book/resume",
+                r#"{"reason":"checked"}"#,
+                "carol"
+            )
+            .await
+            .0,
+            200
+        );
+
+        advance_to(d.addr, FCR_GATE).await;
+        let b = &book(d.addr).await["balancing"];
+        assert_eq!(
+            (b["fcr_open"].as_bool(), b["afrr_open"].as_bool()),
+            (Some(false), Some(true))
+        );
+        let (s, text) = release_balancing(d.addr, "alice").await;
+        assert_eq!(s, 200, "{text}");
+        let r = &json_body(&text)["balancing"]["release"];
+        assert_eq!(r["families"], serde_json::json!(["afrr"]), "{r}");
+        let (s, text) = release_balancing(d.addr, "alice").await;
+        assert_eq!(s, 409);
+        assert!(text.contains("already released"), "{text}");
+
+        let d = demo().await;
+        advance_to(d.addr, AFRR_GATE).await;
+        let b = &book(d.addr).await["balancing"];
+        assert_eq!(b["state"], "closed");
+        assert_eq!(b["can_release"], false);
+        let (s, text) = release_balancing(d.addr, "alice").await;
+        assert_eq!(s, 409);
+        assert!(text.contains("gate"), "{text}");
+        let kinds: Vec<String> = journal(d.addr)
+            .await
+            .iter()
+            .map(|r| r["kind"].as_str().unwrap_or("").to_owned())
+            .collect();
+        assert!(
+            !kinds.iter().any(|k| k == "released-balancing"),
+            "nothing recorded: {kinds:?}"
+        );
+    }
+
+    /// 031-balancing-bids/SR-001: the release needs an identity and is no MCP tool.
+    #[tokio::test]
+    async fn balancing_sr_001_the_release_is_authenticated_and_no_tool() {
+        const TOKEN: &str = "1f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
+        let d = start(
+            AuthConfig {
+                token_hashes: parse_hashes(&hash_hex(TOKEN)).unwrap(),
+                ..Default::default()
+            },
+            flexpoold::plan::Settings::default(),
+            "",
+        )
+        .await;
+        let (s, _) = send(
+            d.addr,
+            "POST",
+            "/api/v1/book/balancing/release",
+            Some(("application/json", "{}")),
+            &[],
+        )
+        .await;
+        assert_eq!(s, 401);
+        let bearer = format!("Bearer {TOKEN}");
+        let (s, text) = send(
+            d.addr,
+            "GET",
+            "/api/v1/openapi.json",
+            None,
+            &[("Authorization", &bearer)],
+        )
+        .await;
+        assert_eq!(s, 200);
+        let doc = json_body(&text);
+        let op = &doc["paths"]["/api/v1/book/balancing/release"]["post"];
+        assert!(op.is_object(), "documented");
+        assert!(op.get("x-mcp").is_none(), "{op}");
+        assert!(
+            flexpoold::mcp::tools(&doc)
+                .iter()
+                .all(|t| t.level == "read" && !t.path.contains("balancing/release")),
+        );
+    }
+
+    /// 031-balancing-bids/SR-003, US2: the release is journaled; the day-ahead plan keeps the
+    /// released reserve — before the results all of it, after them only the awarded MW — and the
+    /// day-ahead release records it.
+    #[tokio::test]
+    async fn balancing_sr_003_released_journaled_and_held_in_the_day_ahead_plan() {
+        let d = demo().await;
+        let (s, text) = release_balancing(d.addr, "alice").await;
+        assert_eq!(s, 200, "{text}");
+        let released = json_body(&text)["balancing"].clone();
+        let digest = released["release"]["digest"].as_str().unwrap().to_owned();
+        assert_eq!(
+            released["release"]["families"],
+            serde_json::json!(["fcr", "afrr"])
+        );
+        assert_eq!(released["release"]["by"], "alice");
+        let rec = journal(d.addr)
+            .await
+            .into_iter()
+            .find(|r| r["kind"] == "released-balancing")
+            .expect("journaled");
+        let text = rec["text"].as_str().unwrap();
+        assert!(text.contains(&format!("digest=sha256:{digest}")), "{text}");
+        assert!(text.contains(" n1=true rules=sha256:"), "{text}");
+
+        // The plan keeps every released MW of power free in its direction.
+        let held = |plan: &serde_json::Value| -> Vec<(String, String, f64, f64, f64)> {
+            plan["pools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|p| p["reserve"].as_array().unwrap().clone())
+                .map(|r| {
+                    (
+                        r["start"].as_str().unwrap().to_owned(),
+                        r["end"].as_str().unwrap().to_owned(),
+                        r["fcr_mw"].as_f64().unwrap(),
+                        r["afrr_pos_mw"].as_f64().unwrap(),
+                        r["afrr_neg_mw"].as_f64().unwrap(),
+                    )
+                })
+                .collect()
+        };
+        let (s, text) = send(d.addr, "GET", "/api/v1/plan/day-ahead", None, &[]).await;
+        assert_eq!(s, 200, "{text}");
+        let plan = json_body(&text);
+        let nord = plan["pools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["pool"] == "nord")
+            .unwrap();
+        let power = nord["power_mw"].as_f64().unwrap();
+        let reserve = held(&plan);
+        let bid_blocks = released["pools"][0]["blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|b| !b["bids"].as_array().unwrap().is_empty())
+            .count();
+        assert_eq!(
+            reserve.len(),
+            bid_blocks,
+            "every block with a bid is held: {reserve:?}"
+        );
+        for step in nord["steps"].as_array().unwrap() {
+            let t = step["start"].as_str().unwrap();
+            let Some((_, _, f, p, n)) = reserve
+                .iter()
+                .find(|r| r.0.as_str() <= t && t < r.1.as_str())
+            else {
+                continue;
+            };
+            let net = step["discharge_mw"].as_f64().unwrap() - step["charge_mw"].as_f64().unwrap();
+            assert!(
+                net + f + p <= power + 1e-6,
+                "up at {t}: {net} + {f} + {p} > {power}"
+            );
+            assert!(-net + f + n <= power + 1e-6, "down at {t}: {net} {f} {n}");
+        }
+
+        // After both results only the awarded bids are held.
+        advance_to(d.addr, AFRR_RESULTS).await;
+        let b = &book(d.addr).await["balancing"];
+        let mut awarded = 0;
+        let mut lost = 0;
+        for (_, bid) in bids(&b["pools"][0]) {
+            let a = &bid["award"];
+            assert!(a.is_object(), "{bid}");
+            if a["awarded"] == true {
+                awarded += 1
+            } else {
+                lost += 1
+            }
+        }
+        assert!(awarded > 0, "{b}");
+        let (_, text) = send(d.addr, "GET", "/api/v1/plan/day-ahead", None, &[]).await;
+        let after = held(&json_body(&text));
+        let mw_after: f64 = after.iter().map(|r| r.2 + r.3 + r.4).sum();
+        let mw_before: f64 = reserve.iter().map(|r| r.2 + r.3 + r.4).sum();
+        assert!(
+            if lost > 0 {
+                mw_after < mw_before
+            } else {
+                mw_after == mw_before
+            },
+            "{lost} lost: {mw_before} → {mw_after}"
+        );
+        assert!(b["awarded_eur"].as_f64().unwrap() > 0.0);
+
+        let (s, text) = post(d.addr, "/api/v1/book/day-ahead/release", "{}", "alice").await;
+        assert_eq!(s, 200, "{text}");
+        let rec = journal(d.addr)
+            .await
+            .into_iter()
+            .find(|r| r["kind"] == "released")
+            .expect("journaled");
+        assert!(
+            rec["text"].as_str().unwrap().contains(" reserve.nord="),
+            "{rec}"
+        );
+        // The replay plans again with the recorded reserve and finds the same orders.
+        let (s, rep) = send(d.addr, "GET", "/api/v1/book/day-ahead/replay", None, &[]).await;
+        assert_eq!(s, 200, "{rep}");
+        assert_eq!(json_body(&rep)["identical"], true, "{rep}");
+    }
+
+    /// 031-balancing-bids/SR-004, US3: the release replays identically, a halt withdraws what is
+    /// still before its gate, and a restart restores the release from the journal.
+    #[tokio::test]
+    async fn balancing_sr_004_replayed_withdrawn_and_restored() {
+        let toml = std::fs::read_to_string(std::path::Path::new(PORTFOLIO).join("portfolio.toml"))
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let journal_path = dir.path().join("journal.jsonl");
+        let mut d = start_journaled(&toml, &journal_path).await;
+        let (s, text) = release_balancing(d.addr, "alice").await;
+        assert_eq!(s, 200, "{text}");
+        let digest = json_body(&text)["balancing"]["release"]["digest"].clone();
+        let (s, rep) = send(d.addr, "GET", "/api/v1/book/balancing/replay", None, &[]).await;
+        assert_eq!(s, 200, "{rep}");
+        let rep = json_body(&rep);
+        assert_eq!(rep["identical"], true, "{rep}");
+        assert_eq!(rep["digest_recorded"], rep["digest_recomputed"]);
+
+        advance_to(d.addr, FCR_GATE).await;
+        let (s, _) = post(
+            d.addr,
+            "/api/v1/book/halt",
+            r#"{"reason":"venue outage"}"#,
+            "bob",
+        )
+        .await;
+        assert_eq!(s, 200);
+        let b = &book(d.addr).await["balancing"];
+        let w = &b["release"]["withdrawn"];
+        assert_eq!(
+            w.as_array().unwrap().len(),
+            1,
+            "only aFRR is before its gate: {w}"
+        );
+        assert_eq!(
+            (w[0]["family"].as_str(), w[0]["by"].as_str()),
+            (Some("afrr"), Some("bob"))
+        );
+        let texts: Vec<String> = journal(d.addr)
+            .await
+            .iter()
+            .filter(|r| r["kind"] == "withdrawn")
+            .map(|r| r["text"].as_str().unwrap().to_owned())
+            .collect();
+        assert!(
+            texts
+                .iter()
+                .any(|t| t.starts_with("2025-10-02 balancing afrr:")),
+            "{texts:?}"
+        );
+        // No plan keeps the withdrawn aFRR free any more.
+        let (_, text) = send(d.addr, "GET", "/api/v1/plan/day-ahead", None, &[]).await;
+        let plan = json_body(&text);
+        for r in plan["pools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|p| p["reserve"].as_array().unwrap())
+        {
+            assert_eq!(
+                (r["afrr_pos_mw"].as_f64(), r["afrr_neg_mw"].as_f64()),
+                (Some(0.0), Some(0.0)),
+                "{r}"
+            );
+        }
+        d.stop.take().unwrap().send(()).unwrap();
+        let _ = (&mut d.done).await;
+
+        let d = start_journaled(&toml, &journal_path).await;
+        let b = &book(d.addr).await["balancing"];
+        assert_eq!(b["release"]["digest"], digest, "{b}");
+        assert_eq!(b["release"]["withdrawn"][0]["family"], "afrr");
+        let (_, rep) = send(d.addr, "GET", "/api/v1/book/balancing/replay", None, &[]).await;
+        assert_eq!(json_body(&rep)["identical"], true, "{rep}");
     }
 
     /// book/SR-002: a failing limit and a passed gate refuse the release, naming why; nothing recorded.
@@ -4971,6 +5496,270 @@ mod book_api {
         }
     }
 
+    async fn plan_of(addr: SocketAddr, risk: &str, pool: &str) -> serde_json::Value {
+        let (s, text) = send(
+            addr,
+            "GET",
+            &format!("/api/v1/plan/day-ahead?risk={risk}"),
+            None,
+            &[],
+        )
+        .await;
+        assert_eq!(s, 200, "{text}");
+        json_body(&text)["pools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["pool"] == pool)
+            .unwrap()
+            .clone()
+    }
+
+    fn first_sell(pool: &serde_json::Value) -> String {
+        pool["orders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["side"] == "sell")
+            .unwrap()["start"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    async fn what_if(addr: SocketAddr, query: &str) -> (u16, serde_json::Value, String) {
+        let (s, text) = send(
+            addr,
+            "GET",
+            &format!("/api/v1/plan/day-ahead/what-if?{query}"),
+            None,
+            &[],
+        )
+        .await;
+        let body = text.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+        let v = serde_json::from_str(body).unwrap_or(serde_json::Value::Null);
+        (s, v, body.to_owned())
+    }
+
+    async fn offered(addr: SocketAddr, query: &str) -> Vec<String> {
+        let (s, text) = send(
+            addr,
+            "GET",
+            &format!("/api/v1/plan/day-ahead/why?{query}"),
+            None,
+            &[],
+        )
+        .await;
+        assert_eq!(s, 200, "{text}");
+        serde_json::from_value(json_body(&text)["what_ifs"].clone()).unwrap()
+    }
+
+    /// Each unit's net position (sell positive) as the plan view shows it.
+    fn nets(pool: &serde_json::Value) -> Vec<f64> {
+        pool["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["discharge_mw"].as_f64().unwrap() - s["charge_mw"].as_f64().unwrap())
+            .collect()
+    }
+
+    fn side(units: &serde_json::Value, key: &str) -> Vec<f64> {
+        units
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u[key].as_f64().unwrap())
+            .collect()
+    }
+
+    fn close(a: &[f64], b: &[f64]) -> bool {
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.011)
+    }
+
+    /// 036-what-if US1, SC-002, 036-what-if/SR-003: another risk is exactly the plan at that risk
+    /// on the same scenarios — the base the plan as served; the same question, the same answer.
+    #[tokio::test]
+    async fn what_if_sr_003_another_risk_is_the_plan_at_that_risk() {
+        let d = demo().await;
+        let balanced = plan_of(d.addr, "balanced", "nord").await;
+        let neutral = plan_of(d.addr, "neutral", "nord").await;
+        let start = first_sell(&balanced);
+        let q = format!("pool=nord&start={start}");
+        assert_eq!(
+            offered(d.addr, &q).await,
+            ["risk:neutral", "risk:cautious"],
+            "no reserve, no limit, no cycle cost: only the risks"
+        );
+        let (s, w, text) = what_if(d.addr, &format!("{q}&change=risk:neutral")).await;
+        assert_eq!(s, 200, "{text}");
+        assert_eq!(
+            (w["change"].as_str(), w["risk"].as_str()),
+            (Some("risk:neutral"), Some("balanced"))
+        );
+        assert!(
+            close(&side(&w["units"], "plan_mw"), &nets(&balanced)),
+            "{w}"
+        );
+        assert!(
+            close(&side(&w["units"], "variant_mw"), &nets(&neutral)),
+            "{w}"
+        );
+        for (k, pool) in [("plan", &balanced), ("variant", &neutral)] {
+            assert_eq!(w[k]["expected"], pool["revenue"]["expected"], "{k}");
+            assert_eq!(w[k]["cvar10"], pool["revenue"]["cvar10"], "{k}");
+        }
+        assert_eq!(
+            w["at"]["start"].as_str().map(|s| s.replace("+00:00", "Z")),
+            Some(start.replace("+00:00", "Z"))
+        );
+        assert!(
+            w["at"]["plan_mw"].as_f64().unwrap() > 0.0,
+            "the asked unit sells"
+        );
+        assert_ne!(w["plan"], w["variant"], "the risk setting changes the plan");
+        let (_, _, again) = what_if(d.addr, &format!("{q}&change=risk:neutral")).await;
+        assert_eq!(again, text, "the same question, the same answer");
+    }
+
+    /// 036-what-if US2, US3, 036-what-if/SR-002: no-reserve only while reserve is held, and then
+    /// the energy plan without it earns at least as much (at neutral risk); a change not offered
+    /// is refused naming the offered ones; the what-if needs authentication.
+    #[tokio::test]
+    async fn what_if_sr_002_only_offered_changes_and_authenticated() {
+        let d = demo().await;
+        let sell = first_sell(&plan_of(d.addr, "neutral", "nord").await);
+        let q = format!("risk=neutral&pool=nord&start={sell}");
+        let (s, _, text) = what_if(d.addr, &format!("{q}&change=no-reserve")).await;
+        assert_eq!(s, 400, "{text}");
+        assert!(
+            text.contains("offered: risk:balanced, risk:cautious"),
+            "{text}"
+        );
+        for bad in ["risk:neutral", "risk:bold", "everything", ""] {
+            let (s, _, text) = what_if(d.addr, &format!("{q}&change={bad}")).await;
+            assert_eq!(s, 400, "{bad}: {text}");
+        }
+
+        let (s, text) = release_balancing(d.addr, "alice").await;
+        assert_eq!(s, 200, "{text}");
+        assert!(offered(d.addr, &q).await.contains(&"no-reserve".to_owned()));
+        let (s, w, text) = what_if(d.addr, &format!("{q}&change=no-reserve")).await;
+        assert_eq!(s, 200, "{text}");
+        let (plan, free) = (
+            w["plan"]["expected"].as_f64().unwrap(),
+            w["variant"]["expected"].as_f64().unwrap(),
+        );
+        assert!(
+            free >= plan - 0.01,
+            "holding reserve costs energy revenue: {plan} → {free}"
+        );
+        assert_eq!(
+            w["plan"]["expected"],
+            plan_of(d.addr, "neutral", "nord").await["revenue"]["expected"],
+            "the base holds the reserve, as the plan does"
+        );
+
+        const TOKEN: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
+        let locked = start(
+            AuthConfig {
+                token_hashes: parse_hashes(&hash_hex(TOKEN)).unwrap(),
+                ..Default::default()
+            },
+            flexpoold::plan::Settings::default(),
+            "",
+        )
+        .await;
+        let (s, _, text) = what_if(locked.addr, &format!("{q}&change=risk:balanced")).await;
+        assert_eq!(s, 401, "{text}");
+        assert!(!text.contains("variant"));
+    }
+
+    /// 036-what-if US3: the buttons come from the facts — an order-size limit below the rated
+    /// power and a cycle cost each add theirs, and each answers.
+    #[tokio::test]
+    async fn what_if_the_offer_follows_the_settings() {
+        let d = start(
+            proxied(),
+            flexpoold::plan::Settings {
+                max_order_mw: 5,
+                cycle_cost: 12,
+                ..Default::default()
+            },
+            "",
+        )
+        .await;
+        let start = first_sell(&plan_of(d.addr, "balanced", "nord").await);
+        let q = format!("pool=nord&start={start}");
+        assert_eq!(
+            offered(d.addr, &q).await,
+            [
+                "risk:neutral",
+                "risk:cautious",
+                "no-order-limit",
+                "no-cycle-cost"
+            ]
+        );
+        let (s, w, text) = what_if(d.addr, &format!("{q}&change=no-order-limit")).await;
+        assert_eq!(s, 200, "{text}");
+        let most = |k: &str| {
+            side(&w["units"], k)
+                .iter()
+                .fold(0.0_f64, |m, v| m.max(v.abs()))
+        };
+        assert!(most("plan_mw") <= 5.0 + 1e-9, "{w}");
+        assert!(
+            most("variant_mw") > 5.0,
+            "without the limit the pool uses its power: {w}"
+        );
+        let (s, _, text) = what_if(d.addr, &format!("{q}&change=no-cycle-cost")).await;
+        assert_eq!(s, 200, "{text}");
+    }
+
+    /// 036-what-if US4, 036-what-if/SR-001: a what-if is a question, never a plan — after every
+    /// offered what-if the plan view, the controls and the release equal a daemon never asked.
+    #[tokio::test]
+    async fn what_if_sr_001_a_question_changes_nothing() {
+        let (asked, fresh) = (demo().await, demo().await);
+        for d in [&asked, &fresh] {
+            let (s, text) = release_balancing(d.addr, "alice").await;
+            assert_eq!(s, 200, "{text}");
+        }
+        let view = |addr| async move {
+            let (s, text) = send(addr, "GET", "/api/v1/plan/day-ahead", None, &[]).await;
+            assert_eq!(s, 200, "{text}");
+            json_body(&text)
+        };
+        let before = view(asked.addr).await;
+        let pool = plan_of(asked.addr, "balanced", "nord").await;
+        let q = format!("pool=nord&start={}", first_sell(&pool));
+        let offer = offered(asked.addr, &q).await;
+        assert!(offer.len() >= 3, "{offer:?}");
+        for change in &offer {
+            let (s, _, text) = what_if(asked.addr, &format!("{q}&change={change}")).await;
+            assert_eq!(s, 200, "{change}: {text}");
+        }
+        assert_eq!(view(asked.addr).await, before, "the plan view");
+        assert_eq!(view(asked.addr).await, view(fresh.addr).await);
+        assert_eq!(
+            controls(asked.addr).await["fingerprint"],
+            controls(fresh.addr).await["fingerprint"]
+        );
+        let release = |addr| async move {
+            let (s, text) = post(addr, "/api/v1/book/day-ahead/release", "{}", "alice").await;
+            assert_eq!(s, 200, "{text}");
+            json_body(&text)["release"]["digest"].clone()
+        };
+        assert_eq!(release(asked.addr).await, release(fresh.addr).await);
+        assert!(
+            !journal(asked.addr)
+                .await
+                .iter()
+                .any(|r| r["text"].as_str().is_some_and(|t| t.contains("what-if"))),
+            "not journaled"
+        );
+    }
+
     async fn outlook(addr: SocketAddr, pool: &str) -> serde_json::Value {
         let v = delivery(addr).await;
         v["pools"]
@@ -5106,6 +5895,532 @@ mod book_api {
             assert!(u["proposal"].is_null(), "no proposal from an unknown: {u}");
         }
     }
+
+    // ── 033: the conduit to the real-time plane ────────────────────────────
+
+    const RT_PLANNING: [u8; 32] = [7; 32];
+    const RT_CORE: [u8; 32] = [9; 32];
+
+    async fn start_rt() -> Daemon {
+        let mut config =
+            ServiceConfig::from_resolved(&resolve(SERVICE_SCHEMA, None, Vec::new()).unwrap());
+        config.auth = std::sync::Arc::new(proxied());
+        let sandbox = flexpoold::sandbox::Sandbox::new(
+            flexpoold::sandbox::load(std::path::Path::new(SCENARIO)).unwrap(),
+        );
+        let dir = std::path::Path::new(PORTFOLIO);
+        let portfolio = flexpool_portfolio::parse(
+            &std::fs::read_to_string(dir.join("portfolio.toml")).unwrap(),
+            &std::fs::read_to_string(dir.join("assets.csv")).unwrap(),
+        )
+        .unwrap();
+        let app = flexpoold::router(
+            &config,
+            flexpoold::Parts {
+                sandbox: Some(sandbox),
+                portfolio: Some(std::sync::Arc::new(portfolio)),
+                rt: flexpoold::rt::Keys {
+                    signing: Some(factlog::SigningKey::from_bytes(&RT_PLANNING)),
+                    core: Some(factlog::SigningKey::from_bytes(&RT_CORE).public_key()),
+                },
+                ..Default::default()
+            },
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = oneshot::channel();
+        let done = tokio::spawn(serve(listener, app, Limits::default(), async {
+            let _ = rx.await;
+        }));
+        Daemon {
+            addr,
+            stop: Some(tx),
+            done,
+        }
+    }
+
+    fn rt_report(seq: u64, t: i64, mode: flexpool_rt::Mode) -> flexpool_rt::Report {
+        flexpool_rt::Report {
+            core: "test-core".into(),
+            node: 2,
+            voters: 3,
+            reachable: 2,
+            seq,
+            t,
+            journal_head: "test".into(),
+            planning_contact: Some(t),
+            plans: Vec::new(),
+            groups: vec![flexpool_rt::GroupReport {
+                id: "nord-rg1".into(),
+                mode,
+                since: t,
+                manual: None,
+                afrr_pos_kw: 5_000,
+                afrr_neg_kw: 5_000,
+                quarters: Vec::new(),
+                seconds: Vec::new(),
+            }],
+            events: Vec::new(),
+        }
+    }
+
+    async fn post_report(
+        addr: SocketAddr,
+        key: [u8; 32],
+        r: &flexpool_rt::Report,
+    ) -> (u16, String) {
+        post_report_as(addr, key, flexpool_rt::REPORT_CONTEXT, r).await
+    }
+
+    async fn post_report_as(
+        addr: SocketAddr,
+        key: [u8; 32],
+        context: &str,
+        r: &flexpool_rt::Report,
+    ) -> (u16, String) {
+        let body = serde_json::to_string(r).unwrap();
+        let sig = factlog::SigningKey::from_bytes(&key)
+            .sign(context, body.as_bytes())
+            .to_string();
+        send(
+            addr,
+            "POST",
+            "/api/v1/rt/reports",
+            Some(("application/json", &body)),
+            &[(flexpool_rt::SIGNATURE_HEADER, &sig)],
+        )
+        .await
+    }
+
+    /// 033-afrr-loop/SR-001: the plan carries the awarded aFRR only, signed with rt.signing_key,
+    /// within the batteries' ratings; without a balancing release there is none.
+    #[tokio::test]
+    async fn rt_sr_001_the_plan_is_signed_awarded_and_within_ratings() {
+        let d = start_rt().await;
+        let path = "/api/v1/rt/plan?day=2025-10-02";
+        assert_eq!(send(d.addr, "GET", path, None, &[]).await.0, 404);
+        assert_eq!(release_balancing(d.addr, "alice").await.0, 200);
+        advance_to(d.addr, AFRR_RESULTS).await;
+        let (s, text) = send(d.addr, "GET", path, None, &[]).await;
+        assert_eq!(s, 200, "{text}");
+        let (head, body) = text.split_once("\r\n\r\n").unwrap();
+        let sig = head
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("{}: ", flexpool_rt::SIGNATURE_HEADER)))
+            .expect("signed");
+        let sig: factlog::Signature = sig.parse().unwrap();
+        let planner = factlog::SigningKey::from_bytes(&RT_PLANNING).public_key();
+        planner
+            .verify(flexpool_rt::PLAN_CONTEXT, body.as_bytes(), &sig)
+            .expect("the plan verifies");
+        assert!(
+            planner
+                .verify(flexpool_rt::REPORT_CONTEXT, body.as_bytes(), &sig)
+                .is_err(),
+            "a plan's signature is never a report's"
+        );
+        let plan = flexpool_rt::parse(body.as_bytes()).expect("a plan");
+        assert_eq!(plan.day, "2025-10-02");
+        let g = plan
+            .groups
+            .iter()
+            .find(|g| g.id == "nord-rg1")
+            .expect("RG Nord 1");
+        let rated: i64 = g.batteries.iter().map(|b| b.rated_kw).sum();
+        assert!(
+            g.quarters
+                .iter()
+                .any(|q| q.afrr_pos_kw > 0 || q.afrr_neg_kw > 0),
+            "awarded"
+        );
+        for q in &g.quarters {
+            assert!(q.afrr_pos_kw <= rated && q.afrr_neg_kw <= rated);
+            assert_eq!(q.afrr_pos_kw % 1_000, 0, "whole MW awarded");
+            for (kw, b) in q.operating_kw.iter().zip(&g.batteries) {
+                assert!(kw.abs() <= b.rated_kw);
+            }
+        }
+    }
+
+    /// 033-afrr-loop/SR-006: with aFRR awarded and no verified report, the core counts as silent.
+    #[tokio::test]
+    async fn rt_sr_006_no_report_while_awarded_is_a_silent_core() {
+        let d = start_rt().await;
+        assert_eq!(release_balancing(d.addr, "alice").await.0, 200);
+        advance_to(d.addr, AFRR_RESULTS).await;
+        let (s, text) = send(d.addr, "GET", "/api/v1/rt/plan?day=2025-10-02", None, &[]).await;
+        assert_eq!(s, 200, "{text}");
+        let plan = flexpool_rt::parse(text.split_once("\r\n\r\n").unwrap().1.as_bytes()).unwrap();
+        let awarded = plan
+            .groups
+            .iter()
+            .flat_map(|g| &g.quarters)
+            .find(|q| q.afrr_pos_kw > 0 || q.afrr_neg_kw > 0)
+            .expect("an awarded quarter")
+            .start;
+        let silent = |text: &str| {
+            json_body(text)["alarms"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["id"] == "alarm.rt-silent/flexrtd")
+        };
+        let (_, text) = send(d.addr, "GET", "/api/v1/alarms", None, &[]).await;
+        assert!(!silent(&text), "nothing awarded yet: not silent");
+        let into = (awarded + time::Duration::minutes(1))
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap();
+        advance_to(d.addr, &into).await;
+        let (_, text) = send(d.addr, "GET", "/api/v1/alarms", None, &[]).await;
+        assert!(silent(&text), "{text}");
+    }
+
+    /// A core without a plan alarms only for the group that holds aFRR then, not for the others.
+    #[tokio::test]
+    async fn rt_plan_expired_names_only_the_awarded_group() {
+        let d = start_rt().await;
+        assert_eq!(release_balancing(d.addr, "alice").await.0, 200);
+        advance_to(d.addr, AFRR_RESULTS).await;
+        let (_, text) = send(d.addr, "GET", "/api/v1/rt/plan?day=2025-10-02", None, &[]).await;
+        let plan = flexpool_rt::parse(text.split_once("\r\n\r\n").unwrap().1.as_bytes()).unwrap();
+        let awarded = plan
+            .groups
+            .iter()
+            .find(|g| g.id == "nord-rg1")
+            .and_then(|g| {
+                g.quarters
+                    .iter()
+                    .find(|q| q.afrr_pos_kw > 0 || q.afrr_neg_kw > 0)
+            })
+            .expect("an awarded quarter")
+            .start
+            + time::Duration::minutes(1);
+        let mut r = rt_report(1, awarded.unix_timestamp(), flexpool_rt::Mode::NoPlan);
+        let mut sued = r.groups[0].clone();
+        sued.id = "sued-rg1".into();
+        r.groups.push(sued);
+        assert_eq!(post_report(d.addr, RT_CORE, &r).await.0, 204);
+        let into = awarded
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap();
+        advance_to(d.addr, &into).await;
+        let (_, text) = send(d.addr, "GET", "/api/v1/alarms", None, &[]).await;
+        let ids: Vec<String> = json_body(&text)["alarms"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|a| a["id"].as_str().map(str::to_owned))
+            .filter(|id| id.starts_with("alarm.rt-plan-expired/"))
+            .collect();
+        assert_eq!(ids, ["alarm.rt-plan-expired/nord-rg1"], "{text}");
+    }
+
+    /// 033-afrr-loop/SR-006: reports verify against the core's key and only grow; a lost setpoint
+    /// in one raises the P1 alarm; the view is the only MCP tool.
+    #[tokio::test]
+    async fn rt_sr_006_reports_are_verified_ordered_and_alarm() {
+        let d = start_rt().await;
+        let t = time::macros::datetime!(2025-10-01 07:00 +02:00).unix_timestamp();
+        assert_eq!(
+            post_report(
+                d.addr,
+                [1; 32],
+                &rt_report(10, t, flexpool_rt::Mode::Following)
+            )
+            .await
+            .0,
+            401,
+            "another key"
+        );
+        assert_eq!(
+            post_report_as(
+                d.addr,
+                RT_CORE,
+                flexpool_rt::PLAN_CONTEXT,
+                &rt_report(10, t, flexpool_rt::Mode::Following)
+            )
+            .await
+            .0,
+            401,
+            "the core's key, but a plan's signature"
+        );
+        assert_eq!(
+            post_report(
+                d.addr,
+                RT_CORE,
+                &rt_report(10, t, flexpool_rt::Mode::Following)
+            )
+            .await
+            .0,
+            204
+        );
+        assert_eq!(
+            post_report(
+                d.addr,
+                RT_CORE,
+                &rt_report(10, t, flexpool_rt::Mode::Following)
+            )
+            .await
+            .0,
+            409,
+            "not newer"
+        );
+        assert_eq!(
+            post_report(
+                d.addr,
+                RT_CORE,
+                &rt_report(11, t, flexpool_rt::Mode::SetpointLost)
+            )
+            .await
+            .0,
+            204
+        );
+        let (s, text) = send(d.addr, "GET", "/api/v1/rt", None, &[]).await;
+        assert_eq!(s, 200, "{text}");
+        let view = json_body(&text);
+        assert_eq!(view["core"]["id"], "test-core", "{view}");
+        assert_eq!(
+            (
+                view["core"]["node"].as_u64(),
+                view["core"]["voters"].as_u64()
+            ),
+            (Some(2), Some(3)),
+            "the leading node and its group (034-rt-failover/FR-007)"
+        );
+        // The engine sees the condition on its next step.
+        advance_to(d.addr, "2025-10-01T07:05:00+02:00").await;
+        let (_, text) = send(d.addr, "GET", "/api/v1/alarms", None, &[]).await;
+        assert!(
+            json_body(&text)["alarms"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["id"] == "alarm.rt-setpoint-lost/nord-rg1"),
+            "{text}"
+        );
+        let (_, text) = send(d.addr, "GET", "/api/v1/openapi.json", None, &[]).await;
+        let doc = json_body(&text);
+        assert_eq!(
+            doc["paths"]["/api/v1/rt"]["get"]["x-mcp"]["tool"],
+            "get_realtime"
+        );
+        assert!(
+            doc["paths"]["/api/v1/rt/plan"]["get"]
+                .get("x-mcp")
+                .is_none()
+        );
+        assert!(
+            doc["paths"]["/api/v1/rt/reports"]["post"]
+                .get("x-mcp")
+                .is_none()
+        );
+    }
+
+    // ── 035: the Abruf in the book ──────────────────────────────────────────
+
+    fn quarter(
+        group: &str,
+        start: &str,
+        delivered_neg_wh: u64,
+        accepted_neg_wh: u64,
+    ) -> flexpool_rt::QuarterVerdict {
+        flexpool_rt::QuarterVerdict {
+            group: group.into(),
+            start: time::OffsetDateTime::parse(
+                start,
+                &time::format_description::well_known::Rfc3339,
+            )
+            .unwrap()
+            .unix_timestamp(),
+            seconds: 900,
+            allowed: 900,
+            acceptable: 0,
+            outside: 0,
+            passed: true,
+            requested_pos_wh: 0,
+            requested_neg_wh: accepted_neg_wh,
+            delivered_pos_wh: 0,
+            delivered_neg_wh,
+            accepted_pos_wh: 0,
+            accepted_neg_wh,
+        }
+    }
+
+    fn unit_at<'a>(v: &'a serde_json::Value, pool: &str, start: &str) -> &'a serde_json::Value {
+        let p = v["pools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["pool"] == pool)
+            .unwrap();
+        p["units"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|u| {
+                time::OffsetDateTime::parse(
+                    u["start"].as_str().unwrap(),
+                    &time::format_description::well_known::Rfc3339,
+                )
+                .unwrap()
+                    == time::OffsetDateTime::parse(
+                        start,
+                        &time::format_description::well_known::Rfc3339,
+                    )
+                    .unwrap()
+            })
+            .unwrap_or_else(|| panic!("no unit at {start} in {p}"))
+    }
+
+    /// 035-afrr-energy US1, US3, SR-001, SR-002: one verified report brings every quarter; the
+    /// accepted energy is part of the schedule, so an activation leaves the deviation where it
+    /// was and raises no alarm; delivery beyond the channel stays a deviation; a group the
+    /// portfolio does not know credits no pool; a forged report changes nothing.
+    #[tokio::test]
+    async fn afrr_sr_001_sr_002_the_accepted_abruf_is_part_of_the_schedule() {
+        let d = start_rt().await;
+        assert_eq!(
+            post(d.addr, "/api/v1/book/day-ahead/release", "{}", "alice")
+                .await
+                .0,
+            200
+        );
+        advance(d.addr).await;
+        advance(d.addr).await;
+        advance_to(d.addr, "2025-10-02T18:30:00+02:00").await;
+        let before = delivery(d.addr).await;
+        let dev = |v: &serde_json::Value, at: &str| {
+            unit_at(v, "nord", at)["deviation_mwh"].as_f64().unwrap()
+        };
+        let (q1700, q1715, q1730, q1815) = (
+            "2025-10-02T17:00:00+02:00",
+            "2025-10-02T17:15:00+02:00",
+            "2025-10-02T17:30:00+02:00",
+            "2025-10-02T18:15:00+02:00",
+        );
+        assert_eq!(deviation_alarms(d.addr).await, Vec::<String>::new());
+        assert!(unit_at(&before, "nord", q1700)["afrr_mwh"].is_null());
+
+        // A forged report: refused, nothing booked.
+        let mut forged = rt_report(1, 0, flexpool_rt::Mode::Following);
+        forged.groups[0].quarters = vec![quarter("nord-rg1", q1700, 5_000_000, 5_000_000)];
+        assert_eq!(post_report(d.addr, [1; 32], &forged).await.0, 401);
+        assert!(unit_at(&delivery(d.addr).await, "nord", q1700)["afrr_mwh"].is_null());
+
+        // One report with four quarters: 5 MWh of negative aFRR accepted at 17:00; 8 delivered
+        // and 5 accepted at 17:15; a group nobody knows at 17:30; 5 MWh accepted in the last
+        // completed quarter, 18:15, which would be an alarm if it counted as a deviation.
+        let mut r = rt_report(2, 0, flexpool_rt::Mode::Following);
+        r.groups[0].quarters = vec![
+            quarter("nord-rg1", q1700, 5_000_000, 5_000_000),
+            quarter("nord-rg1", q1715, 8_000_000, 5_000_000),
+            quarter("elsewhere-rg9", q1730, 5_000_000, 5_000_000),
+            quarter("nord-rg1", q1815, 5_000_000, 5_000_000),
+        ];
+        assert_eq!(post_report(d.addr, RT_CORE, &r).await.0, 204);
+        let after = delivery(d.addr).await;
+        let u = unit_at(&after, "nord", q1700);
+        assert_eq!(u["afrr_mwh"], -5.0, "{u}");
+        assert!(
+            (dev(&after, q1700) - dev(&before, q1700)).abs() < 0.01,
+            "an Abruf is not an imbalance: {u}"
+        );
+        let excess = dev(&after, q1715) - dev(&before, q1715);
+        assert!(
+            (excess + 3.0).abs() < 0.01,
+            "only the accepted part is schedule: {excess}"
+        );
+        for p in after["pools"].as_array().unwrap() {
+            let u = unit_at(&after, p["pool"].as_str().unwrap(), q1730);
+            assert!(
+                u["afrr_mwh"].is_null(),
+                "an unknown group credits no pool: {u}"
+            );
+        }
+        let nord = after["pools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["pool"] == "nord")
+            .unwrap();
+        assert_eq!(nord["afrr_mwh"], -15.0, "{nord}");
+        assert!(
+            (dev(&after, q1815) - dev(&before, q1815)).abs() < 0.01,
+            "{after}"
+        );
+        assert_eq!(
+            deviation_alarms(d.addr).await,
+            Vec::<String>::new(),
+            "an Abruf raises no deviation alarm"
+        );
+        // A quarter reported again with other numbers: the latest report wins.
+        let mut again = rt_report(3, 0, flexpool_rt::Mode::Following);
+        again.groups[0].quarters = vec![quarter("nord-rg1", q1700, 4_000_000, 4_000_000)];
+        assert_eq!(post_report(d.addr, RT_CORE, &again).await.0, 204);
+        let latest = delivery(d.addr).await;
+        assert_eq!(unit_at(&latest, "nord", q1700)["afrr_mwh"], -4.0);
+        // The real-time card shows the last quarter's energy.
+        let (_, text) = send(d.addr, "GET", "/api/v1/rt", None, &[]).await;
+        let q = &json_body(&text)["groups"][0]["quarter"];
+        assert_eq!(
+            (q["accepted_mwh"].as_f64(), q["delivered_mwh"].as_f64()),
+            (Some(-4.0), Some(-4.0)),
+            "{q}"
+        );
+    }
+
+    /// 035-afrr-energy FR-003: an Abruf in the running quarter is expected, not an imbalance.
+    /// The sandbox batteries deliver what the core reports; the projection expects it, so no
+    /// battery is impaired, the projection stays where it was and nothing is proposed.
+    #[tokio::test]
+    async fn a_running_abruf_is_expected_not_projected_as_an_imbalance() {
+        let d = start_rt().await;
+        assert_eq!(
+            post(d.addr, "/api/v1/book/day-ahead/release", "{}", "alice")
+                .await
+                .0,
+            200
+        );
+        advance(d.addr).await;
+        advance(d.addr).await;
+        advance_to(d.addr, "2025-10-02T18:31:00+02:00").await;
+        let before = outlook(d.addr, "nord").await;
+        assert_eq!(before["impaired"], serde_json::json!([]), "{before}");
+
+        // 4 MW of negative aFRR since 18:30, every second in the allowed band.
+        let q = time::OffsetDateTime::parse(
+            "2025-10-02T18:30:00+02:00",
+            &time::format_description::well_known::Rfc3339,
+        )
+        .unwrap()
+        .unix_timestamp();
+        let mut r = rt_report(1, q + 60, flexpool_rt::Mode::Following);
+        r.groups[0].seconds = (q..=q + 60)
+            .map(|t| flexpool_rt::Second {
+                t,
+                target_kw: Some(-4_000),
+                setpoint_kw: -4_000,
+                low_kw: -4_000,
+                high_kw: -4_000,
+                reserve_kw: Some(-4_000),
+                band: Some(flexpool_rt::Band::Allowed),
+            })
+            .collect();
+        assert_eq!(post_report(d.addr, RT_CORE, &r).await.0, 204);
+        let after = outlook(d.addr, "nord").await;
+        assert_eq!(after["impaired"], serde_json::json!([]), "{after}");
+        let moved = after["projected_deviation_mwh"].as_f64().unwrap()
+            - before["projected_deviation_mwh"].as_f64().unwrap();
+        assert!(moved.abs() < 0.01, "the Abruf is no imbalance: {moved}");
+        assert!(
+            after["units"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|u| u["proposal"].is_null()),
+            "{after}"
+        );
+    }
 }
 
 /// The `flexpoold` binary's own commands (001 US-4).
@@ -5219,8 +6534,10 @@ mod market_api {
     }
 
     fn demo() -> Arc<flexpool_portfolio::Portfolio> {
-        let dir =
-            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../portfolio/demo"));
+        let dir = std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/portfolios/demo"
+        ));
         Arc::new(flexpoold::portfolio::load(dir).unwrap().0)
     }
 
@@ -6672,7 +7989,7 @@ mod market_api {
         }
 
         /// 028-umbrella-train/SR-002, 028-umbrella-train/SR-005: one secret on two markets, a market without a secret and the
-        /// removed keys are refused, naming what to set instead.
+        /// removed keys are refused.
         #[test]
         fn sr_002_005_market_configuration_is_checked() {
             let check = |pairs: &[(&str, &str)]| -> Vec<String> {
@@ -6717,26 +8034,9 @@ mod market_api {
                 problems.iter().any(|p| p.contains("not domain=URL")),
                 "{problems:?}"
             );
-            for var in ["FLEXPOOL_EVENTS_WEBHOOKS", "FLEXPOOL_EVENTS_WEBHOOK_SECRET"] {
-                let problems = check(&[(var, "x")]);
-                assert!(
-                    problems
-                        .iter()
-                        .any(|p| p.contains("removed: use flex.market")
-                            && p.contains("erasure.webhook")),
-                    "{var}: {problems:?}"
-                );
-            }
-            let dir = tempfile::tempdir().unwrap();
-            let file = dir.path().join("flexpoold.toml");
-            std::fs::write(&file, "[events]\nwebhooks = \"https://x.example/e\"\n").unwrap();
-            let problems = flexpool_service::config::resolve(&flexpoold::schema(), Some(&file), [])
-                .err()
-                .unwrap();
+            let problems = check(&[("FLEXPOOL_EVENTS_WEBHOOKS", "x")]);
             assert!(
-                problems
-                    .iter()
-                    .any(|p| p.key == "events.webhooks" && p.message.contains("flex.markets")),
+                problems.iter().any(|p| p.contains("unknown setting")),
                 "{problems:?}"
             );
         }
@@ -6869,8 +8169,14 @@ mod sandbox_dso {
     use super::*;
     use serde_json::Value;
 
-    const DEMO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../portfolio/demo");
-    const SCENARIO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/demo.toml");
+    const DEMO: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/portfolios/demo"
+    );
+    const SCENARIO: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/scenarios/demo.toml"
+    );
 
     struct Daemon(std::process::Child, SocketAddr);
     impl Drop for Daemon {
@@ -6992,6 +8298,450 @@ mod sandbox_dso {
             (s["verdict"]["isp"].as_u64(), s["verdict"]["field"].as_str()),
             (Some(72), Some("power_deficiency")),
             "{s}"
+        );
+    }
+}
+
+/// 032-pq-evidence: rehearsals of the PQ operating test on the sandbox, their evidence and record.
+mod pq_api {
+    use super::*;
+    use flexpool_service::auth::{AuthConfig, hash_hex, parse_hashes, parse_networks};
+    use flexpool_service::config::{SERVICE_SCHEMA, ServiceConfig, resolve};
+    use sha2::{Digest, Sha256};
+
+    const SCENARIO: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/scenarios/demo.toml"
+    );
+    const PORTFOLIO: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/portfolios/demo"
+    );
+
+    fn proxied() -> AuthConfig {
+        AuthConfig {
+            trusted: parse_networks("127.0.0.1/32").unwrap(),
+            proxy_user_header: Some(http::HeaderName::from_static("x-forwarded-user")),
+            ..Default::default()
+        }
+    }
+
+    /// A daemon over the demo portfolio: with `scenario` the sandbox, without it live telemetry.
+    async fn start(auth: AuthConfig, scenario: Option<&std::path::Path>) -> Daemon {
+        start_with_journal(auth, scenario).await.0
+    }
+
+    /// [`start`] with the journal it writes to.
+    async fn start_with_journal(
+        auth: AuthConfig,
+        scenario: Option<&std::path::Path>,
+    ) -> (Daemon, std::sync::Arc<flexpoold::alarms::Alarms>) {
+        let mut config =
+            ServiceConfig::from_resolved(&resolve(SERVICE_SCHEMA, None, Vec::new()).unwrap());
+        config.auth = std::sync::Arc::new(auth);
+        let dir = std::path::Path::new(PORTFOLIO);
+        let portfolio = std::sync::Arc::new(
+            flexpool_portfolio::parse(
+                &std::fs::read_to_string(dir.join("portfolio.toml")).unwrap(),
+                &std::fs::read_to_string(dir.join("assets.csv")).unwrap(),
+            )
+            .unwrap(),
+        );
+        let sandbox = scenario
+            .map(|s| flexpoold::sandbox::Sandbox::new(flexpoold::sandbox::load(s).unwrap()));
+        let telemetry = flexpoold::telemetry::Telemetry::for_parts(
+            std::sync::Arc::clone(&portfolio),
+            sandbox.clone(),
+        );
+        let alarms =
+            flexpoold::alarms::Alarms::open(std::sync::Arc::clone(&telemetry), None, None).unwrap();
+        let app = flexpoold::router(
+            &config,
+            flexpoold::Parts {
+                sandbox,
+                portfolio: Some(portfolio),
+                telemetry: Some(telemetry),
+                alarms: Some(std::sync::Arc::clone(&alarms)),
+                ..Default::default()
+            },
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = oneshot::channel();
+        let done = tokio::spawn(serve(listener, app, Limits::default(), async {
+            let _ = rx.await;
+        }));
+        (
+            Daemon {
+                addr,
+                stop: Some(tx),
+                done,
+            },
+            alarms,
+        )
+    }
+
+    async fn demo() -> Daemon {
+        start(proxied(), Some(std::path::Path::new(SCENARIO))).await
+    }
+
+    async fn send(
+        addr: SocketAddr,
+        method: &str,
+        path: &str,
+        body: Option<&str>,
+        headers: &[(&str, &str)],
+    ) -> (u16, String) {
+        let mut s = TcpStream::connect(addr).await.unwrap();
+        let mut extra: String = headers
+            .iter()
+            .map(|(k, v)| format!("{k}: {v}\r\n"))
+            .collect();
+        if let Some(b) = body {
+            extra.push_str(&format!(
+                "Content-Type: application/json\r\nContent-Length: {}\r\n",
+                b.len()
+            ));
+        }
+        s.write_all(
+            format!(
+                "{method} {path} HTTP/1.1\r\nHost: localhost\r\n{extra}Connection: close\r\n\r\n{}",
+                body.unwrap_or("")
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+        let mut out = Vec::new();
+        let _ = s.read_to_end(&mut out).await;
+        let text = String::from_utf8_lossy(&out).into_owned();
+        (
+            text.split(' ')
+                .nth(1)
+                .and_then(|c| c.parse().ok())
+                .unwrap_or(0),
+            text,
+        )
+    }
+
+    async fn rehearse(addr: SocketAddr, body: &str) -> (u16, String) {
+        send(
+            addr,
+            "POST",
+            "/api/v1/pq/rehearsals",
+            Some(body),
+            &[("X-Forwarded-User", "alice")],
+        )
+        .await
+    }
+
+    fn body(text: &str) -> &str {
+        text.split_once("\r\n\r\n").map_or("", |(_, b)| b)
+    }
+
+    /// 032-pq-evidence/SR-002, SR-004, US1: the demo's reserve group passes FCR and aFRR at what
+    /// it may market; the live telemetry is the same before and after; nothing is per asset.
+    #[tokio::test]
+    async fn pq_sr_002_the_demo_group_passes_and_the_live_telemetry_is_untouched() {
+        let d = demo().await;
+        let (_, groups) = send(d.addr, "GET", "/api/v1/pq/groups", None, &[]).await;
+        let groups = json_body(&groups);
+        let nord = &groups["groups"][0];
+        assert_eq!(nord["id"], "nord-rg1");
+        assert_eq!(
+            (nord["fcr_max_mw"].as_f64(), nord["afrr_max_mw"].as_f64()),
+            (Some(36.0), Some(45.0))
+        );
+        // The demo's groups are prequalified for FCR (no `products`: both), so 36 MW applies.
+        let k = &groups["kritis"];
+        assert_eq!(
+            (k["threshold_mw"].as_f64(), k["threshold_fcr_mw"].as_f64()),
+            (Some(104.0), Some(36.0))
+        );
+        assert_eq!(k["fcr_prequalified"], true);
+        assert_eq!(k["in_scope"], true, "{k}");
+        assert!(
+            k["clause"]
+                .as_str()
+                .unwrap()
+                .contains("Primärregelleistung")
+        );
+        let (_, before) = send(d.addr, "GET", "/api/v1/telemetry", None, &[]).await;
+        for (product, mw) in [("fcr", 36), ("afrr", 45)] {
+            // SC-004: the rehearsal answers within two seconds.
+            let asked = std::time::Instant::now();
+            let (s, text) = rehearse(
+                d.addr,
+                &format!(r#"{{"group":"nord-rg1","product":"{product}","mw":{mw}}}"#),
+            )
+            .await;
+            assert_eq!(s, 201, "{text}");
+            assert!(
+                asked.elapsed() < std::time::Duration::from_secs(2),
+                "{:?}",
+                asked.elapsed()
+            );
+            let v = json_body(&text);
+            assert_eq!(v["passed"], true, "{product}: {}", v["failure"]);
+            assert_eq!(v["by"], "alice");
+            for dir in v["directions"].as_array().unwrap() {
+                let proved = dir["mw"].as_f64().unwrap();
+                assert!(
+                    proved >= f64::from(mw) * 0.99 && proved <= f64::from(mw) * 1.01,
+                    "{proved}"
+                );
+                assert_eq!(dir["phases"].as_array().unwrap().len(), 5);
+            }
+            assert_eq!(v["series"]["actual_mw"].as_array().unwrap().len(), 8_100);
+            assert!(
+                v["storage"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|c| c["passed"] == true)
+            );
+            // Per technical unit, never per asset (G7).
+            assert_eq!(v["units"], serde_json::json!(["bess-hamburg", "bess-kiel"]));
+            for asset in ["bess-hamburg-1", "bess-hamburg-2", "bess-kiel-1"] {
+                assert!(!text.contains(asset), "{asset} leaked");
+            }
+        }
+        let (_, after) = send(d.addr, "GET", "/api/v1/telemetry", None, &[]).await;
+        assert_eq!(body(&before), body(&after));
+    }
+
+    /// 032-pq-evidence/SR-002: without the sandbox a rehearsal is refused, naming it.
+    #[tokio::test]
+    async fn pq_sr_002_refused_outside_the_sandbox() {
+        let d = start(proxied(), None).await;
+        let (s, text) = rehearse(d.addr, r#"{"group":"nord-rg1","product":"fcr","mw":10}"#).await;
+        assert_eq!(s, 409, "{text}");
+        assert!(text.contains("needs the sandbox"), "{text}");
+        let (_, list) = send(d.addr, "GET", "/api/v1/pq/rehearsals", None, &[]).await;
+        assert_eq!(json_body(&list)["rehearsals"], serde_json::json!([]));
+    }
+
+    /// 032-pq-evidence, US1: bad input is refused; the scenario's trip of BESS Kiel makes the
+    /// rehearsal fail, saying the positive direction proved less than claimed.
+    #[tokio::test]
+    async fn pq_us1_bad_input_is_refused_and_a_trip_fails_the_rehearsal() {
+        let d = demo().await;
+        for (body, status) in [
+            (r#"{"group":"nowhere","product":"fcr","mw":10}"#, 404),
+            (r#"{"group":"nord-rg1","product":"mfrr","mw":10}"#, 400),
+            (r#"{"group":"nord-rg1","product":"fcr","mw":0}"#, 400),
+            (r#"{"group":"nord-rg1","product":"fcr","mw":1.0005}"#, 400),
+            (r#"{"group":"nord-rg1","product":"afrr","mw":46}"#, 400),
+            (
+                r#"{"group":"nord-rg1","product":"fcr","mw":10,"start":"tomorrow"}"#,
+                400,
+            ),
+        ] {
+            let (s, text) = rehearse(d.addr, body).await;
+            assert_eq!(s, status, "{body}: {text}");
+        }
+        // BESS Kiel trips 18:45–19:30 on 2 October (examples/scenarios/demo.toml).
+        let (s, text) = rehearse(
+            d.addr,
+            r#"{"group":"nord-rg1","product":"afrr","mw":45,"start":"2025-10-02T18:30:00+02:00"}"#,
+        )
+        .await;
+        assert_eq!(s, 201, "{text}");
+        let v = json_body(&text);
+        assert_eq!(v["passed"], false);
+        assert_eq!(v["failure"]["check"], "claimed-power", "{}", v["failure"]);
+        assert_eq!(v["failure"]["direction"], "positive");
+        assert!(v["pos_mw"].as_f64().unwrap() < 31.0, "{}", v["pos_mw"]);
+        // Too much FCR for the rated power fails the storage check (eq. 3.9).
+        let (_, text) = rehearse(d.addr, r#"{"group":"nord-rg1","product":"fcr","mw":40}"#).await;
+        let v = json_body(&text);
+        assert_eq!(v["failure"]["check"], "fcr-power", "{}", v["failure"]);
+        assert_eq!(v["failure"]["limit"], 50.0);
+    }
+
+    /// 032-pq-evidence/SR-001: starting needs authentication and has no tool; reading is a tool.
+    #[tokio::test]
+    async fn pq_sr_001_authenticated_with_a_read_tool_only() {
+        const TOKEN: &str = "2f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
+        let d = start(
+            AuthConfig {
+                token_hashes: parse_hashes(&hash_hex(TOKEN)).unwrap(),
+                ..Default::default()
+            },
+            Some(std::path::Path::new(SCENARIO)),
+        )
+        .await;
+        let body = r#"{"group":"nord-rg1","product":"fcr","mw":10}"#;
+        let (s, _) = send(d.addr, "POST", "/api/v1/pq/rehearsals", Some(body), &[]).await;
+        assert_eq!(s, 401);
+        let bearer = format!("Bearer {TOKEN}");
+        let (s, _) = send(
+            d.addr,
+            "POST",
+            "/api/v1/pq/rehearsals",
+            Some(body),
+            &[("Authorization", &bearer)],
+        )
+        .await;
+        assert_eq!(s, 201);
+        let (_, text) = send(
+            d.addr,
+            "GET",
+            "/api/v1/openapi.json",
+            None,
+            &[("Authorization", &bearer)],
+        )
+        .await;
+        let doc = json_body(&text);
+        assert!(
+            doc["paths"]["/api/v1/pq/rehearsals"]["post"]
+                .get("x-mcp")
+                .is_none()
+        );
+        let tools = flexpoold::mcp::tools(&doc);
+        let pq: Vec<_> = tools.iter().filter(|t| t.path.contains("/pq/")).collect();
+        assert_eq!(pq.len(), 1, "{pq:?}");
+        assert_eq!(
+            (pq[0].name.as_str(), pq[0].level.as_str()),
+            ("list_pq_rehearsals", "read")
+        );
+        assert_eq!(pq[0].path, "/api/v1/pq/rehearsals");
+    }
+
+    /// 032-pq-evidence/SR-003, US2: the evidence recomputes byte-identically to the recorded
+    /// digest, one row per second; the report names the result, the sources and the digest.
+    #[tokio::test]
+    async fn pq_sr_003_the_evidence_recomputes_to_the_recorded_digest() {
+        let d = demo().await;
+        let (_, text) = rehearse(d.addr, r#"{"group":"nord-rg1","product":"fcr","mw":36}"#).await;
+        let v = json_body(&text);
+        let seq = v["seq"].as_u64().unwrap();
+        let digest = v["digest"].as_str().unwrap().to_owned();
+        let path = format!("/api/v1/pq/rehearsals/{seq}/evidence.csv");
+        let (s, a) = send(d.addr, "GET", &path, None, &[]).await;
+        assert_eq!(s, 200);
+        let (_, b) = send(d.addr, "GET", &path, None, &[]).await;
+        let (csv_a, csv_b) = (body(&a), body(&b));
+        assert_eq!(csv_a, csv_b);
+        let hex: String = Sha256::digest(csv_a.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(format!("sha256:{hex}"), digest);
+        assert!(a.contains(&format!("pq-nord-rg1-fcr-{seq}.csv")));
+        let lines: Vec<&str> = csv_a.lines().collect();
+        assert_eq!(lines.len(), 8_101);
+        assert!(lines[0].starts_with("time_utc,phase,period,setpoint_mw,operating_point_mw,actual_mw,reserve_mw,frequency_hz,status"));
+        // An FCR activation: −200 mHz, 36 MW.
+        let row = lines.iter().find(|l| l.contains(",2,sp,")).unwrap();
+        assert!(
+            row.contains(",36.000,0.000,") && row.contains(",49.800,ON,"),
+            "{row}"
+        );
+        let (s, report) = send(
+            d.addr,
+            "GET",
+            &format!("/api/v1/pq/rehearsals/{seq}/report.md"),
+            None,
+            &[],
+        )
+        .await;
+        assert_eq!(s, 200);
+        for want in [
+            "**Passed**",
+            "PQ conditions* v1.05",
+            &digest,
+            "prequalifiable power",
+        ] {
+            assert!(report.contains(want), "{want}");
+        }
+        let (s, _) = send(
+            d.addr,
+            "GET",
+            "/api/v1/pq/rehearsals/999/evidence.csv",
+            None,
+            &[],
+        )
+        .await;
+        assert_eq!(s, 404);
+    }
+
+    /// 032-pq-evidence/SR-003: a record whose scenario, rules or reserve group no longer match is
+    /// refused naming what changed; one whose seconds differ is refused too.
+    #[tokio::test]
+    async fn pq_sr_003_a_changed_input_refuses_the_evidence() {
+        let (d, alarms) = start_with_journal(proxied(), Some(std::path::Path::new(SCENARIO))).await;
+        let (s, text) = rehearse(d.addr, r#"{"group":"nord-rg1","product":"afrr","mw":20}"#).await;
+        assert_eq!(s, 201, "{text}");
+        let seq = json_body(&text)["seq"].as_u64().unwrap();
+        let record = alarms
+            .records_of(flexpool_alarms::Kind::PqRehearsal)
+            .into_iter()
+            .find(|r| r.seq == seq)
+            .unwrap();
+        let recorded = record.body.text.unwrap();
+        let field = |name: &str| {
+            recorded
+                .split_whitespace()
+                .find_map(|f| f.strip_prefix(&format!("{name}=")))
+                .unwrap()
+                .to_owned()
+        };
+        for (name, needle) in [
+            ("scenario", "the scenario changed"),
+            ("rules", "the rules changed"),
+            ("assets", "the assets changed"),
+            ("digest", "its seconds differ"),
+        ] {
+            let was = field(name);
+            let forged = recorded.replace(
+                &format!("{name}={was}"),
+                &format!("{name}=sha256:{}", "0".repeat(64)),
+            );
+            let r = alarms
+                .act("mallory", flexpool_alarms::Action::Rehearsed(forged))
+                .unwrap()
+                .unwrap();
+            for path in ["evidence.csv", "report.md", ""] {
+                let p = format!("/api/v1/pq/rehearsals/{}/{path}", r.seq);
+                let (s, text) = send(d.addr, "GET", p.trim_end_matches('/'), None, &[]).await;
+                assert_eq!(s, 409, "{name} {path}: {text}");
+                assert!(text.contains(needle), "{text}");
+            }
+        }
+        // The untouched record still recomputes.
+        let (s, _) = send(
+            d.addr,
+            "GET",
+            &format!("/api/v1/pq/rehearsals/{seq}/evidence.csv"),
+            None,
+            &[],
+        )
+        .await;
+        assert_eq!(s, 200);
+    }
+
+    /// 032-pq-evidence, US3: the rehearsals list newest first, with who and the result.
+    #[tokio::test]
+    async fn pq_us3_listed_newest_first() {
+        let d = demo().await;
+        rehearse(d.addr, r#"{"group":"nord-rg1","product":"fcr","mw":20}"#).await;
+        rehearse(d.addr, r#"{"group":"sued-rg1","product":"fcr","mw":10}"#).await;
+        let (_, text) = send(d.addr, "GET", "/api/v1/pq/rehearsals", None, &[]).await;
+        let list = json_body(&text)["rehearsals"].as_array().unwrap().clone();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0]["group"], "sued-rg1");
+        assert_eq!(list[0]["group_name"], "RG Süd 1 (FCR)");
+        assert_eq!(list[1]["group"], "nord-rg1");
+        assert!(
+            list.iter()
+                .all(|r| r["by"] == "alice" && r["passed"] == true)
+        );
+        let (_, alarms) = send(d.addr, "GET", "/api/v1/alarms", None, &[]).await;
+        let recent = json_body(&alarms)["recent"].as_array().unwrap().clone();
+        assert!(
+            recent.iter().any(|r| r["kind"] == "pq-rehearsal"),
+            "the handover sees it"
         );
     }
 }

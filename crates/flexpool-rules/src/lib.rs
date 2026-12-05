@@ -29,6 +29,12 @@ const BUNDLED_PACKS: &[(&str, &str)] = &[
         "rules/intraday.toml",
         include_str!("../rules/intraday.toml"),
     ),
+    (
+        "rules/balancing.toml",
+        include_str!("../rules/balancing.toml"),
+    ),
+    ("rules/pq.toml", include_str!("../rules/pq.toml")),
+    ("rules/kritis.toml", include_str!("../rules/kritis.toml")),
     ("rules/alarms.toml", include_str!("../rules/alarms.toml")),
 ];
 
@@ -96,6 +102,22 @@ pub enum Value {
     },
     /// A duration in seconds.
     Seconds(u32),
+    /// A share in (0, 1].
+    Share(Decimal),
+    /// A power in MW, positive (a threshold such as the KRITIS capacity).
+    Power(Decimal),
+    /// How an auction pays its awarded offers.
+    Pricing(Pricing),
+}
+
+/// How an auction pays its awarded offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Pricing {
+    /// Every awarded offer receives the highest awarded price.
+    PayAsCleared,
+    /// Every awarded offer receives its own price.
+    PayAsBid,
 }
 
 /// A text in German and English.
@@ -215,6 +237,9 @@ struct RawEntry {
     count: Option<u32>,
     window_secs: Option<u32>,
     seconds: Option<u32>,
+    share: Option<String>,
+    mw: Option<String>,
+    pricing: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -323,12 +348,35 @@ fn value(raw: &RawEntry) -> Result<Value, String> {
         raw.alarm.is_some(),
         raw.count.is_some(),
         raw.seconds.is_some(),
+        raw.share.is_some(),
+        raw.mw.is_some(),
+        raw.pricing.is_some(),
     ];
     if shapes.iter().filter(|s| **s).count() > 1 {
-        return Err(
-            "exactly one of minutes, local_time, min/max, step, alarm, count or seconds must be given"
-                .to_owned(),
-        );
+        return Err(SHAPES.to_owned());
+    }
+    if let Some(share) = &raw.share {
+        let d = decimal(share)?;
+        if d <= Decimal::ZERO || d > Decimal::ONE {
+            return Err(format!("share {d} must be in (0, 1]"));
+        }
+        return Ok(Value::Share(d));
+    }
+    if let Some(mw) = &raw.mw {
+        let d = decimal(mw)?;
+        if d <= Decimal::ZERO {
+            return Err(format!("mw {d} must be positive"));
+        }
+        return Ok(Value::Power(d));
+    }
+    if let Some(pricing) = &raw.pricing {
+        return match pricing.as_str() {
+            "pay-as-cleared" => Ok(Value::Pricing(Pricing::PayAsCleared)),
+            "pay-as-bid" => Ok(Value::Pricing(Pricing::PayAsBid)),
+            other => Err(format!(
+                "pricing {other:?} must be pay-as-cleared or pay-as-bid"
+            )),
+        };
     }
     if let Some(a) = &raw.alarm {
         return alarm(a);
@@ -380,12 +428,11 @@ fn value(raw: &RawEntry) -> Result<Value, String> {
                 .map(Value::Step)
                 .map_err(|e| e.to_string())
         }
-        _ => Err(
-            "exactly one of minutes, local_time, min/max, step, alarm, count or seconds must be given"
-                .to_owned(),
-        ),
+        _ => Err(SHAPES.to_owned()),
     }
 }
+
+const SHAPES: &str = "exactly one of minutes, local_time, min/max, step, alarm, count, seconds, share, mw or pricing must be given";
 
 impl RuleBook {
     /// The bundled source register and packs as `(path, text)`, in a fixed order — for a
@@ -669,6 +716,53 @@ impl RuleBook {
         let e = self.entry(rule, day)?;
         match e.value {
             Value::Step(g) => Ok((g, e)),
+            _ => Err(Missing {
+                rule: rule.to_owned(),
+                day,
+            }),
+        }
+    }
+}
+
+impl RuleBook {
+    /// A share rule (`fcr.battery-share`) in force on `day`.
+    ///
+    /// # Errors
+    /// [`Missing`] if no entry applies or it is not a share.
+    pub fn share(&self, rule: &str, day: Date) -> Result<(Decimal, &Entry), Missing> {
+        let e = self.entry(rule, day)?;
+        match e.value {
+            Value::Share(s) => Ok((s, e)),
+            _ => Err(Missing {
+                rule: rule.to_owned(),
+                day,
+            }),
+        }
+    }
+
+    /// A power rule (`kritis.threshold`), MW, in force on `day`.
+    ///
+    /// # Errors
+    /// [`Missing`] if no entry applies or it is not a power.
+    pub fn power(&self, rule: &str, day: Date) -> Result<(Decimal, &Entry), Missing> {
+        let e = self.entry(rule, day)?;
+        match e.value {
+            Value::Power(p) => Ok((p, e)),
+            _ => Err(Missing {
+                rule: rule.to_owned(),
+                day,
+            }),
+        }
+    }
+
+    /// A pricing rule (`fcr.pricing`, `afrr.pricing`) in force on `day`.
+    ///
+    /// # Errors
+    /// [`Missing`] if no entry applies or it is not a pricing rule.
+    pub fn pricing(&self, rule: &str, day: Date) -> Result<(Pricing, &Entry), Missing> {
+        let e = self.entry(rule, day)?;
+        match e.value {
+            Value::Pricing(p) => Ok((p, e)),
             _ => Err(Missing {
                 rule: rule.to_owned(),
                 day,

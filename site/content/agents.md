@@ -1,6 +1,6 @@
 +++
 title = "Agents and MCP"
-description = "flexpool's Model Context Protocol endpoint: seventeen read-only tools, declared in the API description, that answer the desk's questions and never trade, offer or control a device."
+description = "flexpool's Model Context Protocol endpoint: twenty-one read-only tools, declared in the API description, that answer the desk's questions and never trade, offer or control a device."
 +++
 
 An AI assistant can answer an operator's questions about flexpool, such as "which
@@ -32,8 +32,10 @@ second implementation that could drift.
 |---|---|
 | Portfolio | `get_portfolio`, `list_assets`, `get_asset`, `get_live_totals` |
 | Alarms | `list_alarms`, `get_handover` |
-| Plan | `get_day_ahead_plan`, `explain_plan_step`, `get_price_forecast` |
+| Plan | `get_day_ahead_plan`, `explain_plan_step`, `what_if_plan_step`, `get_price_forecast` |
 | Book | `get_book`, `get_delivery`, `get_trading_controls` |
+| Prequalification | `list_pq_rehearsals` |
+| Real-time reserve | `get_realtime` |
 | Flexibility market | `list_flex_requests`, `list_flex_offers`, `list_flex_orders`, `list_flex_settlements`, `list_flex_deliveries` |
 | Data protection | `list_erasures` |
 

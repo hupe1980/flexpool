@@ -15,12 +15,12 @@ source = "synthetic"   # deterministisch für den Seed
 seed   = 7
 
 [clock]
-start = "2025-10-01T10:00:00+02:00"   # optional: zwei Stunden vor dem Day-Ahead-Gate
+start = "2025-10-01T07:00:00+02:00"   # optional: eine Stunde vor dem FCR-Gate
 ```
 
 ```sh
-flexpool scenario check scenarios/demo.toml   # alle Probleme auf einmal, mit Schlüssel
-flexpool scenario run   scenarios/demo.toml   # spielt bis zum Ende, druckt eine Zusammenfassung
+flexpool scenario check examples/scenarios/demo.toml   # alle Probleme auf einmal, mit Schlüssel
+flexpool scenario run   examples/scenarios/demo.toml   # spielt bis zum Ende, druckt eine Zusammenfassung
 ```
 
 ## Die Testuhr
@@ -35,7 +35,10 @@ curl -s -XPOST localhost:8380/api/v1/sandbox/clock/advance \
 
 Die Gates stammen aus den Regelpaketen, die am nachgespielten Liefertag gelten. Der synthetische
 Markt erzeugt auch **IDA1-Preise** (Day-Ahead-Preis plus korreliertes Rauschen), veröffentlicht
-20 Minuten nach dem IDA1-Gate (`ida1.publication`).
+20 Minuten nach dem IDA1-Gate (`ida1.publication`), und **FCR- und aFRR-Leistungsgrenzpreise** je
+4-Stunden-Block für den Tag und die Wochen davor, jeweils erst ab der Veröffentlichung ihrer
+Ergebnisse bekannt (`fcr.results` 08:30, `afrr.results` 09:30). Der Demo-Tag beginnt um 07:00, eine
+Stunde vor dem FCR-Gate.
 
 ## Nichts aus der Zukunft
 
@@ -50,8 +53,11 @@ Testuhr.
 
 ## Echte Daten
 
-Eine Datendatei hat die Kopfzeile `start_utc,price_eur_mwh` und eine Zeile je Marktzeiteinheit.
-Lücken, Dubletten und Preise außerhalb der harmonisierten Grenzen werden mit Zeilennummer abgelehnt —
+Die Marktzeiteinheit ist 15 Minuten ab Liefertag 2025-10-01, davor eine Stunde; der 2025-09-30
+ergibt 24 Preise.
+
+Eine Datendatei hat die Kopfzeile `start_utc,price_eur_mwh` und eine Zeile je Marktzeiteinheit, der
+Beginn in RFC 3339 UTC. Lücken, Dubletten, versetzte Beginne und Preise außerhalb der harmonisierten Grenzen werden mit Zeilennummer abgelehnt —
 nichts wird interpoliert. Dateien liegen im Verzeichnis des Szenarios und sind höchstens 16 MiB groß.
 
 ## Störungen
@@ -82,9 +88,19 @@ to    = "2025-10-02T19:30:00+02:00"
 Sind Gebote freigegeben und ausgeführt, folgen die Sandbox-Batterien dem gehandelten Fahrplan — siehe
 [Lieferung](@/delivery.de.md).
 
-`flexpool scenario check scenarios/demo.toml --portfolio portfolio/demo` prüft, dass jede Störung
+`flexpool scenario check examples/scenarios/demo.toml --portfolio examples/portfolios/demo` prüft, dass jede Störung
 eine Anlage des Portfolios nennt; sonst startet flexpoold nicht. Das Demo-Szenario enthält diese
-beiden Störungen.
+drei Störungen.
+
+Auch der aFRR-Sollwert des ÜNB kann ausbleiben. Der [Echtzeitkern](@/realtime.de.md) fährt die Reserve
+der Gruppe dann nach 30 s auf 0:
+
+```toml
+[[tso_gap]]
+group = "nord-rg1"                     # eine Regelreservegruppe des Portfolios
+from  = "2025-10-02T20:10:00+02:00"
+to    = "2025-10-02T20:10:45+02:00"
+```
 
 ## Ein Netzbetreiber
 
@@ -92,6 +108,12 @@ Ein `[dso]`-Block lässt das Szenario einen Netzbetreiber spielen, der den Pool 
 bittet, abruft, was Sie senden, und nach der Lieferung abrechnet; siehe
 [Flexibilitätsmarkt](@/flexibility.de.md#in-der-sandbox-ausprobieren). `scenario check` prüft,
 dass hinter seinem Engpasspunkt ein Speicher sitzt.
+
+## Präqualifikation
+
+Mit einer Regelreservegruppe im Portfolio probt die Sandbox den Betriebstest des ÜNB für FCR und
+aFRR an den simulierten Batterien, Störungen eingeschlossen; siehe [Präqualifikation](@/pq.de.md).
+Außerhalb der Sandbox wird ein Probelauf abgelehnt.
 
 ## Sicherheit
 

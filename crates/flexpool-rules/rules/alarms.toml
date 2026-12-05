@@ -161,3 +161,63 @@ consequence_de  = "Der Bilanzkreis ist unausgeglichen; jede weitere Viertelstund
 consequence_en  = "The balance group is out of balance; every further quarter hour is settled at the imbalance price (reBAP)."
 action_de       = "In Buch unter Lieferung die betroffenen Anlagen und die Vorschläge für die nächste Stunde prüfen; im Intraday nachhandeln und den Ausfall der Anlage beheben lassen."
 action_en       = "Check the affected assets and the proposals for the next hour in Buch under Lieferung; trade back in intraday and have the asset's outage fixed."
+
+# ── The real-time plane (033) ────────────────────────────────────────────────────────────────────
+# flexrtd reports every five seconds; flexpoold raises these from its reports.
+
+[[rule]]
+id         = "alarm.rt-setpoint-lost"
+valid_from = "2025-01-01"
+source     = "regelleistung-pq"
+clause     = "3.2.1: if the setpoint cannot be transmitted, the reserve is activated by a manual setpoint on the TSO's telephone instruction; flexpool ramps the reserve to 0 after 30 s without a setpoint (its own safety rule)"
+[rule.alarm]
+priority        = 1
+respond_minutes = 5
+on_delay_secs   = 0
+off_delay_secs  = 0
+title_de        = "{subject}: aFRR-Sollwert des ÜNB fehlt"
+title_en        = "{subject}: the TSO's aFRR setpoint is missing"
+cause_de        = "Der Echtzeitkern flexrtd hat seit mehr als 30 Sekunden keinen Sollwert des ÜNB erhalten: Leitung oder Fernwirktechnik gestört."
+cause_en        = "The real-time core flexrtd has received no setpoint from the TSO for more than 30 seconds: the line or the telecontrol link is down."
+consequence_de  = "Die Regelleistung fährt auf 0 MW; vorgehaltene aFRR wird nicht erbracht."
+consequence_en  = "The reserve ramps to 0 MW; held aFRR is not delivered."
+action_de       = "Den ÜNB anrufen; auf seine telefonische Anweisung am Echtzeitkern einen manuellen Sollwert mit Grund setzen (PQ-Bedingungen 3.2.1)."
+action_en       = "Call the TSO; on its telephone instruction, set a manual setpoint with a reason on the real-time core (PQ conditions 3.2.1)."
+
+[[rule]]
+id         = "alarm.rt-plan-expired"
+valid_from = "2025-01-01"
+source     = "regelleistung-pq"
+clause     = "2.6.2: the BSP keeps the reserve available; without a valid plan the real-time plane holds neither reserve nor operating points"
+[rule.alarm]
+priority        = 1
+respond_minutes = 15
+on_delay_secs   = 0
+off_delay_secs  = 0
+title_de        = "{subject}: Echtzeitkern ohne gültigen Plan"
+title_en        = "{subject}: the real-time core has no valid plan"
+cause_de        = "Der gehaltene Plan ist abgelaufen und flexrtd hat keinen neueren abgeholt: Planungsebene nicht erreichbar oder Plan abgelehnt."
+cause_en        = "The held plan has ended and flexrtd fetched no newer one: the planning plane is unreachable or the plan was refused."
+consequence_de  = "Regelleistung und Arbeitspunkte stehen auf 0; Zusagen werden nicht erbracht."
+consequence_en  = "Reserve and operating points are at 0; commitments are not delivered."
+action_de       = "Auf der Statusseite des Echtzeitkerns den Grund lesen (Verbindung, Ablehnung); Freigaben in Buch prüfen."
+action_en       = "Read the reason on the real-time core's status page (connection, refusal); check the releases in Buch."
+
+[[rule]]
+id         = "alarm.rt-silent"
+valid_from = "2025-01-01"
+source     = "isa-18-2-2016"
+clause     = "Priority from consequence severity and time to respond: while aFRR is held, the operator no longer sees whether it is delivered"
+[rule.alarm]
+priority        = 1
+respond_minutes = 5
+on_delay_secs   = 0
+off_delay_secs  = 0
+title_de        = "Echtzeitkern {subject} meldet sich nicht"
+title_en        = "Real-time core {subject} is silent"
+cause_de        = "Seit mehr als 30 Sekunden kam kein gültig signierter Bericht des Echtzeitkerns, während aFRR vorgehalten wird."
+cause_en        = "No validly signed report has come from the real-time core for more than 30 seconds while aFRR is held."
+consequence_de  = "Ob die Regelleistung erbracht wird, ist im Desk nicht mehr zu sehen; der Kern liefert unabhängig davon weiter."
+consequence_en  = "Whether the reserve is delivered can no longer be seen in the desk; the core keeps delivering regardless."
+action_de       = "Statusseite des Echtzeitkerns vor Ort prüfen; Verbindung und Schlüssel (rt.core_public_key) prüfen."
+action_en       = "Check the real-time core's status page on site; check the connection and the key (rt.core_public_key)."

@@ -1,0 +1,99 @@
+# Balancing capacity (FCR, aFRR) in Germany, keyed by delivery day: six 4-hour products from 00:00.
+
+[[rule]]
+id         = "fcr.gate"
+valid_from = "2025-01-01"
+source     = "regelleistung-tendering"
+clause     = "FCR tender gate closure 08:00 D-1 for the six 4-hour products of D"
+local_time = "08:00"
+day_offset = -1
+
+[[rule]]
+id         = "afrr.gate"
+valid_from = "2025-01-01"
+source     = "regelleistung-tendering"
+clause     = "aFRR capacity tender gate closure 09:00 D-1 for the six 4-hour products of D"
+local_time = "09:00"
+day_offset = -1
+
+[[rule]]
+id         = "fcr.publication"
+valid_from = "2025-01-01"
+source     = "regelleistung-results"
+clause     = "FCR tender results about 30 minutes after the gate (engineering default until mirrored)"
+local_time = "08:30"
+day_offset = -1
+
+[[rule]]
+id         = "afrr.publication"
+valid_from = "2025-01-01"
+source     = "regelleistung-results"
+clause     = "aFRR capacity tender results about 30 minutes after the gate (engineering default until mirrored)"
+local_time = "09:30"
+day_offset = -1
+
+[[rule]]
+id         = "balancing.product"
+valid_from = "2025-01-01"
+source     = "regelleistung-tendering"
+clause     = "FCR and aFRR capacity products last 4 hours, from 00:00"
+seconds    = 14400
+
+[[rule]]
+id         = "balancing.volume-granularity"
+valid_from = "2025-01-01"
+source     = "regelleistung-tendering"
+clause     = "Minimum offer 1 MW, increment 1 MW; offers rounded toward zero"
+step       = "1"
+direction  = "toward-zero"
+
+[[rule]]
+id         = "balancing.price-granularity"
+valid_from = "2025-01-01"
+source     = "regelleistung-results"
+clause     = "Price step 0.01 EUR (capacity per MW, energy per MWh); bids rounded up, never below their cost"
+step       = "0.01"
+direction  = "away-from-zero"
+
+[[rule]]
+id         = "fcr.pricing"
+valid_from = "2025-01-01"
+source     = "regelleistung-tendering"
+clause     = "FCR is pay-as-cleared: every awarded offer receives the highest awarded price"
+pricing    = "pay-as-cleared"
+
+[[rule]]
+id         = "afrr.pricing"
+valid_from = "2025-01-01"
+source     = "regelleistung-tendering"
+clause     = "aFRR capacity is pay-as-bid: every awarded offer receives its own price"
+pricing    = "pay-as-bid"
+
+[[rule]]
+id         = "fcr.endurance"
+valid_from = "2025-01-01"
+source     = "regelleistung-pq"
+clause     = "PQ conditions 3.1.5, eq. 3.7 and 3.8: the charge stays between 1/3 h and E_usable - 1/3 h of the marketable power"
+seconds    = 1200
+
+[[rule]]
+id         = "fcr.battery-share"
+valid_from = "2025-01-01"
+source     = "regelleistung-pq"
+clause     = "PQ conditions 3.1.5, eq. 3.9: P_max >= 1.25 x marketable FCR, so at most 80 % of the rated power"
+share      = "0.8"
+
+[[rule]]
+id         = "afrr.energy-price-limits"
+valid_from = "2025-01-01"
+source     = "acer-09-2024-pricing"
+clause     = "Harmonised maximum and minimum balancing energy price for aFRR, starting values"
+min        = "-15000"
+max        = "15000"
+
+[[rule]]
+id         = "afrr.endurance"
+valid_from = "2025-01-01"
+source     = "regelleistung-pq"
+clause     = "PQ conditions 2.7.1: an FRR storage holds 60 minutes of its marketable power"
+seconds    = 3600

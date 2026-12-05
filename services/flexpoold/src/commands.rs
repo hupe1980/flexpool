@@ -5,10 +5,8 @@
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Duration;
 
 use flexpool_service::config::{self, CONFIG_ENV, ConfigProblem, Resolved, ServiceConfig};
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 /// Configuration problems.
 pub const EXIT_CONFIG: u8 = 2;
@@ -319,9 +317,11 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
                         max_order_mw: resolved.text("book.max_order_mw").parse().unwrap_or(0),
                         max_day_buy_eur: resolved.text("book.max_day_buy_eur").parse().unwrap_or(0),
                         ida_min_gain_eur: resolved.text("plan.ida_min_gain_eur").parse().unwrap_or(50),
+                        reserve_n_minus_1: resolved.text("plan.reserve_n_minus_1") != "off",
                     },
                     market,
                     erasures,
+                    rt: crate::rt::Keys::from_resolved(&resolved).unwrap_or_default(),
                 },
             ),
             config.limits,
@@ -341,56 +341,5 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
 
 /// `health`: `GET <url>` with a plain socket (the runtime image has no curl); 0 if `ok`.
 pub fn health(url: &str) -> ExitCode {
-    let Some(rest) = url.strip_prefix("http://") else {
-        let _ = writeln!(
-            std::io::stderr(),
-            "✗ only http:// URLs are supported: {url}"
-        );
-        return ExitCode::FAILURE;
-    };
-    let (authority, path) = rest.split_once('/').map_or((rest, "/"), |(a, p)| (a, p));
-    let path = if path.starts_with('/') {
-        path.to_owned()
-    } else {
-        format!("/{path}")
-    };
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    else {
-        return ExitCode::FAILURE;
-    };
-    let result = runtime.block_on(async {
-        let mut stream = tokio::time::timeout(
-            Duration::from_secs(3),
-            tokio::net::TcpStream::connect(authority),
-        )
-        .await
-        .ok()?
-        .ok()?;
-        let request =
-            format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
-        stream.write_all(request.as_bytes()).await.ok()?;
-        let mut body = Vec::new();
-        tokio::time::timeout(Duration::from_secs(3), stream.read_to_end(&mut body))
-            .await
-            .ok()?
-            .ok()?;
-        Some(String::from_utf8_lossy(&body).into_owned())
-    });
-    match result {
-        Some(text) if text.starts_with("HTTP/1.1 200") && text.contains("\"status\":\"ok\"") => {
-            let _ = writeln!(std::io::stdout(), "✓ {url} ok");
-            ExitCode::SUCCESS
-        }
-        Some(text) => {
-            let line = text.lines().next().unwrap_or_default();
-            let _ = writeln!(std::io::stderr(), "✗ {url}: {line}");
-            ExitCode::FAILURE
-        }
-        None => {
-            let _ = writeln!(std::io::stderr(), "✗ {url}: unreachable");
-            ExitCode::FAILURE
-        }
-    }
+    flexpool_service::http::probe(url)
 }

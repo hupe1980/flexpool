@@ -1,11 +1,9 @@
 +++
 title = "Begründung"
-description = "Jedes Gebot erklärbar, jede Freigabe nachrechenbar: warum ein Gebot da ist, aus den Fakten; und Nachrechnen, das eine Freigabe allein aus ihrem Journal-Eintrag neu berechnet."
+description = "Jedes Gebot erklärbar, jede Freigabe nachrechenbar: warum ein Gebot da ist, aus den Fakten; was wäre, wenn eine Einstellung anders wäre; und Nachrechnen, das eine Freigabe allein aus ihrem Journal-Eintrag neu berechnet."
 +++
 
-Ein Gebot, das niemand erklären kann, darf niemand senden. flexpool hält die Gründe bei jeder
-Entscheidung fest — nicht als nachträglich geschriebene Prosa, sondern als die Fakten, aus denen sie
-getroffen wurde.
+flexpool hält die Fakten fest, aus denen jede Entscheidung getroffen wurde.
 
 ## Warum?
 
@@ -16,6 +14,32 @@ eine Vorlage über den Zahlen; kein Modell schreibt sie.
 
 Benannt werden die Grenzen, die greifen können: Speicher voll (90 %) oder leer (10 %), die volle
 Leistung des Pools und das Tagesende mindestens so voll wie der Beginn.
+
+## Was wäre wenn …
+
+Unter den Fakten bietet *Warum?* Fragen an, jede ändert eine Einstellung, die der Betrieb in der Hand
+hat, und nur, wenn sie für den Pool etwas ändern kann:
+
+| Knopf | Angeboten, wenn |
+|---|---|
+| *Risiko neutral*, *ausgewogen*, *vorsichtig* | immer (die zwei, mit denen der Plan nicht gemacht ist) |
+| *ohne Regelreserve* | der Pool Regelreserve hält |
+| *ohne Ordergrößen-Limit* | das Limit den Pool unter seiner Nennleistung hält |
+| *ohne Zykluskosten* | Zykluskosten gesetzt sind |
+
+Ein Klick rechnet den Plan dieses Pools auf seinen eigenen Szenarien mit nur dieser Änderung neu und
+antwortet mit einem Satz, zwei Zahlen und einem Streifen:
+
+> Mit Risiko neutral würde der Pool um 18:30 44,67 MW statt 45,82 MW verkaufen; erwarteter
+> Erlös +76 €.
+
+Die Zahlen sind der erwartete Erlös und die schlechtesten 10 % der Szenarien, Plan → Variante. Der
+Streifen hat einen Balken je Einheit des Tages: Variante minus Plan, über der Linie mehr verkaufen oder
+weniger kaufen, die gefragte Einheit umrandet. Die Antwort steht in der URL (`why=` und `wi=`) und lässt
+sich weitergeben.
+
+Ein Was-wäre-wenn gibt nichts frei, speichert und journalisiert nichts. *ohne Regelreserve* ist der
+Energieerlös des Tages, den die gehaltene Reserve kostet, nicht ihr Gebotspreis.
 
 ## Nachrechnen
 
@@ -29,5 +53,7 @@ verwendet nie stillschweigend die heutigen Eingaben.
 
 ## API
 
-`GET /api/v1/plan/day-ahead/why?pool=&start=` und `GET /api/v1/book/day-ahead/replay?day=&seq=` —
-beide mit der API-Authentisierung und derselben Grenze von einer Berechnung zur Zeit.
+`GET /api/v1/plan/day-ahead/why?pool=&start=`, `GET /api/v1/plan/day-ahead/what-if?pool=&start=&change=`
+und `GET /api/v1/book/day-ahead/replay?day=&seq=` — alle mit der API-Authentisierung und derselben
+Grenze von einer Berechnung zur Zeit. Eine Änderung, die für den Pool nicht angeboten ist, wird mit
+`400` und den angebotenen abgelehnt. MCP: `explain_plan_step` und `what_if_plan_step`, beide nur lesend.

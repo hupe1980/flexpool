@@ -4,15 +4,19 @@ description = "Between plan and market: pre-trade checks, the release with its d
 +++
 
 The plan says what would be good to do. The book is where a person decides it: the checks, the
-release, the kill switch — and after the auction, what was bought and sold. Nothing goes to a market
-yet; the release is the record a market connection will send.
+release, the kill switch — and after the auction, what was bought and sold. Nothing goes to a market: the
+release is a journaled record.
 
 ## In the desk
 
-{{ <screenshot view="book" alt="Book during delivery: the release of 68 orders with its digest, positions after the auction per pool, and a battery trip in Pool Nord with buy proposals for the next hour." eager={true} lang="en" /> }}
+{{ <screenshot view="book" alt="Book during delivery: the awarded balancing reserve folded to one line, the day-ahead release of 76 orders with its digest, positions after the auction per pool, and a battery trip in Pool Nord with buy proposals for the next hour." eager={true} lang="en" /> }}
 
 *Book* (<kbd>g</kbd> <kbd>b</kbd>):
 
+- **Balancing reserve** — before the day-ahead, the FCR and aFRR capacity bids per pool and
+  4-hour block: MW, capacity price, how often that price would have been awarded, the aFRR energy
+  price, and per block how much of the power allowed per direction is committed. After the results
+  each bid shows its award ([Balancing](#balancing-fcr-and-afrr)).
 - **Pre-trade checks** for the plan chosen in *Plan* (model and risk): largest order, largest purchase
   of the day, limits within the market's price limits, orders on the day's market time units, gate
   still open, trading not halted. Each with its number and limit.
@@ -52,6 +56,8 @@ that records the release — the desk's preview is a courtesy, not the control.
 |---|---|---|
 | `GET` | `/api/v1/book/day-ahead?day=&model=&risk=` | Halt state, checks for that plan, the release, positions after publication |
 | `POST` | `/api/v1/book/day-ahead/release` | `{day, model, risk}` → released, or [`409 conflict`](@/problems/conflict.md) naming the halt, the gate or the failing check |
+| `POST` | `/api/v1/book/balancing/release` | `{day, model, risk}` → the bids whose gate is open released, or [`409 conflict`](@/problems/conflict.md) naming an earlier release, the halt, both gates passed or the failing check |
+| `GET` | `/api/v1/book/balancing/replay?day=` | The balancing release recomputed from its journal record: `identical` and both digests |
 | `POST` | `/api/v1/book/intraday/release` | `{day}` → the IDA1 change released, or [`409 conflict`](@/problems/conflict.md) naming the missing day-ahead release, an earlier IDA1 release, the halt, the gate or the failing check |
 | `GET` | `/api/v1/book/halt` | `{halted, since, by, reason}` |
 | `POST` | `/api/v1/book/halt` · `/api/v1/book/resume` | `{reason}` (1–500 characters) |
@@ -64,6 +70,34 @@ that records the release — the desk's preview is a courtesy, not the control.
 curl -s -XPOST localhost:8380/api/v1/book/halt -H 'content-type: application/json' \
      -d '{"reason":"venue outage"}'
 ```
+
+## Balancing: FCR and aFRR
+
+The capacity auctions close before the day-ahead: FCR at 08:00, aFRR at 09:00 the day before, in
+six 4-hour products. Every pool with a [reserve group](@/portfolio.md) of batteries offers from the
+same storage plan as its energy:
+
+- **Chosen with the energy plan.** The optimiser weighs each MW of reserve against the mean past
+  clearing price, in whole MW. The power for the reserve is kept free in its direction, and its
+  energy is kept in store as the TSOs' prequalification conditions ask: 20 minutes of FCR power
+  on each side of the charge (their equations 3.7 and 3.8), 60 minutes of aFRR power.
+- **Priced from what it costs.** What one more MW of reserve costs the energy plan is the bid's
+  floor. FCR is pay-as-cleared, so it bids that cost. aFRR is pay-as-bid, so it bids the price that
+  earned most against past clearing prices. The aFRR energy price comes from the block's water
+  values.
+- **Secured.** Per direction at most the reserve group's power without its largest battery (N-1),
+  and FCR at most 80 % of the batteries' power. A group with one battery offers nothing under N-1,
+  and the card says so.
+- **Released once, by a person.** *Release bids* covers the families whose gate is still open,
+  after every check. The journal line `released-balancing` carries every input a replay needs. A
+  halt before a gate withdraws that family.
+- **Held in the day-ahead.** Until the results, the day-ahead plan keeps all released reserve free.
+  After them it keeps only the awarded MW. The day-ahead release records the reserve it kept
+  (`reserve.<pool>=…`), so its replay holds the same.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `plan.reserve_n_minus_1` | `on` | Reserve per direction at most the group's power without its largest battery |
 
 ## IDA1: the first intraday auction
 
@@ -100,31 +134,32 @@ whole kW, never negative:
 | `sell_kw` | `balance_group` (the pool) | `counterparty` |
 | `buy_kw` | `counterparty` | `balance_group` |
 
-The ESS sender is `balance_group`, the receiver `tso`, the area `control_area`, the AS4 recipient
+The ESS sender is `sender`, the receiver `tso`, the area `control_area`, the AS4 recipient
 `tso_mp_id`. Both files come from the same quarters, so `sell_kw − buy_kw` is the CSV's MW in kW. A
 pool with `"route": null` cannot be nominated.
 
 ### A nomination that cannot drift
 
-What mako sends must not change under it. So the release **freezes each pool's
-[route](@/portfolio.md)** — balance group, counterparty, area, TSO — and the journal record carries
-them with their SHA-256 (`routes=sha256:…`). A portfolio edited after the release changes the next
-release, never this one: *Book* marks such a pool *Route changed since release* and shows the new
-route as the one *From the next release*; the positions carry it as `next_route`.
+The release freezes each pool's [route](@/portfolio.md) (sender, balance group, counterparty, area,
+TSO) and journals it with its SHA-256 (`routes=sha256:…`). A later portfolio edit applies from the
+next release: *Book* marks the pool *Route changed since release*, and positions carry it as
+`next_route`.
 
 | Field | Means |
 |---|---|
 | `revision` | SHA-256 over the day, its quarters and per pool the id, the frozen route and both series. Equal on every read of one release: mako treats an equal revision as a retry and sends a new one when it changes |
 | `release.digest` | The order set's SHA-256, as recorded at release |
 
-A release survives a restart: with `journal.path`, flexpoold restores the last release of every
-recent day from the journal on the first read — the orders re-planned from the record and checked
-against its digest, the routes taken from the record and checked against their fingerprint — so the
-nomination after a restart has the same revision as before it. *Recompute*
-([Explanations](@/explanations.md)) also reports whether today's portfolio still has the recorded
-routes; that does not change its verdict on the orders.
+With `journal.path`, a release survives a restart: orders and routes are restored from the record
+and checked against their digests, so the nomination keeps its revision.
 
 ## Delivery
 
 During the delivery day *Book* shows the Fahrplan against the batteries' measured power, the
 deviation and its value — see [Delivery](@/delivery.md).
+
+## Real-time reserve
+
+With `rt.core_public_key` set, *Book* also shows what the real-time core `flexrtd` does with the
+awarded aFRR, second by second, as its signed reports say. It is read only — see
+[Real-time reserve](@/realtime.md).

@@ -106,13 +106,16 @@ pub struct Definitions {
 }
 
 /// The alarm types this engine knows how to detect.
-pub const RULES: [&str; 6] = [
+pub const RULES: [&str; 9] = [
     "alarm.pool-availability",
     "alarm.delivery-deviation",
     "alarm.connection-down",
     "alarm.asset-implausible",
     "alarm.asset-offline",
     "alarm.asset-stale",
+    "alarm.rt-setpoint-lost",
+    "alarm.rt-plan-expired",
+    "alarm.rt-silent",
 ];
 
 impl Definitions {
@@ -187,11 +190,13 @@ pub enum Action {
     Note(String),
     /// Accept the handover.
     AcceptHandover,
+    /// A PQ rehearsal with its system-written description (032).
+    Rehearsed(String),
     /// A trading event of the book: a release or withdrawal with its system-written text, or
     /// a halt or resume with the trader's reason.
     Trading {
-        /// [`Kind::Released`], [`Kind::ReleasedIda1`], [`Kind::Withdrawn`], [`Kind::Halted`] or
-        /// [`Kind::Resumed`].
+        /// [`Kind::Released`], [`Kind::ReleasedIda1`], [`Kind::ReleasedBalancing`],
+        /// [`Kind::Withdrawn`], [`Kind::Halted`] or [`Kind::Resumed`].
         kind: Kind,
         /// The reason or the release's description.
         text: String,
@@ -428,9 +433,11 @@ impl Engine {
                 | Kind::HandoverAccepted
                 | Kind::Released
                 | Kind::ReleasedIda1
+                | Kind::ReleasedBalancing
                 | Kind::Withdrawn
                 | Kind::Halted
-                | Kind::Resumed,
+                | Kind::Resumed
+                | Kind::PqRehearsal,
             )
             | None => {}
         }
@@ -630,12 +637,17 @@ impl Engine {
                 }
             }
             Action::AcceptHandover => body(Kind::HandoverAccepted, None),
+            Action::Rehearsed(text) => Body {
+                text: Some(clean("the rehearsal", &text, MAX_NOTE)?),
+                ..body(Kind::PqRehearsal, None)
+            },
             Action::Trading { kind, text } => {
                 let text = match kind {
                     Kind::Halted | Kind::Resumed => clean("the reason", &text, MAX_REASON)?,
-                    Kind::Released | Kind::ReleasedIda1 | Kind::Withdrawn => {
-                        clean("the release", &text, MAX_NOTE)?
-                    }
+                    Kind::Released
+                    | Kind::ReleasedIda1
+                    | Kind::ReleasedBalancing
+                    | Kind::Withdrawn => clean("the release", &text, MAX_NOTE)?,
                     _ => return Err(Refusal::Text(format!("{kind:?} is not a trading event"))),
                 };
                 match (kind, self.halt.is_some()) {

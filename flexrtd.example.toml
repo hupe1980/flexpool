@@ -1,0 +1,68 @@
+# flexrtd configuration — every key, with its default (a test keeps this file complete).
+# Validate with:  flexrtd check-config --config flexrtd.example.toml
+# Each key can be overridden by FLEXPOOL_<KEY> (dots → underscores), e.g. FLEXPOOL_CORE_SIGNING_KEY;
+# a secret also by FLEXPOOL_<KEY>_FILE, a file to read it from.
+#
+# flexrtd is the real-time plane, sandbox only. It opens every connection itself: it fetches its
+# plan from flexpoold and posts its reports there; nothing connects to it but its operator.
+#
+# A pair of keys for each end:  flexrtd keygen   (or both ends at once: flexrtd pair → .demo/*.toml)
+#   core.signing_key     (here)       ↔ rt.core_public_key (flexpoold)
+#   rt.signing_key       (flexpoold)  ↔ planning.public_key (here)
+
+[http]
+listen                   = "127.0.0.1:8390"   # the status page and the manual setpoint; loopback by default
+body_limit_bytes         = 1048576
+request_timeout_secs     = 30
+header_read_timeout_secs = 10
+max_in_flight            = 256
+allowed_hosts            = "localhost,127.0.0.1,::1"
+
+[auth]
+token_hashes      = ""                       # SHA-256 of operator tokens; `flexpool token new` makes one
+trusted_networks  = "127.0.0.0/8,::1/128"
+proxy_user_header = ""
+
+[shutdown]
+grace_secs = 10
+
+[log]
+format = "text"
+level  = "info,openraft=warn"
+
+[docs]
+base_url = "https://hupe1980.github.io/flexpool"
+
+[core]
+id          = "flexrtd"
+signing_key = ""        # secret: signs the core's journal and its reports; never leaves its zone
+
+[planning]
+url        = "http://127.0.0.1:8380"   # flexpoold; https://, or http:// to loopback
+token      = ""                        # bearer token for flexpoold (empty: none, e.g. on loopback)
+public_key = ""                        # flexpoold's public key: every plan must verify against it
+
+[portfolio]
+dir = ""                # the core's own copy of the reviewed portfolio: its limits
+
+[sandbox]
+scenario = ""           # required: the TSO trace's seed and gaps, the batteries' faults
+start    = ""           # RFC 3339; empty: the start of the scenario's delivery day
+
+[cluster]
+# The hot-standby group (factlog's Raft): one voter per site and a small third. Every node has the
+# same core.signing_key (the group key) and its own node id. Empty peers: a group of one.
+# To replace a dead node, name a new id instead on every node and restart them one by one; the
+# leader changes the group. A node whose directory is lost comes back under a new id.
+node   = 1
+peers  = ""               # 1=https://a:8490,2=https://b:8490,3=https://c:8490 (https://, or http:// to loopback)
+listen = "127.0.0.1:8490" # Raft messages from the peers, signed; never the operator's listener
+
+[journal]
+dir = "flexrtd-data/journal"   # this node's replica: journal/ and raft/
+
+[archive]
+dir = "flexrtd-data/archive"
+
+[rt]
+setpoint_timeout_secs = 30   # seconds without the TSO's setpoint before the reserve ramps to 0 (≤ 30)

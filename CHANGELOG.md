@@ -6,6 +6,57 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
+### Added
+
+- `flexrtd`, the real-time core (sandbox only), with its pure crate `flexpool-rt`. It pulls the
+  day's signed plan from `flexpoold` (`GET /api/v1/rt/plan`), checks it against its own portfolio,
+  follows the TSO's setpoint every second within the award (ramp to 0 after 30 s without one), and
+  sends signed reports back (`POST /api/v1/rt/reports`; `GET /api/v1/rt`, MCP `get_realtime`, read).
+  A person may set a manual setpoint on its own page. Three P1 alarms watch it; *Book* has a
+  *Real-time reserve* card.
+- `flexrtd` fails over: a group of voters on factlog's Raft (`cluster.node`, `cluster.peers`,
+  `cluster.listen`), each with a replica of the journal; only the leader acts, a standby answers
+  `409 standby`. Takeover in 3 to 4 s. The demo runs three nodes on :8390–:8392.
+- aFRR energy per quarter: requested, delivered and accepted (inside the acceptance channel),
+  journaled once as `quarter-closed`; `flexpoold` books the accepted energy into the schedule, so
+  *Delivery* nets out the *Abruf*.
+- Balancing capacity: FCR and aFRR bids per pool and 4-hour block, priced from their opportunity
+  cost, secured N-1, released by a person (`POST /api/v1/book/balancing/release`, no MCP tool) and
+  kept free in the day-ahead plan. Rule pack `balancing.toml`; reserve groups name their `products`.
+- Prequalification rehearsal (sandbox only): the TSO's operating test for FCR and aFRR, judged by
+  rule pack `pq.toml` (crate `flexpool-pq`), journaled, with evidence CSV and report on download.
+  Desk view *Präqualifikation* (`g q`).
+- KRITIS: rule pack `kritis.toml` (104 MW; 36 MW once prequalified for FCR); the desk shows the
+  portfolio against both thresholds.
+- *What if …* in *Why?*: re-solve one pool on the plan's own scenarios with one changed setting and
+  see the difference in euros and over the day (`GET /api/v1/plan/day-ahead/what-if`, MCP
+  `what_if_plan_step`, read). Nothing is released or stored.
+- Scenarios may declare `[[tso_gap]]`; the demo loses the setpoint for RG Nord 1 at 20:10.
+- `[pool.fahrplan]` names the ESS `sender` (EIC, object type X); it is part of the frozen route and
+  the nomination's `revision`.
+- Rule shape `mw`.
+
+### Changed
+
+- **Breaking:** `sender` is required in every `[pool.fahrplan]`, never derived from
+  `balance_group`. Releases journaled before 0.8.0 are not restored; release the day again.
+- **Breaking:** the stack's layout: `web/desk/`, `schemas/openapi/flexpoold.json`,
+  `deploy/compose.yaml`, `deploy/Dockerfile`, `examples/portfolios/`, `examples/scenarios/`.
+  `just demo-down` and `just dev` replace `just down` and `just run`.
+- `just demo` starts `flexpoold` and the three `flexrtd` nodes with a fresh conduit key pair.
+- The image has one final stage per daemon (`--target flexrtd`); the default stays `flexpoold`.
+- The demo day starts at 07:00, before the FCR gate.
+- iec60870 0.6 (jittered reconnects), factlog 0.4.1, utoipa 6.
+
+### Security
+
+- Every secret setting also accepts `FLEXPOOL_<NAME>_FILE`; setting both forms is refused.
+- The conduit and the messages between `flexrtd` nodes are signed (Ed25519), each under its own
+  context; a node refuses what does not verify, is not addressed to it or is more than 10 s off.
+- `flexrtd` sends a strict Content-Security-Policy and refuses framing.
+
 ## [0.7.0] - 2026-12-05
 
 ### Added
@@ -400,7 +451,8 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/hupe1980/flexpool/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/hupe1980/flexpool/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/hupe1980/flexpool/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/hupe1980/flexpool/compare/v0.4.0...v0.5.0

@@ -50,7 +50,7 @@ the condition. An indication without an operator action is not an alarm.
 ## Changing the API
 
 The OpenAPI document is generated from the code and committed. After changing a route, run
-`just openapi` and commit `openapi/flexpoold.json`.
+`just openapi` and commit `schemas/openapi/flexpoold.json`.
 
 ## Changelog
 

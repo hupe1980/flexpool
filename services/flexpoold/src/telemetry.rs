@@ -90,6 +90,23 @@ impl Telemetry {
         }
     }
 
+    /// Adds the real-time core's delivered reserve to simulated batteries (035-afrr-energy/FR-005):
+    /// `(asset, quarter start, kW)`. `false` with real devices, whose telemetry carries it already.
+    pub fn activate(&self, activations: Vec<(flexpool_core::AssetId, i64, f64)>) -> bool {
+        match &self.source {
+            Source::Sandbox { simulator, .. } => {
+                let mut sim = simulator
+                    .write()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                for (asset, start, kw) in activations {
+                    sim.activate(asset, start, kw);
+                }
+                true
+            }
+            Source::Live(_) => false,
+        }
+    }
+
     /// The portfolio.
     #[must_use]
     pub fn portfolio(&self) -> &Arc<Portfolio> {
@@ -157,6 +174,19 @@ impl Telemetry {
                     .flat_map(|c| c.assets)
                     .collect(),
             ),
+        }
+    }
+
+    /// The simulator's seed and faults: what a PQ rehearsal answers from (032). `None` outside
+    /// the sandbox: a real operating test is run with the TSO, never from here.
+    #[must_use]
+    pub fn rehearsal_inputs(&self) -> Option<(u64, Vec<flexpool_telemetry::sim::Fault>)> {
+        match &self.source {
+            Source::Sandbox { simulator, .. } => {
+                let s = read(simulator);
+                Some((s.seed(), s.faults().to_vec()))
+            }
+            Source::Live(_) => None,
         }
     }
 

@@ -12,7 +12,7 @@ ci: fmt-check lint purity test guards deny doc site openapi-check desk desk-e2e
 
 # 🧰 First run: the desk's packages and the browser its tests drive
 setup:
-    cd desk && npm ci --no-audit --no-fund && npx playwright install chromium
+    cd web/desk && npm ci --no-audit --no-fund && npx playwright install chromium
     @echo "✓ ready — try: just doctor, just demo, just dev-ui"
 
 # 🩺 Check the local toolchain and name each fix
@@ -26,7 +26,7 @@ doctor:
       major=$(node -p 'process.versions.node.split(".")[0]')
       if [ "$major" -ge 26 ]; then echo "✓ node $major (≥ 26)"; else echo "✗ node $major — the desk needs Node 26 or later"; ok=0; fi
     fi
-    if [ -d desk/node_modules ] && (cd desk && node --input-type=module -e "import {chromium} from 'playwright'; import {existsSync} from 'node:fs'; process.exit(existsSync(chromium.executablePath()) ? 0 : 1)" 2>/dev/null); then
+    if [ -d web/desk/node_modules ] && (cd web/desk && node --input-type=module -e "import {chromium} from 'playwright'; import {existsSync} from 'node:fs'; process.exit(existsSync(chromium.executablePath()) ? 0 : 1)" 2>/dev/null); then
       echo "✓ desk packages and Chromium"
     else
       echo "✗ desk packages or Chromium — run: just setup"; ok=0
@@ -39,15 +39,17 @@ install:
 
 # 🚀 Run the demo stack (Docker only) and wait until healthy
 demo:
-    docker compose up -d --build --wait
-    @echo "→ http://localhost:8380 — the desk (g a: Anlagen, n: next gate)"
+    docker compose -f deploy/compose.yaml up -d --build --wait
+    @echo "→ http://localhost:8380 — the desk (g a: Anlagen, n: next gate, g b: Buch)"
+    @echo "→ http://localhost:8390 :8391 :8392 — the real-time core's three nodes; their clock waits at 20:05 for the first plan"
+    @echo "  docker compose -f deploy/compose.yaml stop flexrtd-1 — another node leads within seconds"
 
-# ⏹  Stop the demo stack
-down:
-    docker compose down
+# ⏹  Stop the demo stack (its keys stay; `docker compose -f deploy/compose.yaml down -v` forgets them)
+demo-down:
+    docker compose -f deploy/compose.yaml down
 
-# ▶️  Run flexpoold locally
-run *ARGS:
+# ▶️  Run flexpoold from source
+dev *ARGS:
     cargo run -p flexpoold -- {{ARGS}}
 
 # 🎨 Format
@@ -83,29 +85,29 @@ doc:
 
 # 🖥  Desk checks: generated types, types, lint, guards, tests, build, size budget, token drift
 desk:
-    cd desk && npm ci --no-audit --no-fund && npm run check
+    cd web/desk && npm ci --no-audit --no-fund && npm run check
 
-# 🖥  Build the desk into desk/dist (what flexpoold serves from `desk.dir`)
+# 🖥  Build the desk into web/desk/dist (what flexpoold serves from `desk.dir`)
 desk-build:
-    cd desk && npm run build
+    cd web/desk && npm run build
 
 # 🖥  Desk end-to-end: Playwright + axe (light and dark) against real flexpoold processes
 desk-e2e: desk-build
     cargo build --locked -p flexpoold
-    cd desk && npm run e2e
+    cd web/desk && npm run e2e
 
 # 📸 Screenshots of the desk on the demo for the README and the site (needs cwebp)
 screenshots: desk-build
     cargo build --locked -p flexpoold
-    cd desk && npm run screenshots
+    cd web/desk && npm run screenshots
 
 # 🖥  The desk on recorded fixtures — no backend, no Rust
 dev-ui:
-    cd desk && npm ci --no-audit --no-fund && npm run dev:fixtures
+    cd web/desk && npm ci --no-audit --no-fund && npm run dev:fixtures
 
-# 🖥  The desk against a local daemon (`just run` in another terminal; DESK_DAEMON overrides the URL)
+# 🖥  The desk against a local daemon (`just dev` in another terminal; DESK_DAEMON overrides the URL)
 dev-desk:
-    cd desk && npm run dev
+    cd web/desk && npm run dev
 
 # 🌐 Build the documentation site
 site:
@@ -115,7 +117,7 @@ site:
 site-serve:
     zola --root site serve
 
-# 🧾 Rewrite openapi/flexpoold.json from the code
+# 🧾 Rewrite schemas/openapi/flexpoold.json from the code
 openapi:
     UPDATE_OPENAPI=1 cargo test -p flexpoold --test it --locked committed_openapi_matches_the_code
 

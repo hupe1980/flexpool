@@ -6,7 +6,7 @@ description = "Von der Prognose zum Day-Ahead-Plan je Batteriepool: Szenarien, e
 Die Prognose sagt, welche Preise zu erwarten sind. Der Plan sagt, was daraus folgt: für jeden
 Batteriepool, wann geladen und entladen wird, wie voll der Speicher über den Tag ist, was das bringen
 sollte — und die Gebote, die in die Day-Ahead-Auktion gingen. Nichts geht an einen Markt: Der Plan
-bleibt Papier, bis flexpool einen Marktzugang hat.
+bleibt Papier.
 
 ## Im Desk
 
@@ -52,21 +52,8 @@ perfekten Voraussicht dieselbe Planung in den vergangenen zwei Wochen erzielt ha
    Limit erfüllt (die Grenzen des Speichers gelten weiter), und das Ergebnis mit dem besten Fahrplan
    bei bekannten Preisen verglichen. Energie über oder unter dem Start zählt zum Tagesmittelpreis.
 
-### Warum Schutzlimits
-
-Limits am Wasserwert sehen elegant aus, trennen aber die beiden Seiten einer Arbitrage: An einem Tag
-knapp unter Prognose werden die billigen Käufe ausgeführt und die teuren Verkäufe nicht. Über
-8 Marktverläufe × 14 Tage:
-
-| Limits | Anteil der perfekten Voraussicht |
-|---|---|
-| Wasserwert | 41–46 % |
-| 80-%-Band der Szenarien | 79–80 % |
-| **Schutzlimit (Spanne der Szenarien)** | **94 %** |
-| preisunabhängig (jeder Preis) | 95–96 % |
-
-Schutzlimits geben gegenüber preisunabhängigen Geboten 1,6 Punkte ab und kaufen dafür nie blind in eine
-Preisspitze.
+Schutzlimits erreichten über 8 Marktverläufe × 14 Tage 94 % der perfekten Voraussicht, Limits am
+Wasserwert 41–46 %, preisunabhängige Gebote 95–96 % — ohne je blind in eine Preisspitze zu kaufen.
 
 ## Einstellungen
 
@@ -75,8 +62,9 @@ Preisspitze.
 | `plan.round_trip_percent` | `88` | Wirkungsgrad hin und zurück am Netzanschluss, 50–100 % |
 | `plan.cycle_cost` | `0` | Kosten je entladener MWh (Verschleiß, Garantie), 0–1.000 €/MWh |
 | `plan.ida_min_gain_eur` | `50` | Kleinster erwarteter Gewinn je Pool für eine IDA1-Änderung, 0–100.000 € ([IDA1](@/book.de.md#ida1-die-erste-intraday-auktion)) |
+| `plan.reserve_n_minus_1` | `on` | Reserve je Richtung höchstens die Leistung der Reservegruppe ohne ihre größte Batterie |
 
-Beide stehen unter dem Plan.
+Die geltenden Einstellungen stehen unter dem Plan.
 
 ## API
 
@@ -91,8 +79,6 @@ gelöst. Ein unbekanntes Risiko ist ein `400`, ein unbekanntes Modell oder ein T
 
 ## Grenzen
 
-Day-Ahead und die erste Intraday-Auktion, je Pool, nur Batterien; die Einheiten eines Pools fahren
-gemeinsam. IDA1 löst dasselbe Modell gegen die Day-Ahead-Ergebnisse und die IDA1-Preisszenarien neu
-und handelt nur die Änderung ([IDA1](@/book.de.md#ida1-die-erste-intraday-auktion)). Ein Tag zur
-Zeit: Der Speicher startet halb voll und endet mindestens so voll, statt den nächsten Tag zu
-bewerten. Kein kontinuierliches Intraday, keine verknüpften Gebote, keine Aufteilung je Einheit.
+Day-Ahead und IDA1, je Pool, nur Batterien; die Einheiten eines Pools fahren gemeinsam. Ein Tag zur
+Zeit: Der Speicher startet halb voll und endet mindestens so voll. Kein kontinuierliches Intraday,
+keine verknüpften Gebote, keine Aufteilung je Einheit.

@@ -100,7 +100,15 @@ pub(super) fn positions(
     pools
         .iter()
         .zip(da_net(pools, starts, hours, prices))
-        .map(|(p, net)| (p.id.clone(), p.name.clone(), p.storage, net))
+        .map(|(p, net)| {
+            (
+                p.id.clone(),
+                p.name.clone(),
+                p.storage,
+                net,
+                p.reserve.clone(),
+            )
+        })
         .collect()
 }
 

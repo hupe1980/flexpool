@@ -21,7 +21,10 @@ geprüft wie jede andere Regel, nicht im Code versteckt.
 | Anlage meldet unplausible Werte | ◆ mittel (60 min) | 60 s | 60 s |
 | Anlage ohne Daten | ● niedrig (4 h) | 5 min | 60 s |
 | Anlage meldet veraltete Werte | ● niedrig (4 h) | 5 min | 60 s |
-| Lieferung eines Pools weicht um mehr als 10 % seiner Batterieleistung vom Fahrplan ab oder weniger als 90 % gemessen ([Lieferung](@/delivery.de.md)) | ◆ mittel (15 min) | die Viertelstunde | die nächste Viertelstunde innerhalb |
+| Lieferung eines Pools weicht um mehr als 10 % seiner Batterieleistung vom Fahrplan ab oder weniger als 90 % gemessen ([Lieferung](@/delivery.de.md)) | ◆ mittel (15 min) | die Viertelstunde | die erste Viertelstunde wieder innerhalb beider Grenzen |
+| aFRR-Sollwert des ÜNB fehlt seit 30 s ([Echtzeit-Reserve](@/realtime.de.md)) | ▲ hoch (5 min) | sofort | sofort |
+| Echtzeitkern ohne gültigen Plan | ▲ hoch (15 min) | sofort | sofort |
+| Echtzeitkern meldet sich seit 30 s nicht, während aFRR vorgehalten wird | ▲ hoch (5 min) | sofort | sofort |
 
 Was kürzer dauert als seine Verzögerung, löst nichts aus. Eine Meldung ist datiert auf den Beginn
 ihrer Bedingung plus Verzögerung — auch wenn die Sandbox-Uhr springt. Anlagenmeldungen hinter einer

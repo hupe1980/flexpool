@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: 26
       - name: Playwright browser for the desk end-to-end tests
-        run: cd desk && npm ci --no-audit --no-fund && npx playwright install --with-deps chromium
+        run: cd web/desk && npm ci --no-audit --no-fund && npx playwright install --with-deps chromium
       - run: just ci
 
   image:

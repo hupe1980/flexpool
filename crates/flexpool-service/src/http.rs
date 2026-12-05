@@ -270,3 +270,64 @@ pub async fn shutdown_signal() {
     }
     tracing::info!("shutdown requested");
 }
+
+/// Probes `<url>` (a daemon's `/healthz`) with a plain socket, for container health checks: the
+/// runtime image has no curl. Prints one line; success when the answer is `200` with
+/// `"status":"ok"`. Only `http://`.
+pub fn probe(url: &str) -> std::process::ExitCode {
+    use std::io::Write as _;
+    use std::process::ExitCode;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let Some(rest) = url.strip_prefix("http://") else {
+        let _ = writeln!(
+            std::io::stderr(),
+            "✗ only http:// URLs are supported: {url}"
+        );
+        return ExitCode::FAILURE;
+    };
+    let (authority, path) = rest.split_once('/').map_or((rest, "/"), |(a, p)| (a, p));
+    let path = if path.starts_with('/') {
+        path.to_owned()
+    } else {
+        format!("/{path}")
+    };
+    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    else {
+        return ExitCode::FAILURE;
+    };
+    let result = runtime.block_on(async {
+        let mut stream = tokio::time::timeout(
+            Duration::from_secs(3),
+            tokio::net::TcpStream::connect(authority),
+        )
+        .await
+        .ok()?
+        .ok()?;
+        let request =
+            format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
+        stream.write_all(request.as_bytes()).await.ok()?;
+        let mut body = Vec::new();
+        tokio::time::timeout(Duration::from_secs(3), stream.read_to_end(&mut body))
+            .await
+            .ok()?
+            .ok()?;
+        Some(String::from_utf8_lossy(&body).into_owned())
+    });
+    match result {
+        Some(text) if text.starts_with("HTTP/1.1 200") && text.contains("\"status\":\"ok\"") => {
+            let _ = writeln!(std::io::stdout(), "✓ {url} ok");
+            ExitCode::SUCCESS
+        }
+        Some(text) => {
+            let line = text.lines().next().unwrap_or_default();
+            let _ = writeln!(std::io::stderr(), "✗ {url}: {line}");
+            ExitCode::FAILURE
+        }
+        None => {
+            let _ = writeln!(std::io::stderr(), "✗ {url}: unreachable");
+            ExitCode::FAILURE
+        }
+    }
+}

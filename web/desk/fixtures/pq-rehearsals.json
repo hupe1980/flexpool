@@ -1,0 +1,34 @@
+{
+  "rehearsals": [
+    {
+      "seq": 2,
+      "at": "2025-10-01T05:00:00Z",
+      "by": "local@127.0.0.1",
+      "group": "nord-rg1",
+      "group_name": "RG Nord 1 (aFRR/FCR)",
+      "product": "fcr",
+      "mw": 36.0,
+      "start": "2025-10-01T05:01:00Z",
+      "passed": true,
+      "pos_mw": 35.993,
+      "neg_mw": 36.001,
+      "check": null,
+      "digest": "sha256:3ce325dda565e28c1fd075365eebf2044d3ab792c8529a916d6969834059db2a"
+    },
+    {
+      "seq": 1,
+      "at": "2025-10-01T05:00:00Z",
+      "by": "local@127.0.0.1",
+      "group": "nord-rg1",
+      "group_name": "RG Nord 1 (aFRR/FCR)",
+      "product": "afrr",
+      "mw": 45.0,
+      "start": "2025-10-01T05:01:00Z",
+      "passed": true,
+      "pos_mw": 44.878,
+      "neg_mw": 44.882,
+      "check": null,
+      "digest": "sha256:aeb8d73cffb293bc7eea205f37902ebfe275a829bde6ff9947f93a53ef605afd"
+    }
+  ]
+}

@@ -191,6 +191,7 @@ pub fn controls(inputs: &Inputs<'_>) -> ControlsView {
     };
     let price = inputs.rules.da_price_limits(day).is_ok();
     let gate = inputs.rules.gate("da.gate", day).is_ok();
+    let balancing = inputs.rules.share("fcr.battery-share", day).is_ok();
     let units = inputs.rules.da_mtu(day).is_ok()
         && inputs.rules.entry("da.volume-granularity", day).is_ok();
     let mut list = vec![
@@ -217,6 +218,25 @@ pub fn controls(inputs: &Inputs<'_>) -> ControlsView {
             evidence: vec!["sr_004_order_size_is_a_hard_limit"],
         },
         ControlView {
+            id: "reserve-power",
+            group: ControlGroup::PreTrade,
+            // Prequalification secures the reserve against the loss of the largest unit.
+            status: in_force(s.reserve_n_minus_1 && balancing),
+            settings: vec![
+                set(
+                    "plan.reserve_n_minus_1",
+                    if s.reserve_n_minus_1 { "on" } else { "off" },
+                ),
+                rule("fcr.battery-share"),
+                rule("fcr.endurance"),
+                rule("afrr.endurance"),
+            ],
+            evidence: vec![
+                "balancing_sr_002_offered_before_the_gates_within_the_checks",
+                "balancing_bids_are_whole_mw_within_the_offer_and_priced_from_their_cost",
+            ],
+        },
+        ControlView {
             id: "day-buy",
             group: ControlGroup::PreTrade,
             status: in_force(s.max_day_buy_eur > 0),
@@ -231,7 +251,11 @@ pub fn controls(inputs: &Inputs<'_>) -> ControlsView {
             group: ControlGroup::PreTrade,
             status: in_force(price),
             // IDA1 checks its own range (030); without it there is no IDA1, so no gap.
-            settings: vec![rule("da.price-limits"), rule("ida.price-limits")],
+            settings: vec![
+                rule("da.price-limits"),
+                rule("ida.price-limits"),
+                rule("afrr.energy-price-limits"),
+            ],
             evidence: vec![
                 "sr_002_limits_and_the_gate_refuse",
                 "ida_sr_002_offered_after_the_results_and_refused_without_them",
@@ -241,16 +265,30 @@ pub fn controls(inputs: &Inputs<'_>) -> ControlsView {
             id: "units",
             group: ControlGroup::PreTrade,
             status: in_force(units),
-            settings: vec![rule("da.mtu"), rule("da.volume-granularity")],
-            evidence: vec!["sr_002_limits_and_the_gate_refuse"],
+            settings: vec![
+                rule("da.mtu"),
+                rule("da.volume-granularity"),
+                rule("balancing.product"),
+                rule("balancing.volume-granularity"),
+            ],
+            evidence: vec![
+                "sr_002_limits_and_the_gate_refuse",
+                "balancing_sr_002_offered_before_the_gates_within_the_checks",
+            ],
         },
         ControlView {
             id: "gate",
             group: ControlGroup::PreTrade,
             status: in_force(gate),
-            settings: vec![rule("da.gate"), rule("ida1.gate")],
+            settings: vec![
+                rule("fcr.gate"),
+                rule("afrr.gate"),
+                rule("da.gate"),
+                rule("ida1.gate"),
+            ],
             evidence: vec![
                 "sr_002_limits_and_the_gate_refuse",
+                "balancing_sr_002_the_halt_and_the_gates_refuse",
                 "ida_sr_002_offered_after_the_results_and_refused_without_them",
             ],
         },
@@ -262,6 +300,7 @@ pub fn controls(inputs: &Inputs<'_>) -> ControlsView {
             evidence: vec![
                 "sr_002_the_kill_switch_withdraws_and_refuses",
                 "ida_sr_003_a_halt_withdraws_the_ida1_release",
+                "balancing_sr_004_replayed_withdrawn_and_restored",
             ],
         },
         ControlView {
@@ -273,6 +312,7 @@ pub fn controls(inputs: &Inputs<'_>) -> ControlsView {
                 "sr_003_release_is_journaled_and_becomes_the_position",
                 "mcp_serves_the_declared_read_tools_only",
                 "ida_sr_001_the_release_is_authenticated_and_no_tool",
+                "balancing_sr_001_the_release_is_authenticated_and_no_tool",
             ],
         },
         ControlView {
@@ -318,7 +358,10 @@ pub fn controls(inputs: &Inputs<'_>) -> ControlsView {
             group: ControlGroup::Records,
             status: ControlStatus::InForce,
             settings: Vec::new(),
-            evidence: vec!["explanation_sr_003_releases_replay_from_the_record_alone"],
+            evidence: vec![
+                "explanation_sr_003_releases_replay_from_the_record_alone",
+                "balancing_sr_004_replayed_withdrawn_and_restored",
+            ],
         },
         ControlView {
             id: "authentication",
@@ -428,6 +471,17 @@ fn value_text(v: &flexpool_rules::Value) -> String {
             format!("{} … {} EUR/MWh", min.value(), max.value())
         }
         Value::Step(g) => format!("step {}", g.step()),
+        Value::Seconds(s) if s % 3600 == 0 => format!("{} h", s / 3600),
+        Value::Seconds(s) if s % 60 == 0 => format!("{} min", s / 60),
+        Value::Seconds(s) => format!("{s} s"),
+        Value::Share(x) => format!(
+            "{} %",
+            (*x * rust_decimal::Decimal::ONE_HUNDRED).normalize()
+        ),
+        Value::Pricing(p) => match p {
+            flexpool_rules::Pricing::PayAsCleared => "pay-as-cleared".to_owned(),
+            flexpool_rules::Pricing::PayAsBid => "pay-as-bid".to_owned(),
+        },
         other => format!("{other:?}"),
     }
 }

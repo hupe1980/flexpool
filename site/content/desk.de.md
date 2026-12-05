@@ -1,10 +1,10 @@
 +++
 title = "Desk"
-description = "Die Arbeitsfläche der Leitwarte: Lage, Zeitstrahl, Plan, Buch, Flexibilität, Anlagen, Meldungen, Übergabe und Integrationen – ruhig im Normalfall, laut bei Abweichung, auf Deutsch und Englisch."
+description = "Die Arbeitsfläche der Leitwarte: Lage, Zeitstrahl, Plan, Buch, Flexibilität, Präqualifikation, Anlagen, Meldungen, Übergabe und Integrationen – ruhig im Normalfall, laut bei Abweichung, auf Deutsch und Englisch."
 +++
 
 `flexpoold` liefert die Desk unter `/` aus, wenn `desk.dir` auf eine gebaute Desk zeigt — das
-Container-Image tut das von Haus aus: nach `docker compose up` unter [localhost:8380](http://localhost:8380).
+Container-Image tut das von Haus aus: nach `just demo` unter [localhost:8380](http://localhost:8380).
 
 ## Lage
 
@@ -36,7 +36,7 @@ zeigt jeder Pool, was er gegen perfekte Voraussicht erzielt hat. Siehe [Plan](@/
 
 ## Buch
 
-{{ <screenshot view="book" alt="Buch während der Lieferung: die Freigabe von 68 Geboten mit Prüfsumme, die Positionen nach der Auktion je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde." lang="de" /> }}
+{{ <screenshot view="book" alt="Buch während der Lieferung: die bezuschlagte Regelleistung auf eine Zeile gefaltet, die Day-Ahead-Freigabe von 76 Geboten mit Prüfsumme, die Positionen nach der Auktion je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde." lang="de" /> }}
 
 Die Vorhandelsprüfungen des gewählten Plans, die Freigabe mit Prüfsumme, der Kill-Switch (ein rotes Band
 auf jeder Ansicht, solange angehalten) und nach der Auktion die Positionen je Pool, wohin jeder Fahrplan
@@ -52,6 +52,16 @@ der abweichenden Viertelstunde markiert. Löschungen, die auf einen Menschen war
 Siehe [Flexibilitätsmarkt](@/flexibility.de.md).
 
 {{ <screenshot view="flex" alt="Flexibilität: eine Anfrage von 17:00 bis 19:00, die angebotenen 0,28 MW, das Band-Diagramm, das gesendete und abgerufene Angebot und die bei ISP 72 bestrittene Abrechnung." lang="de" /> }}
+
+## Präqualifikation
+
+Der Betriebstest des ÜNB für FCR und aFRR, geprobt in der Sandbox: das Formular mit dem Höchsten,
+das der Speicher zulässt, das Ergebnis mit der ersten Verfehlung in Worten, der Doppelhöcker mit
+den Bändern jeder Phase (ein Klick zeigt eine Phase sekundengenau), die neun Phasen, die Prüfungen
+des Speichers und der Nachweis. Oben das Portfolio gegen die KRITIS-Schwellenwerte. Siehe
+[Präqualifikation](@/pq.de.md).
+
+{{ <screenshot view="pq" alt="Präqualifikation: der KRITIS-Balken, das Formular und ein bestandener FCR-Probelauf über 36 MW." lang="de" /> }}
 
 ## Anlagen
 
@@ -96,7 +106,7 @@ Status und Versuchen und sendet erneut. Siehe [Telemetrie](@/telemetry.de.md).
 
 ## Tastatur
 
-<kbd>g</kbd> <kbd>l</kbd> Lage · <kbd>g</kbd> <kbd>z</kbd> Zeitstrahl · <kbd>g</kbd> <kbd>p</kbd> Plan · <kbd>g</kbd> <kbd>b</kbd> Buch · <kbd>g</kbd> <kbd>f</kbd> Flexibilität · <kbd>g</kbd> <kbd>a</kbd> Anlagen · <kbd>g</kbd> <kbd>m</kbd> Meldungen · <kbd>g</kbd> <kbd>u</kbd> Übergabe · <kbd>g</kbd> <kbd>i</kbd> Integrationen ·
+<kbd>g</kbd> <kbd>l</kbd> Lage · <kbd>g</kbd> <kbd>z</kbd> Zeitstrahl · <kbd>g</kbd> <kbd>p</kbd> Plan · <kbd>g</kbd> <kbd>b</kbd> Buch · <kbd>g</kbd> <kbd>f</kbd> Flexibilität · <kbd>g</kbd> <kbd>q</kbd> Präqualifikation · <kbd>g</kbd> <kbd>a</kbd> Anlagen · <kbd>g</kbd> <kbd>m</kbd> Meldungen · <kbd>g</kbd> <kbd>u</kbd> Übergabe · <kbd>g</kbd> <kbd>i</kbd> Integrationen ·
 <kbd>/</kbd> Anlagen suchen · <kbd>n</kbd> nächstes Gate · <kbd>t</kbd> Darstellung ·
 <kbd>?</kbd> Übersicht. Kürzel greifen nie in Formularfeldern und lassen sich in der Übersicht
 abschalten. Ansicht, Tag, Sprache, Filter und die gewählte Anlage stehen in der URL.
@@ -106,3 +116,11 @@ abschalten. Ansicht, Tag, Sprache, Filter und die gewählte Anlage stehen in der
 `just dev-ui` startet die Desk auf aufgezeichneten Daten ohne Backend; `just desk` und `just desk-e2e`
 prüfen sie, die End-to-End-Tests mit Playwright und axe in hell und dunkel. `just screenshots` nimmt die Bilder
 dieser Seiten aus der Demo auf.
+
+## Sicherheit
+
+Antworten der Desk tragen eine Content-Security-Policy, die Skripte nur vom Daemon selbst erlaubt und
+Einbetten verbietet, dazu `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` und
+`Referrer-Policy: no-referrer`. Text vom Daemon wird immer als Text dargestellt. Der Uhr-Endpunkt
+nimmt nur JSON an, und keine Antwort erlaubt fremde Ursprünge: Eine andere offene Website kann die
+Uhr nicht verstellen.

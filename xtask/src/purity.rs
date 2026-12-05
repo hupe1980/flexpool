@@ -14,6 +14,8 @@ pub const PURE: &[&str] = &[
     "flexpool-alarms",
     "flexpool-forecast",
     "flexpool-plan",
+    "flexpool-pq",
+    "flexpool-rt",
 ];
 
 const FORBIDDEN: &[(&str, &str)] = &[

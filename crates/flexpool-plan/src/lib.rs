@@ -10,14 +10,19 @@
 mod change;
 mod lp;
 mod orders;
+mod reserve;
 mod scenarios;
 
 use serde::Serialize;
 use time::OffsetDateTime;
 
 pub use change::{Change, execute_change, rebalance};
-pub use lp::{CVAR_ALPHA, SOC_MAX, SOC_MIN, SOC_START, Schedule, Storage, solve};
+pub use lp::{
+    AFRR_NEG, AFRR_POS, CVAR_ALPHA, FCR, Reserve, ReserveKind, SOC_MAX, SOC_MIN, SOC_START,
+    Schedule, Solved, Storage, check_reserve, solve, solve_with,
+};
 pub use orders::{Fill, Market, Order, Side, execute, orders};
+pub use reserve::{Bid, Capacity, Offer, Proposal, Tender, pay_as_bid, propose};
 pub use scenarios::{SCENARIOS, draw, inverse_normal, price_at};
 
 /// Why there is no plan.
@@ -125,7 +130,8 @@ pub struct PoolPlan {
     pub idle: bool,
 }
 
-/// A plan for `storage` over `scenarios` (one price per unit of `hours`, units starting at `starts`).
+/// A plan for `storage` over `scenarios` (one price per unit of `hours`, units starting at `starts`),
+/// keeping a held `reserve` (031).
 ///
 /// # Errors
 /// [`PlanError`] when the problem has no checked solution.
@@ -136,8 +142,9 @@ pub fn plan(
     hours: f64,
     risk: Risk,
     market: &Market,
+    reserve: Option<&Reserve>,
 ) -> Result<PoolPlan, PlanError> {
-    let schedule = solve(storage, scenarios, hours, risk.beta())?;
+    let schedule = solve_with(storage, scenarios, hours, risk.beta(), reserve)?.schedule;
     #[expect(clippy::cast_precision_loss, reason = "a few hundred scenarios")]
     let s = scenarios.len() as f64;
     let expected: Vec<f64> = (0..starts.len())
@@ -217,7 +224,8 @@ pub struct Outcome {
     pub capture: Option<f64>,
 }
 
-/// Executes `plan` on paper against `prices` and compares it with perfect foresight.
+/// Executes `plan` on paper against `prices` and compares it with perfect foresight — holding the
+/// same `reserve`, so the comparison is fair (031).
 ///
 /// # Errors
 /// [`PlanError`] if the perfect-foresight problem cannot be solved.
@@ -227,9 +235,10 @@ pub fn evaluate(
     starts: &[OffsetDateTime],
     prices: &[f64],
     hours: f64,
+    reserve: Option<&Reserve>,
 ) -> Result<Outcome, PlanError> {
     let (fills, paper) = execute(&plan.orders, starts, prices, storage, hours);
-    let best = solve(storage, &[prices.to_vec()], hours, 0.0)?;
+    let best = solve_with(storage, &[prices.to_vec()], hours, 0.0, reserve)?.schedule;
     let perfect = best.revenue(prices, storage, hours);
     Ok(Outcome {
         fills,

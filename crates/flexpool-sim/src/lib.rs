@@ -21,5 +21,5 @@ pub mod synthetic;
 
 pub use clock::{Clock, ClockError, Event, EventKind};
 pub use replay::{Replay, ReplayError};
-pub use scenario::{Dso, MarketSource, Scenario, ScenarioProblem};
+pub use scenario::{Dso, MarketSource, Scenario, ScenarioProblem, TsoGap};
 pub use series::{LookAhead, Observation, Series, View};

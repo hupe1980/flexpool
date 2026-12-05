@@ -1,7 +1,7 @@
 name: Release
 
-# A version tag (`v0.7.0`) publishes: the crates marked `publish = true` to crates.io through
-# Trusted Publishing (no stored token), the `flexpool` and `flexpoold` binaries, the REST
+# A version tag (`v0.8.0`) publishes: the crates marked `publish = true` to crates.io through
+# Trusted Publishing (no stored token), the `flexpool`, `flexpoold` and `flexrtd` binaries, the REST
 # contract and checksums as a GitHub release, and the flexpoold image to GHCR.
 # A manual run rehearses every step that does not publish.
 on:
@@ -62,7 +62,7 @@ jobs:
           echo "crates=$crates" >> "$GITHUB_OUTPUT"
           echo "publishing to crates.io: ${crates:-nothing}"
           for c in $crates; do
-            case "$c" in flexpoold|xtask) echo "::error::$c must never be published"; exit 1;; esac
+            case "$c" in flexpoold|flexrtd|xtask) echo "::error::$c must never be published"; exit 1;; esac
           done
 
       - name: Published crates know no stack contract (D-018)
@@ -81,7 +81,7 @@ jobs:
           args=""
           for c in ${{ steps.crates.outputs.crates }}; do args="$args -p $c"; done
           cargo package $args --locked --list | tee files.txt
-          if grep -E '^(concepts|specs|\.specify|\.claude|site|desk|tests/fixtures)/' files.txt; then
+          if grep -E '^(concepts|specs|\.specify|\.claude|site|web|tests/fixtures)/' files.txt; then
             echo "::error::a package would ship internal or unrelated files"; exit 1
           fi
           cargo publish $args --dry-run --locked
@@ -108,15 +108,16 @@ jobs:
         with:
           toolchain: "1.100"
           targets: ${{ matrix.target }}
-      - run: cargo build --release --locked -p flexpool -p flexpoold --target ${{ matrix.target }}
+      - run: cargo build --release --locked -p flexpool -p flexpoold -p flexrtd --target ${{ matrix.target }}
       - name: Package
         run: |
           name="flexpool-${{ needs.guard.outputs.tag }}-${{ matrix.target }}"
           mkdir -p "dist/$name"
-          for bin in flexpool flexpoold; do cp "target/${{ matrix.target }}/release/$bin" "dist/$name/"; done
-          cp README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE flexpoold.example.toml "dist/$name/"
+          for bin in flexpool flexpoold flexrtd; do cp "target/${{ matrix.target }}/release/$bin" "dist/$name/"; done
+          cp README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE flexpoold.example.toml flexrtd.example.toml "dist/$name/"
           "./dist/$name/flexpool" version
           "./dist/$name/flexpoold" check-config --config "dist/$name/flexpoold.example.toml" > /dev/null
+          "./dist/$name/flexrtd" keygen > /dev/null
           cd dist && COPYFILE_DISABLE=1 tar -czf "$name.tar.gz" "$name"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -179,7 +180,7 @@ jobs:
           path: artifacts
           merge-multiple: true
       - name: The REST contract ships with the release
-        run: cp openapi/flexpoold.json artifacts/flexpoold.openapi.json
+        run: cp schemas/openapi/flexpoold.json artifacts/flexpoold.openapi.json
       - name: Checksums
         working-directory: artifacts
         run: sha256sum -- *.tar.gz flexpoold.openapi.json > SHA256SUMS
@@ -227,6 +228,7 @@ jobs:
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
+          file: deploy/Dockerfile
           build-args: DAEMON=flexpoold
           platforms: linux/${{ matrix.arch }}
           sbom: true

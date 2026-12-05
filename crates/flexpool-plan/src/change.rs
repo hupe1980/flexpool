@@ -8,7 +8,7 @@ use rust_decimal::prelude::ToPrimitive;
 use serde::Serialize;
 use time::OffsetDateTime;
 
-use crate::lp::{SOC_MAX, SOC_MIN, Schedule, Storage, solve};
+use crate::lp::{SOC_MAX, SOC_MIN, Schedule, Storage};
 use crate::orders::{Fill, Market, Order, Side, orders};
 use crate::{PlanError, Revenue, Risk, Step};
 
@@ -76,6 +76,7 @@ pub fn rebalance(
     risk: Risk,
     market: &Market,
     min_gain: f64,
+    reserve: Option<&crate::Reserve>,
 ) -> Result<Change, PlanError> {
     if position.len() != starts.len() {
         return Err(PlanError::Limits(format!(
@@ -84,7 +85,7 @@ pub fn rebalance(
             starts.len()
         )));
     }
-    let schedule = solve(storage, scenarios, hours, risk.beta())?;
+    let schedule = crate::solve_with(storage, scenarios, hours, risk.beta(), reserve)?.schedule;
     let net: Vec<f64> = schedule
         .discharge
         .iter()
@@ -295,6 +296,7 @@ mod tests {
             Risk::Neutral,
             &market(),
             1.0,
+            None,
         )
         .unwrap();
         assert!(!c.kept && c.gain.expected > 100.0, "{:?}", c.gain);
@@ -314,6 +316,7 @@ mod tests {
             Risk::Neutral,
             &market(),
             1.0,
+            None,
         )
         .unwrap();
         assert!(again.kept, "{:?}", again.gain);
@@ -334,6 +337,7 @@ mod tests {
             Risk::Neutral,
             &market(),
             1e6,
+            None,
         )
         .unwrap();
         assert!(c.kept && c.orders.is_empty());
@@ -355,6 +359,7 @@ mod tests {
             Risk::Neutral,
             &market(),
             1.0,
+            None,
         )
         .unwrap();
         let (fills, revenue) = execute_change(&idle, &c.orders, &s, &p, &STORAGE, 1.0);

@@ -8,12 +8,14 @@ headline = "Flexibilität mit Begründung."
 lede = "flexpool bündelt Batteriespeicher, Haushalte und Depots, plant sie gegen Day-Ahead-Preise, bietet ihre Flexibilität Netzbetreibern an und weist nach, was geliefert wurde. Jede Zahl ist exakt, jede Entscheidung begründet, jeder Schritt nachrechenbar."
 demo_anchor = "mit-docker-drei-minuten"
 terminal_label = "Die Demo starten"
-terminal = """<span class="c">$</span> docker compose up -d --wait
+terminal = """<span class="c">$</span> just demo
 <span class="c">$</span> curl -s localhost:8380/healthz
-{"status":"ok","version":"0.7.0","service":"flexpoold"}
-<span class="c">$</span> flexpool scenario run scenarios/demo.toml
+{"status":"ok","version":"0.8.0","service":"flexpoold"}
+<span class="c">$</span> flexpool scenario run examples/scenarios/demo.toml
 day       2025-10-02
 events
+  2025-10-01 08:00 +02:00  gate closed  fcr.gate
+  2025-10-01 09:00 +02:00  gate closed  afrr.gate
   2025-10-01 12:00 +02:00  gate closed  da.gate
   2025-10-01 12:57 +02:00  published    da.prices
   2025-10-01 15:00 +02:00  gate closed  ida1.gate
@@ -44,13 +46,18 @@ link = "@/forecast.md"
 
 [[extra.features]]
 title = "Ein Plan mit Risikoregler"
-text = "Szenarien, ein Speicheroptimierer mit CVaR, Wasserwerte und Schutz-Limitorders je Batteriepool, in IDA1 korrigiert, sobald die Day-Ahead-Ergebnisse da sind."
+text = "Szenarien, ein Speicheroptimierer mit CVaR, Wasserwerte und Schutz-Limitorders je Batteriepool, Regelleistung im selben Modell gewählt, in IDA1 korrigiert, sobald die Day-Ahead-Ergebnisse da sind."
 link = "@/plan.md"
 
 [[extra.features]]
 title = "Ein Buch mit Not-Aus"
 text = "Pre-Trade-Prüfungen, eine Freigabe mit Digest im Journal, Positionen, die Fahrplan-Nominierung für mako und ein Schalter, der jede offene Order zurückzieht."
 link = "@/book.md"
+
+[[extra.features]]
+title = "Präqualifikation, geprobt"
+text = "Der Betriebstest des ÜNB für FCR und aFRR, gefahren in der Sandbox und bewertet nach den PQ-Bedingungen: der Doppelhöcker mit seinen Bändern, ein Nachweis aus dem Journal neu gerechnet, und das Portfolio gegen die KRITIS-Schwellenwerte."
+link = "@/pq.md"
 
 [[extra.features]]
 title = "Lieferung und Ungleichgewicht"
@@ -100,7 +107,7 @@ text = "nachgerechnet, Digest verglichen"
 view = "book"
 title = "Buch und Lieferung"
 text = "Die Freigabe mit Prüfsumme, die Positionen nach der Auktion und der Fahrplan gegen gemessene Leistung – mit dem, was nachzuhandeln ist."
-alt = "Die Buch-Ansicht während der Lieferung: 68 freigegebene Gebote mit Prüfsumme, Positionen je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde."
+alt = "Die Buch-Ansicht während der Lieferung: 76 freigegebene Gebote mit Prüfsumme, Positionen je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde."
 
 [[extra.shots]]
 view = "timeline"
@@ -142,4 +149,4 @@ auf „Warum?“ kommt deshalb aus dem Beleg, nicht aus dem Gedächtnis:
 flexpool ist eine Vorabversion. Planung, Buch, Lieferung, Meldungen, die Leitwarte und der
 Flexibilitätsmarkt laufen durchgängig mit simulierten und nachgespielten Daten. Orders
 sind Papierorders: Keine Börse ist angebunden, kein Gerät wird gesteuert.
-In drei Minuten mit Docker [loslegen](@/getting-started.md).
+In drei Minuten mit Docker [loslegen](@/getting-started.de.md).

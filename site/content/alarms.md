@@ -20,7 +20,10 @@ reviewed like any other rule, not hidden in code.
 | Asset reports implausible values | ◆ medium (60 min) | 60 s | 60 s |
 | Asset without data | ● low (4 h) | 5 min | 60 s |
 | Asset reports stale values | ● low (4 h) | 5 min | 60 s |
-| Pool delivery deviates from the schedule by more than 10 % of its battery power, or less than 90 % measured ([Delivery](@/delivery.md)) | ◆ medium (15 min) | the quarter hour | the next quarter hour within |
+| Pool delivery deviates from the schedule by more than 10 % of its battery power, or less than 90 % measured ([Delivery](@/delivery.md)) | ◆ medium (15 min) | the quarter hour | the first quarter hour back within both |
+| The TSO's aFRR setpoint is missing for 30 s ([Real-time reserve](@/realtime.md)) | ▲ high (5 min) | at once | at once |
+| The real-time core has no valid plan | ▲ high (15 min) | at once | at once |
+| The real-time core is silent for 30 s while aFRR is held | ▲ high (5 min) | at once | at once |
 
 A condition shorter than its delay raises nothing. An alarm is dated when its condition began plus
 the delay — also when the sandbox clock jumps. Asset alarms behind a connection that is down are

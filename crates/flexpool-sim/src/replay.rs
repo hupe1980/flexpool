@@ -66,6 +66,8 @@ pub struct Replay {
     prices: Series,
     /// The first intraday auction's results (IDA1), synthetic scenarios only (030).
     ida1: Series,
+    /// The balancing capacity clearing prices per 4-hour block, FCR, aFRR⁺, aFRR⁻ (031).
+    capacity: [Series; 3],
     day: BusinessDay,
     mtu: u16,
     publication: OffsetDateTime,
@@ -120,6 +122,29 @@ impl Replay {
             }
         };
         add_ida1(&mut ida1, &day, &rows, mtu, step);
+        // Balancing capacity results exist for synthetic days, each product known from its own
+        // publication (031).
+        let mut capacity: [Series; 3] = Default::default();
+        let add_capacity = |capacity: &mut [Series; 3], d: &BusinessDay| {
+            let (MarketSource::Synthetic { seed, .. }, Ok((fcr, _)), Ok((afrr, _)), Ok((st, _))) = (
+                &scenario.market,
+                rules.gate("fcr.publication", d.date()),
+                rules.gate("afrr.publication", d.date()),
+                rules.granularity("balancing.price-granularity", d.date()),
+            ) else {
+                return;
+            };
+            let starts = synthetic::blocks(d);
+            for (i, (start, prices)) in synthetic::capacity(d, *seed, st).into_iter().enumerate() {
+                let end = starts.get(i + 1).copied().unwrap_or_else(|| d.end());
+                let minutes = u16::try_from((end - start).whole_minutes()).unwrap_or(240);
+                for (k, price) in prices.into_iter().enumerate() {
+                    let known = if k == 0 { fcr } else { afrr };
+                    let _ = capacity[k].insert(start, minutes, price, known);
+                }
+            }
+        };
+        add_capacity(&mut capacity, &day);
         for (start, price) in rows {
             // One version per interval in a fresh series: insertion cannot fail.
             let _ = prices.insert(start, mtu, price, publication);
@@ -144,6 +169,7 @@ impl Replay {
                 };
                 let rows = synthetic::day_ahead(&d, m, *seed, st, (lo, hi));
                 add_ida1(&mut ida1, &d, &rows, m, st);
+                add_capacity(&mut capacity, &d);
                 for (start, price) in rows {
                     let _ = prices.insert(start, m, price, published);
                 }
@@ -169,7 +195,27 @@ impl Replay {
                 kind: EventKind::Published("ida1.prices".into()),
             });
         }
-        for gate in ["da.gate", "ida1.gate", "ida2.gate", "ida3.gate"] {
+        if !capacity[0].is_empty() {
+            for (rule, what) in [
+                ("fcr.publication", "fcr.results"),
+                ("afrr.publication", "afrr.results"),
+            ] {
+                if let Ok((at, _)) = rules.gate(rule, day.date()) {
+                    events.push(Event {
+                        at,
+                        kind: EventKind::Published(what.into()),
+                    });
+                }
+            }
+        }
+        for gate in [
+            "fcr.gate",
+            "afrr.gate",
+            "da.gate",
+            "ida1.gate",
+            "ida2.gate",
+            "ida3.gate",
+        ] {
             if let Ok((at, _)) = rules.gate(gate, day.date()) {
                 events.push(Event {
                     at,
@@ -184,6 +230,7 @@ impl Replay {
             clock,
             prices,
             ida1,
+            capacity,
             day,
             mtu,
             publication,
@@ -224,6 +271,13 @@ impl Replay {
     #[must_use]
     pub const fn ida1_series(&self) -> &Series {
         &self.ida1
+    }
+
+    /// The bitemporal balancing capacity clearing prices, FCR, aFRR⁺, aFRR⁻, one per 4-hour block
+    /// (€/MW for the block): the replayed day and its history; empty for a data file (031).
+    #[must_use]
+    pub const fn capacity_series(&self) -> &[Series; 3] {
+        &self.capacity
     }
 
     /// When the IDA1 results of the replayed day are published, if the rules say.

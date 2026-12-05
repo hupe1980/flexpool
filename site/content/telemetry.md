@@ -52,7 +52,7 @@ points = [
 ]
 ```
 
-A complete example lives in `examples/edge/`. flexpoold reads devices only when no scenario is
+A complete example lives in `examples/portfolios/edge/`. flexpoold reads devices only when no scenario is
 configured; in the sandbox the simulator stands in for every device.
 
 - **Read-only.** SunSpec devices are only read (Modbus function code 3); IEC 104 stations receive

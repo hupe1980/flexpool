@@ -1,6 +1,7 @@
 # flexpoold configuration — every key, with its default (a test keeps this file complete).
 # Validate with:  flexpoold check-config --config flexpoold.example.toml
-# Each key can be overridden by FLEXPOOL_<KEY> (dots → underscores), e.g. FLEXPOOL_HTTP_LISTEN.
+# Each key can be overridden by FLEXPOOL_<KEY> (dots → underscores), e.g. FLEXPOOL_HTTP_LISTEN;
+# a secret also by FLEXPOOL_<KEY>_FILE, a file to read it from.
 # LOG_FORMAT and RUST_LOG feed log.format and log.level unless FLEXPOOL_LOG_* is set.
 # Traces leave over OTLP/HTTP only when OTEL_EXPORTER_OTLP_ENDPOINT is set.
 
@@ -79,10 +80,15 @@ webhook_priority = 2    # highest priority paged: 1 only P1, 2 P1 and P2, 3 all
 desk_url         = ""   # public base URL of the desk, for links in pages
 
 [plan]
-round_trip_percent = "88"   # battery round-trip efficiency at the grid connection
-cycle_cost         = "0"    # cost of discharging one MWh, EUR/MWh
-ida_min_gain_eur   = "50"   # least expected gain per pool to trade in IDA1, EUR
+round_trip_percent     = "88"   # battery round-trip efficiency at the grid connection
+cycle_cost             = "0"    # cost of discharging one MWh, EUR/MWh
+ida_min_gain_eur       = "50"   # least expected gain per pool to trade in IDA1, EUR
+reserve_n_minus_1      = "on"   # balancing reserve survives the loss of the group's largest battery
 
 [book]
 max_order_mw     = "0"      # largest order, MW (0: the pool's rated power)
 max_day_buy_eur  = "0"      # largest worst-case purchase per day, EUR (0: none)
+
+[rt]
+signing_key     = ""   # Ed25519 secret signing the plans flexrtd fetches; `flexrtd keygen` makes a pair
+core_public_key = ""   # flexrtd's public key: its reports must verify against it (empty: none accepted)

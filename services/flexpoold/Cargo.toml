@@ -23,6 +23,9 @@ jiff               = { workspace = true }
 flexpool-alarms    = { workspace = true }
 flexpool-forecast  = { workspace = true }
 flexpool-plan      = { workspace = true }
+flexpool-pq        = { workspace = true }
+flexpool-rt        = { workspace = true }
+factlog            = { workspace = true }
 rust_decimal       = { workspace = true }
 standardwebhooks   = { workspace = true }
 base64             = { workspace = true }

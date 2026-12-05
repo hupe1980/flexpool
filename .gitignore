@@ -33,11 +33,16 @@ rustc-ice-*.txt
 /FEEDBACK_*.md
 .DS_Store
 
+# flexrtd's journal and 1-second archive when run from the checkout.
+/flexrtd-data/
+
 # Rust build output and local site build.
 /target
 /site/public/
 
 # Desk build output and dependencies.
-/desk/node_modules/
-/desk/dist/
-/desk/test-results/
+/web/desk/node_modules/
+/web/desk/dist/
+/web/desk/test-results/
+# The conduit's keys from `flexrtd pair` (its default --out). Secret.
+/.demo/

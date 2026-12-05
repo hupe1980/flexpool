@@ -214,6 +214,9 @@ fn the_alarm_philosophy_and_types_are_rules() {
         ("alarm.asset-offline", 3, 300),
         ("alarm.asset-stale", 3, 300),
         ("alarm.delivery-deviation", 2, 0),
+        ("alarm.rt-setpoint-lost", 1, 0),
+        ("alarm.rt-plan-expired", 1, 0),
+        ("alarm.rt-silent", 1, 0),
     ];
     for (rule, priority, on_delay) in expected {
         let (a, _) = book.alarm(rule, day).unwrap();
@@ -276,5 +279,137 @@ fn ida1_publication_and_price_range() {
     assert_eq!(
         (lo.to_string(), hi.to_string()),
         ("-9999 EUR/MWh".into(), "9999 EUR/MWh".into())
+    );
+}
+
+/// 031: the balancing capacity products close before the day-ahead, in Berlin time.
+#[test]
+fn balancing_gates_results_and_products() {
+    use flexpool_rules::Pricing;
+    let book = RuleBook::bundled().unwrap();
+    let day = date!(2026 - 01 - 15);
+    let at = |rule: &str| book.gate(rule, day).unwrap().0;
+    assert_eq!(at("fcr.gate"), datetime!(2026-01-14 08:00 +01:00));
+    assert_eq!(at("afrr.gate"), datetime!(2026-01-14 09:00 +01:00));
+    assert!(at("fcr.publication") > at("fcr.gate"));
+    assert!(at("afrr.publication") > at("afrr.gate"));
+    assert!(at("afrr.publication") < at("da.gate"));
+    assert_eq!(book.seconds("balancing.product", day).unwrap().0, 14_400);
+    // PQ conditions 3.1.5 (eq. 3.7/3.8): the charge band is 1/3 h of FCR power per side;
+    // 2.7.1: an FRR storage holds 60 minutes of its marketable power.
+    assert_eq!(book.seconds("fcr.endurance", day).unwrap().0, 1_200);
+    assert_eq!(book.seconds("afrr.endurance", day).unwrap().0, 3_600);
+    assert_eq!(
+        book.share("fcr.battery-share", day).unwrap().0.to_string(),
+        "0.8"
+    );
+    assert_eq!(
+        book.pricing("fcr.pricing", day).unwrap().0,
+        Pricing::PayAsCleared
+    );
+    assert_eq!(
+        book.pricing("afrr.pricing", day).unwrap().0,
+        Pricing::PayAsBid
+    );
+    let (lo, hi, _) = book.price_limits("afrr.energy-price-limits", day).unwrap();
+    assert_eq!(
+        (lo.to_string(), hi.to_string()),
+        ("-15000 EUR/MWh".into(), "15000 EUR/MWh".into())
+    );
+    let (vol, _) = book
+        .granularity("balancing.volume-granularity", day)
+        .unwrap();
+    let (price, _) = book
+        .granularity("balancing.price-granularity", day)
+        .unwrap();
+    assert_eq!(
+        flexpool_core::quantize(2.9, vol).unwrap().value.to_string(),
+        "2"
+    );
+    assert_eq!(
+        flexpool_core::quantize(31.001, price)
+            .unwrap()
+            .value
+            .to_string(),
+        "31.01"
+    );
+}
+
+#[test]
+fn share_and_pricing_values_are_validated() {
+    let pack = |v: &str| {
+        format!(
+            "[[rule]]\nid = \"x\"\nvalid_from = \"2025-01-01\"\nsource = \"s\"\nclause = \"c\"\n{v}"
+        )
+    };
+    let problems = |v: &str| {
+        let text = pack(v);
+        RuleBook::parse(SOURCES, &[("p.toml", text.as_str())])
+            .err()
+            .map(|p| format!("{p:?}"))
+            .unwrap_or_default()
+    };
+    assert!(problems("share = \"0\"\n").contains("(0, 1]"));
+    assert!(problems("share = \"1.2\"\n").contains("(0, 1]"));
+    assert!(problems("pricing = \"lowest\"\n").contains("pay-as-cleared"));
+    assert!(problems("share = \"0.5\"\npricing = \"pay-as-bid\"\n").contains("exactly one of"));
+    assert!(problems("share = \"0.5\"\n").is_empty());
+}
+
+/// 032: the PQ operating test and its storage, from the PQ conditions v1.05.
+#[test]
+fn pq_operating_test_periods_bands_and_storage() {
+    let book = RuleBook::bundled().unwrap();
+    let day = date!(2026 - 01 - 15);
+    let secs = |r: &str| book.seconds(r, day).unwrap().0;
+    let share = |r: &str| book.share(r, day).unwrap().0.to_string();
+    assert_eq!(secs("pq.phase"), 900);
+    assert_eq!(secs("pq.fcr.power-change"), 30);
+    assert_eq!(secs("pq.fcr.transient"), 90);
+    assert_eq!(secs("pq.afrr.reaction"), 30);
+    assert_eq!(secs("pq.afrr.power-change"), 300);
+    // The stationary periods the phase leaves: FCR 13.5 min, aFRR 10 min.
+    assert_eq!(secs("pq.phase") - secs("pq.fcr.transient"), 810);
+    assert_eq!(secs("pq.phase") - secs("pq.afrr.power-change"), 600);
+    assert_eq!(share("pq.fcr.deviation"), "0.2");
+    assert_eq!(share("pq.fcr.transient-allowed"), "0.2");
+    assert_eq!(share("pq.fcr.transient-acceptable"), "0.3");
+    assert_eq!(share("pq.fcr.stationary-allowed"), "0.1");
+    assert_eq!(share("pq.fcr.stationary-acceptable"), "0.2");
+    assert_eq!(share("pq.fcr.over-fulfilment"), "0.3");
+    assert_eq!(share("pq.afrr.allowed"), "0.05");
+    assert_eq!(share("pq.afrr.acceptable"), "0.1");
+    assert_eq!(share("pq.allowed-share"), "0.95");
+    // 3.1.5: 0.91 MWh per symmetric MW is 55 minutes; 2.7.1: 15 minutes of PQ power.
+    assert_eq!(secs("pq.fcr.energy"), 3_300);
+    assert_eq!(secs("pq.afrr.pq-energy"), 900);
+    for r in ["pq.phase", "pq.fcr.energy", "pq.allowed-share"] {
+        assert_eq!(book.entry(r, day).unwrap().source, "regelleistung-pq");
+    }
+    // Before the conditions of 2024-07-05 nothing applies.
+    assert!(book.seconds("pq.phase", date!(2024 - 07 - 04)).is_err());
+}
+
+/// KRITIS: a Digitaler Energiedienst above 104 MW, or 36 MW when prequalified for FCR.
+#[test]
+fn kritis_thresholds_for_a_digital_energy_service() {
+    let book = RuleBook::bundled().unwrap();
+    let day = date!(2026 - 01 - 15);
+    let mw = |r: &str| book.power(r, day).unwrap().0.to_string();
+    assert_eq!(mw("kritis.threshold"), "104");
+    assert_eq!(mw("kritis.threshold-fcr"), "36");
+    assert_eq!(
+        book.entry("kritis.threshold", day).unwrap().source,
+        "bsi-kritisv"
+    );
+    // The edition before the NIS2 implementation act named the category differently; same values.
+    let before = book
+        .power("kritis.threshold-fcr", date!(2025 - 10 - 01))
+        .unwrap();
+    assert_eq!(before.0.to_string(), "36");
+    assert_eq!(before.1.valid_until, Some(date!(2025 - 12 - 06)));
+    assert!(
+        book.power("kritis.threshold", date!(2021 - 12 - 31))
+            .is_err()
     );
 }

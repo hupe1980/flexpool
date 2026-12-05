@@ -27,7 +27,10 @@ fn health_of_nothing_is_unhealthy() {
 
 #[test]
 fn scenario_run_is_deterministic_and_check_lists_problems() {
-    let demo = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scenarios/demo.toml");
+    let demo = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/scenarios/demo.toml"
+    );
     let a = flexpool().args(["scenario", "run", demo]).output().unwrap();
     let b = flexpool().args(["scenario", "run", demo]).output().unwrap();
     assert!(a.status.success());

@@ -395,6 +395,18 @@ impl Alarms {
         records
     }
 
+    /// The journal's head: the last record's hash, empty before the first record (033: what a
+    /// real-time plan was built from).
+    #[must_use]
+    pub fn journal_head(&self) -> String {
+        lock(&self.engine)
+            .journal()
+            .records()
+            .next_back()
+            .map(|r| r.hash.clone())
+            .unwrap_or_default()
+    }
+
     /// The journal records of `kind` still in memory, oldest first (011: decision records).
     pub fn records_of(&self, kind: flexpool_alarms::Kind) -> Vec<Record> {
         lock(&self.engine)
@@ -462,6 +474,13 @@ impl Alarms {
     }
 
     fn subject_name(&self, subject: &str, rule: &str) -> String {
+        if rule == "alarm.rt-setpoint-lost" || rule == "alarm.rt-plan-expired" {
+            let p = self.telemetry.portfolio();
+            return p
+                .reserve_groups()
+                .find(|g| g.id.as_str() == subject)
+                .map_or_else(|| subject.to_owned(), |g| g.name.clone());
+        }
         if rule == "alarm.pool-availability" || rule == "alarm.delivery-deviation" {
             let p = self.telemetry.portfolio();
             return p

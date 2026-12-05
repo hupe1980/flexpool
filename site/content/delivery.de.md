@@ -3,9 +3,8 @@ title = "Lieferung"
 description = "Hat jeder Pool geliefert, was gehandelt wurde? Der Fahrplan gegen die gemessene Leistung der Batterien, Viertelstunde für Viertelstunde, die Abweichung und ihr Wert, und eine Meldung, wenn ein Pool abweicht."
 +++
 
-Ein Bilanzkreisverantwortlicher bezahlt jede Viertelstunde, in der sein Bilanzkreis unausgeglichen ist.
-flexpool stellt den gehandelten Fahrplan neben das, was die Batterien tatsächlich getan haben — in der
-Viertelstunde, in der es passiert, solange ein Intraday-Geschäft die Lücke noch schließen kann.
+flexpool stellt den gehandelten Fahrplan neben das, was die Batterien getan haben, Viertelstunde für
+Viertelstunde, solange ein Intraday-Geschäft die Lücke noch schließen kann.
 
 ## Im Desk
 
@@ -29,6 +28,12 @@ Batterie ohne Werte ist weder null noch geliefert: Die gemessenen Batterien werd
 am Fahrplan verglichen, und die Viertelstunde sagt, wie viel des Pools gemessen war. Eine Messlücke ist
 ein Grund nachzusehen, keine Zahl zum Abrechnen.
 
+**aFRR gehört zum Fahrplan.** Die aFRR-Arbeit, die der [Echtzeitkern](@/realtime.de.md) als
+anerkannt meldet, zählt als geplant: Abweichung = gemessen − Fahrplan − anerkannte aFRR, jeweils zum
+gemessenen Anteil. Lieferung über den Akzeptanzkanal hinaus ist Abweichung. Es zählen nur
+verifizierte, neuere Berichte für bekannte Regelreservegruppen. Der *Abruf* der laufenden
+Viertelstunde ist erwartet, nie Störung und nie Rückkaufvorschlag.
+
 ## Die Meldung
 
 *Pool …: Lieferung weicht vom Fahrplan ab* — Priorität 2, Reaktion in 15 Minuten — sobald die
@@ -44,11 +49,14 @@ Freigegeben und ausgeführt, folgen die Sandbox-Batterien dem Fahrplan — antei
 halb voll beginnend, mit den Wirkungsgradverlusten —, sodass die ganze Kette Plan → Freigabe → Lieferung
 auf der Testuhr läuft. Das Demo-Szenario lässt *BESS Kiel* während der Abendentladung ausfallen
 (`kind = "tripped"`: erreichbar und meldend, aber 0 kW). Freigeben, die Uhr in den Abend stellen:
-Pool Nord liefert rund 7,5 MWh zu wenig, *Meldungen* hat die Meldung. Bei echten Geräten misst flexpool
+Pool Nord liefert rund 7,5 MWh zu wenig, *Meldungen* hat die Meldung. Eine Sandbox-Batterie liefert
+auch die aFRR, die der Kern als erbracht meldet, nach ihrem Anteil an der Nennleistung der
+Regelreservegruppe. Bei echten Geräten misst flexpool
 nur — es sendet nie einen Sollwert.
 
 ## API
 
 `GET /api/v1/book/day-ahead/delivery` — je Pool und abgeschlossener Einheit `scheduled_mw`,
-`measured_mw`, `share`, `deviation_mwh`, `price` und die Summen. `404`, wenn nichts gehandelt wurde,
+`measured_mw`, `share`, `deviation_mwh`, `price`, `afrr_mwh` (anerkannte aFRR,
+`null` ohne Bericht) und die Summen. `404`, wenn nichts gehandelt wurde,
 `425` vor der Veröffentlichung der Preise.

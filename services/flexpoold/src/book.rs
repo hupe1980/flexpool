@@ -33,12 +33,31 @@ use crate::telemetry::Telemetry;
 use flexpool_alarms::Condition;
 use flexpool_telemetry::sim::Dispatch;
 
+mod balancing;
 mod intraday;
+
+pub(crate) use balancing::HeldBlocks;
+
+pub use balancing::{
+    AwardView, BalancingBlockView, BalancingPoolView, BalancingReleaseView, BalancingReplayView,
+    BalancingState, BalancingView, BidView, WithdrawnView,
+};
 
 pub use intraday::{
     AuctionView, GainView, IdaPoolView, IdaReleaseRequest, IdaReleaseView, IdaReplayView, IdaState,
     IdaView,
 };
+
+/// A released day's schedule per pool (033).
+#[derive(Debug, Clone)]
+pub(crate) struct Schedule {
+    /// The units' starts, Unix seconds.
+    pub starts: Vec<i64>,
+    /// A unit's length, seconds.
+    pub unit_secs: i64,
+    /// Per pool, kW per unit, sell positive.
+    pub pools: Vec<(String, Vec<f64>)>,
+}
 
 /// A traded day: the release, the day-ahead prices and the IDA1 prices once known.
 type Traded = (Release, Vec<f64>, Option<Vec<f64>>);
@@ -58,6 +77,10 @@ pub struct Book {
     dispatched: Mutex<BTreeMap<Date, bool>>,
     /// The IDA1 re-plans per day and the day-ahead digest they start from (030).
     ida_cache: intraday::IdaCache,
+    /// The balancing releases per delivery day (031); locked after `releases`, never before.
+    balancing: Mutex<BTreeMap<Date, balancing::BalancingRelease>>,
+    /// The balancing plans per day (031).
+    balancing_cache: balancing::BalancingCache,
     /// When each pool's running unit was first projected off its schedule: the alarm's date.
     off_since: Mutex<BTreeMap<String, i64>>,
     /// Set once the releases in the journal are restored (D32): the first read of the book
@@ -65,6 +88,59 @@ pub struct Book {
     restored: tokio::sync::OnceCell<()>,
     /// The access configuration, for the controls (029).
     access: crate::controls::Access,
+    /// The real-time core's closed quarters per reserve group and start, as last reported
+    /// (035-afrr-energy): their accepted aFRR energy corrects the delivery view's schedule.
+    activations: RwLock<BTreeMap<(String, i64), flexpool_rt::QuarterVerdict>>,
+    /// The running quarter's accepted aFRR per reserve group, as last reported (035-afrr-energy):
+    /// the running unit's projection expects it.
+    running: RwLock<BTreeMap<String, Running>>,
+}
+
+/// How long reported quarters are kept: as long as the core reports them.
+const ACTIVATIONS_KEPT_S: i64 = 36 * 3600;
+
+/// How long the latest reported aFRR power is expected to go on: the core's silence alarm.
+const RUNNING_FRESH_S: i64 = 30;
+
+/// A reserve group's running quarter as the core last reported it.
+#[derive(Debug, Clone, Copy)]
+struct Running {
+    /// Its start, Unix seconds.
+    quarter: i64,
+    /// Accepted aFRR so far, kW·s (injection positive).
+    kws: f64,
+    /// The latest second's accepted aFRR, kW.
+    kw: f64,
+    /// That second, Unix seconds.
+    t: i64,
+}
+
+/// The batteries of a known reserve group with their share of its rated power; empty for a group
+/// the portfolio does not know or one without rated power.
+fn group_shares(
+    portfolio: &flexpool_portfolio::Portfolio,
+    group: &str,
+) -> Vec<(flexpool_core::AssetId, f64)> {
+    let batteries: Vec<_> = portfolio
+        .assets()
+        .filter(|a| {
+            a.kind == flexpool_portfolio::AssetKind::Battery
+                && portfolio
+                    .reserve_group_of(a)
+                    .is_some_and(|g| g.id.as_str() == group)
+        })
+        .collect();
+    let rated: f64 = batteries
+        .iter()
+        .map(|a| flexpool_telemetry::rated_kw(a))
+        .sum();
+    if rated <= 0.0 {
+        return Vec::new();
+    }
+    batteries
+        .iter()
+        .map(|a| (a.id.clone(), flexpool_telemetry::rated_kw(a) / rated))
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -142,7 +218,7 @@ fn summary(pools: &[PlannedPool], hours: f64) -> Summary {
 }
 
 /// SHA-256 over the bundled rule pack and source register, in their fixed order.
-fn rules_fingerprint() -> &'static str {
+pub(crate) fn rules_fingerprint() -> &'static str {
     static FINGERPRINT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     FINGERPRINT.get_or_init(|| {
         let mut h = Sha256::new();
@@ -176,15 +252,16 @@ fn route_line(route: Option<&RouteView>) -> String {
         || "-".to_owned(),
         |r| {
             format!(
-                "{}|{}|{}|{}|{}",
-                r.balance_group, r.counterparty, r.control_area, r.tso, r.tso_mp_id
+                "{}|{}|{}|{}|{}|{}",
+                r.sender, r.balance_group, r.counterparty, r.control_area, r.tso, r.tso_mp_id
             )
         },
     )
 }
 
-/// SHA-256 over the canonical routes: `pool|balance_group|counterparty|control_area|tso|tso_mp_id`
-/// or `pool|-` lines, in the release's pool order (028/SR-003).
+/// SHA-256 over the canonical routes:
+/// `pool|sender|balance_group|counterparty|control_area|tso|tso_mp_id` or `pool|-` lines, in the
+/// release's pool order (028/SR-003, 037).
 fn routes_fingerprint<'a>(
     pools: impl IntoIterator<Item = (&'a str, Option<&'a RouteView>)>,
 ) -> String {
@@ -202,6 +279,7 @@ fn recorded_routes(f: &BTreeMap<&str, &str>) -> BTreeMap<String, RouteView> {
             let pool = k.strip_prefix("route.")?;
             let mut it = v.split('|');
             let route = RouteView {
+                sender: it.next()?.to_owned(),
                 balance_group: it.next()?.to_owned(),
                 counterparty: it.next()?.to_owned(),
                 control_area: it.next()?.to_owned(),
@@ -213,7 +291,29 @@ fn recorded_routes(f: &BTreeMap<&str, &str>) -> BTreeMap<String, RouteView> {
         .collect()
 }
 
-/// What a release record says it was decided with: model, risk, forecast issue time, settings.
+/// The settings a release record names; the release checks are not inputs of the orders.
+fn recorded_settings(f: &BTreeMap<&str, &str>) -> crate::plan::Settings {
+    let get = |k: &str| f.get(k).copied().unwrap_or_default();
+    crate::plan::Settings {
+        round_trip_percent: get("round_trip").parse().unwrap_or(0),
+        cycle_cost: get("cycle_cost").parse().unwrap_or(0),
+        max_order_mw: get("max_order_mw").parse().unwrap_or(0),
+        max_day_buy_eur: 0,
+        ida_min_gain_eur: 0,
+        reserve_n_minus_1: get("n1") != "false",
+    }
+}
+
+/// The `reserve.<pool>=…` fields of a release record: the balancing reserve it was planned with.
+fn recorded_held(f: &BTreeMap<&str, &str>) -> Option<crate::plan::Held> {
+    f.iter()
+        .filter_map(|(k, v)| Some((k.strip_prefix("reserve.")?, *v)))
+        .map(|(pool, v)| Some((pool.to_owned(), crate::plan::parse_held(v)?)))
+        .collect()
+}
+
+/// What a release record says it was decided with: model, risk, forecast issue time, settings and
+/// the reserve held.
 fn recorded_inputs(
     f: &BTreeMap<&str, &str>,
 ) -> Option<(
@@ -221,22 +321,16 @@ fn recorded_inputs(
     flexpool_plan::Risk,
     OffsetDateTime,
     crate::plan::Settings,
+    crate::plan::Held,
 )> {
     let get = |k: &str| f.get(k).copied().unwrap_or_default();
-    let settings = crate::plan::Settings {
-        round_trip_percent: get("round_trip").parse().unwrap_or(0),
-        cycle_cost: get("cycle_cost").parse().unwrap_or(0),
-        max_order_mw: get("max_order_mw").parse().unwrap_or(0),
-        // Not an input of the orders: a release check only.
-        max_day_buy_eur: 0,
-        // Not an input of the day-ahead orders.
-        ida_min_gain_eur: 0,
-    };
+    let settings = recorded_settings(f);
     let risk = flexpool_plan::Risk::parse(get("risk"))?;
     let issued = OffsetDateTime::parse(get("issued"), &Rfc3339).ok()?;
+    let held = recorded_held(f)?;
     (50..=100)
         .contains(&settings.round_trip_percent)
-        .then(|| (get("model").to_owned(), risk, issued, settings))
+        .then(|| (get("model").to_owned(), risk, issued, settings, held))
 }
 
 /// The nomination's identity: SHA-256 over `day|quarters`, then per pool
@@ -304,9 +398,13 @@ impl Book {
             traded: RwLock::new(BTreeMap::new()),
             dispatched: Mutex::new(BTreeMap::new()),
             ida_cache: Mutex::new(BTreeMap::new()),
+            balancing: Mutex::new(BTreeMap::new()),
+            balancing_cache: Mutex::new(BTreeMap::new()),
             off_since: Mutex::new(BTreeMap::new()),
             restored: tokio::sync::OnceCell::new(),
             access,
+            activations: RwLock::new(BTreeMap::new()),
+            running: RwLock::new(BTreeMap::new()),
         });
         // The delivery deviation is an alarm like any other; a weak link, so the alarm
         // service does not keep the book alive.
@@ -316,6 +414,10 @@ impl Book {
                 .map(|b| b.conditions(now))
                 .unwrap_or_default()
         }));
+        // Every plan of a day holds its balancing reserve (031-balancing-bids/SR-003).
+        let weak = Arc::downgrade(&book);
+        book.plans
+            .hold_with(move |day| weak.upgrade().map(|b| b.held(day)).unwrap_or_default());
         book
     }
 
@@ -333,6 +435,30 @@ impl Book {
             .into_iter()
             .map(|mw| mw.into_iter().map(|v| v * 1000.0).collect())
             .collect()
+    }
+
+    /// The released schedule of `day` per pool, kW per unit (sell positive), with the units'
+    /// starts (Unix seconds) and their length — what the batteries follow and the real-time
+    /// plane's operating points (033).
+    pub(crate) fn schedule_kw(&self, day: Date) -> Option<Schedule> {
+        let r = self.traded().get(&day).cloned()?;
+        let f = self.plans.forecasts();
+        let now = f.now();
+        let prices = f.published(day, now)?;
+        let ida = self.ida_prices(day, now);
+        #[expect(clippy::cast_possible_truncation, reason = "a unit is minutes long")]
+        let unit_secs = (r.hours * 3600.0).round() as i64;
+        let kw = Self::filled_kw(&r, &prices, ida.as_deref());
+        Some(Schedule {
+            starts: r.starts.iter().map(|s| s.unix_timestamp()).collect(),
+            unit_secs,
+            pools: r.pools.iter().map(|p| p.id.clone()).zip(kw).collect(),
+        })
+    }
+
+    /// The batteries of `pool`, as the schedule spreads it.
+    pub(crate) fn pool_batteries(&self, pool: &str) -> Vec<flexpool_portfolio::Asset> {
+        self.plans.batteries(pool)
     }
 
     /// Lets the sandbox batteries follow every published, released day's schedule — pro rata by
@@ -386,6 +512,139 @@ impl Book {
         }
     }
 
+    /// Takes the closed quarters of a verified report (035-afrr-energy/SR-001): kept per reserve
+    /// group of this portfolio and start, the latest winning; in the sandbox the delivered energy
+    /// is added to the simulated batteries of the group by rated power (FR-005).
+    pub fn activated<'a>(
+        &self,
+        quarters: impl IntoIterator<Item = &'a flexpool_rt::QuarterVerdict>,
+    ) {
+        let portfolio = Arc::clone(self.telemetry.portfolio());
+        let mut sandbox = Vec::new();
+        let mut kept = self
+            .activations
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        for q in quarters {
+            // A group the planner's portfolio does not know credits no pool (SR-002).
+            if !portfolio.reserve_groups().any(|g| g.id.as_str() == q.group) {
+                continue;
+            }
+            #[expect(clippy::cast_precision_loss, reason = "Wh of a quarter hour")]
+            let mean_kw = (q.delivered_pos_wh as f64 - q.delivered_neg_wh as f64) * 4.0 / 1000.0;
+            for (asset, share) in group_shares(&portfolio, &q.group) {
+                sandbox.push((asset, q.start, mean_kw * share));
+            }
+            kept.insert((q.group.clone(), q.start), q.clone());
+        }
+        if let Some(newest) = kept.keys().map(|(_, s)| *s).max() {
+            kept.retain(|(_, s), _| *s > newest - ACTIVATIONS_KEPT_S);
+        }
+        drop(kept);
+        self.telemetry.activate(sandbox);
+    }
+
+    /// Takes a reserve group's running quarter from a verified report (035-afrr-energy/FR-003):
+    /// the accepted aFRR so far and the latest second's, so the running unit's projection
+    /// expects the *Abruf* instead of calling it a deviation. In the sandbox the batteries deliver
+    /// the latest power for the quarter until it closes.
+    pub fn running(&self, group: &str, quarter: i64, kws: f64, kw: f64, t: i64) {
+        let portfolio = Arc::clone(self.telemetry.portfolio());
+        let shares = group_shares(&portfolio, group);
+        if shares.is_empty() {
+            return;
+        }
+        self.running
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(
+                group.to_owned(),
+                Running {
+                    quarter,
+                    kws,
+                    kw,
+                    t,
+                },
+            );
+        self.telemetry.activate(
+            shares
+                .into_iter()
+                .map(|(a, share)| (a, quarter, kw * share))
+                .collect(),
+        );
+    }
+
+    /// A battery's expected aFRR in the unit starting at `unit_start` (035-afrr-energy/FR-003):
+    /// its share of its group's accepted energy so far, kWh (closed quarters and the running
+    /// one), and of the latest accepted power, kW, while the core is not silent.
+    fn afrr_of(&self, a: &flexpool_portfolio::Asset, unit_start: i64, now: i64) -> (f64, f64) {
+        let portfolio = self.telemetry.portfolio();
+        let Some(group) = portfolio
+            .reserve_group_of(a)
+            .map(|g| g.id.as_str().to_owned())
+        else {
+            return (0.0, 0.0);
+        };
+        let Some(share) = group_shares(portfolio, &group)
+            .into_iter()
+            .find(|(id, _)| *id == a.id)
+            .map(|(_, s)| s)
+        else {
+            return (0.0, 0.0);
+        };
+        let kept = self
+            .activations
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        #[expect(clippy::cast_precision_loss, reason = "Wh of a quarter hour")]
+        let closed: f64 = kept
+            .range((group.clone(), unit_start)..(group.clone(), now))
+            .map(|(_, q)| (q.accepted_pos_wh as f64 - q.accepted_neg_wh as f64) / 1000.0)
+            .sum();
+        let running = self
+            .running
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&group)
+            .copied()
+            .filter(|r| r.quarter >= unit_start && !kept.contains_key(&(group.clone(), r.quarter)));
+        let (so_far, kw) = running.map_or((0.0, 0.0), |r| {
+            (
+                r.kws / 3600.0,
+                if now - r.t <= RUNNING_FRESH_S {
+                    r.kw
+                } else {
+                    0.0
+                },
+            )
+        });
+        ((closed + so_far) * share, kw * share)
+    }
+
+    /// Accepted aFRR energy (kWh, injection positive) of `pool`'s reserve groups for quarters
+    /// starting in `[from, to)`; `None` when no quarter is known.
+    fn afrr_kwh(&self, pool: &str, from: i64, to: i64) -> Option<f64> {
+        let portfolio = self.telemetry.portfolio();
+        let groups: Vec<String> = portfolio
+            .reserve_groups()
+            .filter(|g| g.pool.as_str() == pool)
+            .map(|g| g.id.as_str().to_owned())
+            .collect();
+        let kept = self
+            .activations
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mut sum: Option<f64> = None;
+        for ((group, start), q) in kept.iter() {
+            if *start >= from && *start < to && groups.contains(group) {
+                #[expect(clippy::cast_precision_loss, reason = "Wh of a quarter hour")]
+                let kwh = (q.accepted_pos_wh as f64 - q.accepted_neg_wh as f64) / 1000.0;
+                *sum.get_or_insert(0.0) += kwh;
+            }
+        }
+        sum
+    }
+
     /// Delivery of a traded day against its schedule, per pool and completed unit.
     fn delivery_of(&self, day: Date, r: &Release, prices: &[f64]) -> DeliveryView {
         let now = self.plans.forecasts().now();
@@ -403,6 +662,7 @@ impl Book {
                 let mut units = Vec::new();
                 let (mut short, mut long, mut value, mut lowest) = (0.0, 0.0, 0.0, 1.0_f64);
                 let (mut scheduled_mwh, mut measured_mwh) = (0.0, 0.0);
+                let mut afrr_total: Option<f64> = None;
                 for (t, start) in r.starts.iter().enumerate() {
                     let from = start.unix_timestamp();
                     let to = from + unit_secs;
@@ -426,10 +686,18 @@ impl Book {
                     }
                     let share = if total > 0.0 { rated / total } else { 0.0 };
                     let scheduled = kw[t];
+                    // The accepted aFRR energy is booked into the balance group by the TSO: part
+                    // of the schedule, not a deviation (035-afrr-energy/FR-003).
+                    let afrr = self.afrr_kwh(&p.id, from, to).map(|kwh| kwh / 1000.0);
+                    if let Some(a) = afrr {
+                        *afrr_total.get_or_insert(0.0) += a;
+                    }
                     // Measured assets against their share of the schedule (SR-003): a silent asset
                     // is neither zero nor delivered.
-                    let deviation =
-                        (share > 0.0).then(|| (measured - scheduled * share) / 1000.0 * r.hours);
+                    let deviation = (share > 0.0).then(|| {
+                        (measured - scheduled * share) / 1000.0 * r.hours
+                            - afrr.unwrap_or(0.0) * share
+                    });
                     if let Some(d) = deviation {
                         if d < 0.0 {
                             short -= d
@@ -449,6 +717,7 @@ impl Book {
                         measured_mw: (share > 0.0).then(|| r2(measured / 1000.0)),
                         share: r2(share),
                         deviation_mwh: deviation.map(|d| (d * 1000.0).round() / 1000.0 + 0.0),
+                        afrr_mwh: afrr.map(|a| (a * 1000.0).round() / 1000.0 + 0.0),
                         price: prices[t],
                     });
                 }
@@ -466,6 +735,7 @@ impl Book {
                     long_mwh: r2(long),
                     value_eur: r2(value),
                     lowest_share: r2(lowest),
+                    afrr_mwh: afrr_total.map(|a| (a * 1000.0).round() / 1000.0 + 0.0),
                     units,
                 }
             })
@@ -518,6 +788,9 @@ impl Book {
             impaired: bool,
             id: String,
             quality: &'static str,
+            /// Expected aFRR: accepted so far in the unit, kWh, and now, kW.
+            afrr_kwh: f64,
+            afrr_kw: f64,
         }
         let seen: Vec<(Seen, &flexpool_portfolio::Asset)> = batteries
             .iter()
@@ -528,7 +801,9 @@ impl Book {
                 let power = (state.quality == flexpool_telemetry::Quality::Good)
                     .then(|| state.power.map(|p| p.value))
                     .flatten();
-                let setpoint = kw[u] * share;
+                // An Abruf the core reports is expected, not impaired (035-afrr-energy/FR-003).
+                let (afrr_kwh, afrr_kw) = self.afrr_of(a, unit_start, now);
+                let setpoint = kw[u] * share + afrr_kw;
                 let impaired = power.is_none_or(|p| (p - setpoint).abs() > 0.1 * rated);
                 let quality = match state.quality {
                     flexpool_telemetry::Quality::Good => "good",
@@ -543,6 +818,8 @@ impl Book {
                         impaired,
                         id: a.id.as_str().to_owned(),
                         quality,
+                        afrr_kwh,
+                        afrr_kw,
                     },
                     a,
                 )
@@ -563,7 +840,10 @@ impl Book {
                         .iter()
                         .filter_map(|q| q.mean_power_kw.map(|m| m * q.good_share * 0.25))
                         .sum();
-                    deviation_kwh += so_far + p * remaining_h - setpoint * r.hours;
+                    deviation_kwh += so_far + p * remaining_h
+                        - setpoint * r.hours
+                        - s.afrr_kwh
+                        - s.afrr_kw * remaining_h;
                 }
                 None => unknown_kw += setpoint.abs(),
             }
@@ -573,7 +853,7 @@ impl Book {
             .filter(|(s, _)| s.impaired)
             .map(|(s, _)| ImpairedView {
                 asset: s.id.clone(),
-                setpoint_mw: r2(kw[u] * s.share / 1000.0),
+                setpoint_mw: r2((kw[u] * s.share + s.afrr_kw) / 1000.0),
                 measured_mw: s.power.map(|p| r2(p / 1000.0)),
                 quality: s.quality,
             })
@@ -585,7 +865,8 @@ impl Book {
                 for (s, _) in seen.iter().filter(|(s, _)| s.impaired) {
                     let setpoint = kw[t] * s.share;
                     match s.power {
-                        Some(p) => dev_kw += p - setpoint,
+                        // Its own power persists; the Abruf is the TSO's, not forecast.
+                        Some(p) => dev_kw += p - s.afrr_kw - setpoint,
                         None => unknown += setpoint.abs(),
                     }
                 }
@@ -851,7 +1132,7 @@ impl Book {
         let st = planned.settings;
         let controls = self.controls(planned.day).fingerprint;
         let mut text = format!(
-            "day={} model={} risk={} issued={} round_trip={} cycle_cost={} max_order_mw={} rules=sha256:{} orders={} mwh={:.1} buy_eur={:.0} digest=sha256:{digest} routes=sha256:{routes_fp} controls={controls}",
+            "day={} model={} risk={} issued={} round_trip={} cycle_cost={} max_order_mw={} n1={} rules=sha256:{} orders={} mwh={:.1} buy_eur={:.0} digest=sha256:{digest} routes=sha256:{routes_fp} controls={controls}",
             planned.day,
             planned.model,
             planned.risk.name(),
@@ -859,11 +1140,19 @@ impl Book {
             st.round_trip_percent,
             st.cycle_cost,
             st.max_order_mw,
+            st.reserve_n_minus_1,
             rules_fingerprint(),
             s.orders,
             s.mwh,
             s.buy_eur
         );
+        // The balancing reserve the orders were planned around (031-balancing-bids/SR-003).
+        for line in crate::plan::held_line(&planned.held)
+            .split(';')
+            .filter(|l| !l.is_empty())
+        {
+            let _ = write!(text, " reserve.{line}");
+        }
         for (p, r) in planned.pools.iter().zip(&routes) {
             if let Some(r) = r {
                 let _ = write!(text, " route.{}={}", p.id, route_line(Some(r)));
@@ -912,9 +1201,10 @@ impl Book {
     /// Restores the journal's releases once, before the book's first answer: the journal is the
     /// system of record (D32), so what was released before a restart is still released after it,
     /// nominated to the routes it was released with (FX6).
-    async fn ready(&self) {
+    pub(crate) async fn ready(&self) {
         self.restored
             .get_or_init(|| async {
+                self.restore_balancing().await;
                 self.restore().await;
                 self.restore_ida().await;
             })
@@ -975,11 +1265,11 @@ impl Book {
     ) -> Result<Release, String> {
         let text = record.body.text.clone().unwrap_or_default();
         let f = fields(&text);
-        let (model, risk, issued, settings) =
+        let (model, risk, issued, settings, held) =
             recorded_inputs(&f).ok_or("the record does not name every input")?;
         let planned = self
             .plans
-            .planned_at_now(day, model, risk, issued, settings)
+            .planned_at_now(day, model, risk, issued, settings, held)
             .await
             .map_err(|e| match e {
                 Problem::NotFound(e) => e,
@@ -989,32 +1279,25 @@ impl Book {
         if Some(format!("sha256:{digest}").as_str()) != f.get("digest").copied() {
             return Err("the recomputed orders differ from the recorded ones".into());
         }
-        let routes: Vec<Option<RouteView>> = if f.contains_key("routes") {
-            let recorded = recorded_routes(&f);
-            let routes: Vec<_> = planned
-                .pools
-                .iter()
-                .map(|p| recorded.get(&p.id).cloned())
-                .collect();
-            let fp = routes_fingerprint(
-                planned
-                    .pools
-                    .iter()
-                    .map(|p| p.id.as_str())
-                    .zip(routes.iter().map(Option::as_ref)),
-            );
-            if Some(format!("sha256:{fp}").as_str()) != f.get("routes").copied() {
-                return Err("the recorded routes do not match their fingerprint".into());
-            }
-            routes
-        } else {
-            tracing::warn!(%day, "the release record names no routes (before 0.7): nominated to the portfolio's current routes");
+        let Some(fingerprint) = f.get("routes").copied() else {
+            return Err("the release record names no routes".into());
+        };
+        let recorded = recorded_routes(&f);
+        let routes: Vec<Option<RouteView>> = planned
+            .pools
+            .iter()
+            .map(|p| recorded.get(&p.id).cloned())
+            .collect();
+        let fp = routes_fingerprint(
             planned
                 .pools
                 .iter()
-                .map(|p| self.plans.route(&p.id).map(RouteView::from))
-                .collect()
-        };
+                .map(|p| p.id.as_str())
+                .zip(routes.iter().map(Option::as_ref)),
+        );
+        if format!("sha256:{fp}") != fingerprint {
+            return Err("the recorded routes do not match their fingerprint".into());
+        }
         Ok(Release {
             model: planned.model,
             risk: planned.risk,
@@ -1046,6 +1329,7 @@ impl Book {
             )
             .map_err(|e| rejected(&e))?;
         let Some(halted) = halted else { return Ok(()) };
+        self.withdraw_balancing(halted.body.at, by)?;
         let now = self.plans.forecasts().now();
         for (day, r) in releases.iter_mut() {
             let open = self.plans.forecasts().gate(*day).is_some_and(|g| now < g);
@@ -1113,7 +1397,13 @@ impl Book {
     }
 
     /// Positions from executing the released orders on paper (FR-007).
-    fn positions(&self, r: &Release, prices: &[f64], ida: Option<&[f64]>) -> Vec<PositionView> {
+    fn positions(
+        &self,
+        day: Date,
+        r: &Release,
+        prices: &[f64],
+        ida: Option<&[f64]>,
+    ) -> Vec<PositionView> {
         r.pools
             .iter()
             .zip(&r.routes)
@@ -1141,6 +1431,7 @@ impl Book {
                 let auctions: Vec<AuctionView> = std::iter::once(da).chain(ida).collect();
                 let sum = |f: fn(&AuctionView) -> f64| r2(auctions.iter().map(f).sum());
                 PositionView {
+                    capacity_eur: self.capacity_eur(day, &p.id),
                     pool: p.id.clone(),
                     name: p.name.clone(),
                     bought_mwh: sum(|a| a.bought_mwh),
@@ -1165,6 +1456,7 @@ impl Book {
         day: Date,
         planned: Result<&Planned, String>,
         ida_plan: Option<Result<Arc<crate::plan::IdaPlanned>, String>>,
+        balancing: Option<Result<Arc<crate::plan::BalancingPlanned>, String>>,
     ) -> BookView {
         let f = self.plans.forecasts();
         let now = f.now();
@@ -1175,7 +1467,7 @@ impl Book {
         let release = lock(&self.releases).get(&day).cloned();
         let positions = match (&release, &published) {
             (Some(r), Some(prices)) if r.withdrawn.is_none() => {
-                self.positions(r, prices, ida_prices.as_deref())
+                self.positions(day, r, prices, ida_prices.as_deref())
             }
             _ => Vec::new(),
         };
@@ -1229,6 +1521,7 @@ impl Book {
             }),
             positions,
             ida1,
+            balancing: self.balancing_view(day, balancing),
         }
     }
 
@@ -1497,12 +1790,16 @@ pub struct PositionView {
     /// Per auction: the day-ahead, and IDA1 once its results are known (030). The totals above are
     /// their sums.
     pub auctions: Vec<AuctionView>,
+    /// The awarded balancing capacity payment, once any results are known, € (031).
+    pub capacity_eur: Option<f64>,
 }
 
 /// A pool's Fahrplan route (ESS parties, area and the AS4 recipient).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct RouteView {
-    /// The pool's Bilanzkreis (EIC): the sender, out when selling.
+    /// The party that sends the schedule (EIC, object type X), as the TSO knows it (037).
+    pub sender: String,
+    /// The pool's Bilanzkreis (EIC): out when selling, in when buying.
     pub balance_group: String,
     /// The other Bilanzkreis (EIC): in when selling, out when buying.
     pub counterparty: String,
@@ -1517,6 +1814,7 @@ pub struct RouteView {
 impl From<flexpool_portfolio::FahrplanRoute> for RouteView {
     fn from(r: flexpool_portfolio::FahrplanRoute) -> Self {
         Self {
+            sender: r.sender.to_string(),
             balance_group: r.balance_group.to_string(),
             counterparty: r.counterparty.to_string(),
             control_area: r.control_area.to_string(),
@@ -1586,6 +1884,9 @@ pub struct DeliveryUnitView {
     pub share: f64,
     /// Measured minus the measured assets' share of the schedule, MWh (negative: short).
     pub deviation_mwh: Option<f64>,
+    /// Accepted aFRR energy in the unit, MWh, injection positive: booked into the balance group
+    /// by the TSO and part of the schedule here; `null` without a reported quarter.
+    pub afrr_mwh: Option<f64>,
     /// The unit's day-ahead price, €/MWh.
     pub price: f64,
 }
@@ -1616,6 +1917,9 @@ pub struct PoolDeliveryView {
     pub value_eur: f64,
     /// The lowest measured share of a scheduled unit, 0–1.
     pub lowest_share: f64,
+    /// Accepted aFRR energy over the completed units, MWh, injection positive; `null` without a
+    /// reported quarter.
+    pub afrr_mwh: Option<f64>,
     /// The completed units.
     pub units: Vec<DeliveryUnitView>,
     /// During the delivery day: the running unit and the next hour.
@@ -1729,6 +2033,8 @@ pub struct BookView {
     pub positions: Vec<PositionView>,
     /// The first intraday auction (030); none without IDA1 rules for the day.
     pub ida1: Option<IdaView>,
+    /// FCR and aFRR capacity bids (031); none without balancing rules for the day.
+    pub balancing: Option<BalancingView>,
 }
 
 // ── routes ─────────────────────────────────────────────────────────────────────────────────────
@@ -1783,10 +2089,15 @@ async fn planned(
     extensions(("x-mcp" = json!({"tool": "get_book", "level": "read"}))))]
 async fn get_book(State(b): State<Arc<Book>>, Query(q): Query<PlanParams>) -> Response {
     b.ready().await;
+    // The balancing plan comes first: the day-ahead plan holds what it releases.
+    let balancing = match crate::plan::parse(b.plans.forecasts(), &q) {
+        Ok((day, model, risk)) => b.balancing_plan(day, &model, risk).await,
+        Err(e) => return e.into_response(),
+    };
     match planned(&b, &q).await {
         Ok((day, p)) => {
             let ida = b.ida_plan(day).await;
-            Json(b.view(day, p.as_ref().map_err(Clone::clone), ida)).into_response()
+            Json(b.view(day, p.as_ref().map_err(Clone::clone), ida, balancing)).into_response()
         }
         Err(r) => *r,
     }
@@ -2004,14 +2315,14 @@ pub struct ReplayView {
     pub digest_recomputed: Option<String>,
     /// The orders are the same.
     pub identical: bool,
-    /// The routes' fingerprint recorded at release (none in a record from before 0.7).
+    /// The routes' fingerprint recorded at release, if the record names one.
     pub routes_recorded: Option<String>,
     /// The fingerprint of the portfolio's routes now, for the same pools.
     pub routes_current: Option<String>,
     /// Whether the portfolio still names the released routes. A difference is no failed replay:
     /// the release stays nominated as released, a change applies from the next one.
     pub routes_current_match: bool,
-    /// The controls' fingerprint recorded at release (none in a record from before 0.7).
+    /// The controls' fingerprint recorded at release, if the record names one.
     pub controls_recorded: Option<String>,
     /// The controls' fingerprint now.
     pub controls_current: String,
@@ -2069,15 +2380,8 @@ async fn replay(State(b): State<Arc<Book>>, Query(q): Query<ReplayParams>) -> Re
     let model = get("model").to_owned();
     let risk = flexpool_plan::Risk::parse(get("risk"));
     let issued = OffsetDateTime::parse(get("issued"), &Rfc3339).ok();
-    let settings = crate::plan::Settings {
-        round_trip_percent: get("round_trip").parse().unwrap_or(0),
-        cycle_cost: get("cycle_cost").parse().unwrap_or(0),
-        max_order_mw: get("max_order_mw").parse().unwrap_or(0),
-        // Not an input of the orders: a release check only.
-        max_day_buy_eur: 0,
-        // Not an input of the day-ahead orders.
-        ida_min_gain_eur: 0,
-    };
+    let settings = recorded_settings(&f);
+    let held = recorded_held(&f);
     let strip = |v: &str| v.trim_start_matches("sha256:").to_owned();
     let (rules_recorded, digest_recorded) = (strip(get("rules")), strip(get("digest")));
     let rules_now = rules_fingerprint().to_owned();
@@ -2091,12 +2395,12 @@ async fn replay(State(b): State<Arc<Book>>, Query(q): Query<ReplayParams>) -> Re
     let controls_current = b.controls(day).fingerprint;
     let mut routes_current = None;
     let mut ida1 = None;
-    match (risk, issued, settings.round_trip_percent) {
-        (Some(risk), Some(at), 50..=100) => {
+    match (risk, issued, settings.round_trip_percent, held) {
+        (Some(risk), Some(at), 50..=100, Some(held)) => {
             // The record's inputs only — never today's settings or forecast (begruendung/SR-003).
             match b
                 .plans
-                .planned_at_now(day, model.clone(), risk, at, settings)
+                .planned_at_now(day, model.clone(), risk, at, settings, held)
                 .await
             {
                 Ok(planned) => {
@@ -2179,6 +2483,14 @@ pub fn routes(book: Arc<Book>) -> Router {
             "/api/v1/book/intraday/release",
             post(intraday::release_ida1),
         )
+        .route(
+            "/api/v1/book/balancing/release",
+            post(balancing::release_balancing),
+        )
+        .route(
+            "/api/v1/book/balancing/replay",
+            get(balancing::replay_balancing),
+        )
         .route("/api/v1/book/day-ahead/schedule.csv", get(schedule))
         .route("/api/v1/book/day-ahead/nomination", get(nomination))
         .route("/api/v1/book/day-ahead/delivery", get(delivery))
@@ -2190,8 +2502,8 @@ pub fn routes(book: Arc<Book>) -> Router {
 }
 
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(get_book, release, intraday::release_ida1, get_halt, halt, resume, schedule, nomination, delivery, replay, get_controls),
-    components(schemas(OutlookView, OutlookUnitView, ProposalView, ImpairedView, ReplayView, RecordedSettingsView, DeliveryView, PoolDeliveryView, DeliveryUnitView, BookView, HaltView, CheckView, PlanSummaryView, ReleaseView, PositionView, RouteView, NominationView, NominationRelease, PoolNominationView, LimitsView, ReleaseRequest, ReasonRequest, IdaView, IdaState, IdaPoolView, GainView, IdaReleaseView, AuctionView, IdaReplayView, IdaReleaseRequest, crate::controls::ControlsView, crate::controls::ControlView, crate::controls::AlgorithmView, crate::controls::SettingView, crate::controls::ControlGroup, crate::controls::ControlStatus)),
+#[openapi(paths(get_book, release, intraday::release_ida1, balancing::release_balancing, balancing::replay_balancing, get_halt, halt, resume, schedule, nomination, delivery, replay, get_controls),
+    components(schemas(OutlookView, OutlookUnitView, ProposalView, ImpairedView, ReplayView, RecordedSettingsView, DeliveryView, PoolDeliveryView, DeliveryUnitView, BookView, HaltView, CheckView, PlanSummaryView, ReleaseView, PositionView, RouteView, NominationView, NominationRelease, PoolNominationView, LimitsView, ReleaseRequest, ReasonRequest, IdaView, IdaState, IdaPoolView, GainView, IdaReleaseView, AuctionView, IdaReplayView, IdaReleaseRequest, BalancingView, BalancingState, BalancingPoolView, BalancingBlockView, BidView, AwardView, BalancingReleaseView, WithdrawnView, BalancingReplayView, crate::plan::SkippedView, crate::controls::ControlsView, crate::controls::ControlView, crate::controls::AlgorithmView, crate::controls::SettingView, crate::controls::ControlGroup, crate::controls::ControlStatus)),
     tags((name = "book", description = "Release of the day-ahead orders after pre-trade checks, the kill switch, positions and the Fahrplan. Paper only.")))]
 pub(crate) struct BookDoc;
 

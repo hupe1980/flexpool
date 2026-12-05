@@ -1,0 +1,29 @@
+[package]
+name        = "flexpool-rt"
+description = "flexpool's real-time plane, sans I/O: the signed plan as the core checks it, an aFRR controller stepping once a second (TSO target, ramp to 0 on a lost setpoint, manual setpoint, split with backup, PQ tolerance), and a battery plant and TSO trace for the sandbox. No clock, no I/O."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+publish     = true
+homepage.workspace = true
+documentation = "https://docs.rs/flexpool-rt"
+keywords    = ["energy", "balancing", "afrr", "controller", "battery"]
+categories  = ["science", "simulation"]
+
+[dependencies]
+flexpool-core      = { workspace = true }
+flexpool-telemetry = { workspace = true }
+rust_decimal       = { workspace = true }
+serde              = { workspace = true }
+serde_json         = { workspace = true }
+sha2               = { workspace = true }
+time               = { workspace = true }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[lints]
+workspace = true

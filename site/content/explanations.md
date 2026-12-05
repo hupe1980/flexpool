@@ -1,10 +1,9 @@
 +++
 title = "Explanations"
-description = "Every order explainable, every release replayable: why an order is there, from the facts; and Recompute, which recomputes a release from its journal record alone."
+description = "Every order explainable, every release replayable: why an order is there, from the facts; what if one setting were different; and Recompute, which recomputes a release from its journal record alone."
 +++
 
-An order nobody can explain is an order nobody may send. flexpool keeps the reasons with every
-decision — not as prose someone wrote afterwards, but as the facts the decision was made from.
+flexpool keeps the facts every decision was made from.
 
 ## Why?
 
@@ -25,6 +24,32 @@ The words are a template over the numbers; no model writes them.
 The limits that can bind are named: the storage full (90 %) or empty (10 %), the pool's full power, and
 the day's end at least as full as its start.
 
+## What if …
+
+Below the facts, *Why?* offers what-ifs, each changing one setting the operator controls, and only
+when it can matter for the pool:
+
+| Button | Offered when |
+|---|---|
+| *risk neutral*, *balanced*, *cautious* | always (the two the plan was not made with) |
+| *without balancing reserve* | the pool holds balancing reserve |
+| *without the order-size limit* | the limit caps the pool below its rated power |
+| *without cycle cost* | a cycle cost is set |
+
+A click solves that pool's plan again on the plan's own scenarios with only that change, and answers
+in one sentence, two figures and a strip:
+
+> With risk neutral, at 18:30 the pool would sell 44.67 MW instead of 45.82 MW; expected revenue
+> +€76.
+
+The figures are the expected revenue and the worst 10 % of the scenarios, plan → variant. The strip
+has one bar per unit of the day: the variant minus the plan, above the line selling more or buying
+less, with the asked unit outlined. The answer is in the URL (`why=` and `wi=`), so it can be sent to
+a colleague.
+
+A what-if releases, stores and journals nothing. *without balancing reserve* is the day's energy
+revenue the held reserve costs, not the reserve's bid price.
+
 ## Recompute
 
 A release is a decision record on the journal:
@@ -43,8 +68,11 @@ it says what: the rule pack changed since (`rules`), the forecast version is no 
 ## API
 
 ```sh
-curl -s 'localhost:8380/api/v1/plan/day-ahead/why?pool=nord&start=2025-10-02T16:30:00Z'
+curl -s 'localhost:8380/api/v1/plan/day-ahead/why?pool=nord&start=2025-10-02T16:30:00Z' | jq .what_ifs
+curl -s 'localhost:8380/api/v1/plan/day-ahead/what-if?pool=nord&start=2025-10-02T16:30:00Z&change=risk:neutral'
 curl -s 'localhost:8380/api/v1/book/day-ahead/replay?day=2025-10-02'     # ?seq= for an older record
 ```
 
-Both need the API authentication and share the planner's one-solve-at-a-time bound.
+All need the API authentication and share the planner's one-solve-at-a-time bound. A change that is
+not offered for the pool is refused (`400`) with the offered ones. MCP: `explain_plan_step` and
+`what_if_plan_step`, both read only.

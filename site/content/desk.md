@@ -1,10 +1,10 @@
 +++
 title = "Desk"
-description = "The operator's surface: Lage, Zeitstrahl, Plan, Buch, Flexibilität, Anlagen, Meldungen, Übergabe and Integrationen — calm by default, loud on exception, in German and English."
+description = "The operator's surface: Lage, Zeitstrahl, Plan, Buch, Flexibilität, Präqualifikation, Anlagen, Meldungen, Übergabe and Integrationen — calm by default, loud on exception, in German and English."
 +++
 
 `flexpoold` serves the desk at `/` when `desk.dir` names a built desk — the container image does this
-by default, so `docker compose up` opens it at [localhost:8380](http://localhost:8380).
+by default, so `just demo` opens it at [localhost:8380](http://localhost:8380).
 
 ## Lage
 
@@ -40,7 +40,7 @@ it earned against perfect foresight. See [Plan](@/plan.md).
 
 ## Buch
 
-{{ <screenshot view="book" alt="Book during delivery: the release of 68 orders with its digest, positions after the auction per pool, and a battery trip in Pool Nord with buy proposals for the next hour." lang="en" /> }}
+{{ <screenshot view="book" alt="Book during delivery: the awarded balancing reserve folded to one line, the day-ahead release of 76 orders with its digest, positions after the auction per pool, and a battery trip in Pool Nord with buy proposals for the next hour." lang="en" /> }}
 
 The pre-trade checks of the chosen plan, the release with its digest, the kill switch (a red banner on
 every view while halted) and, after the auction, positions per pool, where each Fahrplan goes, the CSV and the nomination; during delivery the Fahrplan
@@ -55,6 +55,15 @@ differing quarter hour marked. Erasures that wait for a person are listed on top
 [Flexibility market](@/flexibility.md).
 
 {{ <screenshot view="flex" alt="Flexibility: a request from 17:00 to 19:00, the offered 0.28 MW, the band chart, the offer sent and ordered, and the settlement disputed at ISP 72." lang="en" /> }}
+
+## Präqualifikation
+
+The TSO's operating test for FCR and aFRR, rehearsed on the sandbox: the form with the most the
+storage allows, the verdict with the first failure in words, the double peak with each phase's
+bands (click a phase to see it second by second), the nine phases, the storage checks and the
+evidence. On top, the portfolio against the KRITIS thresholds. See [Prequalification](@/pq.md).
+
+{{ <screenshot view="pq" alt="Prequalification: the KRITIS bar, the rehearsal form and a passed FCR rehearsal of 36 MW." lang="en" /> }}
 
 ## Anlagen
 
@@ -104,6 +113,7 @@ connection, and the scenario's faults are its messages. See [Telemetry](@/teleme
 | <kbd>g</kbd> <kbd>p</kbd> | Plan |
 | <kbd>g</kbd> <kbd>b</kbd> | Buch |
 | <kbd>g</kbd> <kbd>f</kbd> | Flexibilität |
+| <kbd>g</kbd> <kbd>q</kbd> | Präqualifikation |
 | <kbd>g</kbd> <kbd>a</kbd> | Anlagen |
 | <kbd>g</kbd> <kbd>m</kbd> | Meldungen |
 | <kbd>g</kbd> <kbd>u</kbd> | Übergabe |
@@ -128,9 +138,7 @@ just screenshots  # the screenshots on this site, taken from the demo
 ```
 
 The desk reads only the daemon's public API; its types are generated from the committed OpenAPI
-document. It computes nothing that decides — it formats what flexpoold returns. Design tokens come from
-mako's desk, extended for operations: alarm priorities, data quality, modes and a muted palette for
-chart series.
+document. It formats what flexpoold returns and decides nothing.
 
 ## Security
 

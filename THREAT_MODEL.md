@@ -8,7 +8,8 @@ them as `<feature>/SR-###`; the full models live with each feature's specificati
 the portfolio and telemetry for trusted networks, bearer tokens or a trusted proxy), its
 configuration, the CLI, scenario, data, portfolio and edge files, the read-only device adapters,
 the alarm journal and the outgoing webhooks, the rule packs, the desk, the build and the container
-image.
+image; and the real-time core `flexrtd` in the sandbox (its status page and manual setpoint behind
+its own authentication, its signed journal and 1-second archive, the signed conduit to `flexpoold`).
 
 ## Daemon, configuration and build (`workspace/`)
 
@@ -17,7 +18,7 @@ image.
 | SR-001 | Secret-marked settings never appear in `check-config` output, `Debug` output or logs | Control | `crates/flexpool-service/tests/it/main.rs` `sr_001_*` |
 | SR-002 | Error responses are problem documents with a closed code and no internal detail; detail is logged with the request id | Control | `services/flexpoold/tests/it/main.rs` `sr_002_*` |
 | SR-003 | Body size, header size, header-read time, request time and in-flight requests are bounded | Control | `services/flexpoold/tests/it/main.rs` `sr_003_*` |
-| SR-004 | The compose file publishes the daemon on loopback only; the default listen address is loopback | Control | `compose.yaml`, `defaults_resolve_and_listen_is_loopback` |
+| SR-004 | The compose file publishes the daemon on loopback only; the default listen address is loopback | Control | `deploy/compose.yaml`, `defaults_resolve_and_listen_is_loopback` |
 | SR-005 | Locked builds, dependency policy gate, actions pinned by commit, images by digest, non-root image without a shell | Control | `deny.toml`, `cargo xtask check-pins`, CI `image` job |
 
 ## Sandbox and rules (`market-replay/`)
@@ -57,7 +58,7 @@ image.
 | Plant control | Adapters never write a Modbus register or send an IEC 104 command other than general interrogation; no such code path exists | Control | `sr_001_*` in `crates/flexpool-adapters/tests/it/main.rs` (recording device and station) |
 | Spoofed or faulty values | Power beyond 1.1 × rated, SoC outside 0–100 % and source-invalid values are invalid and never in a total | Control | `sr_002_*` in `crates/flexpool-telemetry/tests/it/main.rs`, `sr_001_iec104_*` |
 | Floods | Per asset at most 900 recent values and 192 quarters; undeclared IEC 104 addresses counted and dropped | Control | `sr_003_*` in `crates/flexpool-telemetry` and `crates/flexpool-adapters` tests |
-| Reconnect storms | Backoff 1 s → 60 s with ±20 % jitter per connection; a failing device never delays another | Control | `sr_004_*` in `crates/flexpool-adapters/tests/it/main.rs` |
+| Reconnect storms | Backoff 1 s → 60 s with jitter per connection (SunSpec ±20 %, IEC 104 the kit's equal jitter, up to half of each wait); a failing device never delays another | Control | `sr_004_*` in `crates/flexpool-adapters/tests/it/main.rs` |
 | Telemetry disclosure | Telemetry and connections need the portfolio's authentication (household curves are personal data) | Control | `sr_005_*` in `services/flexpoold/tests/it/main.rs` |
 | Edge file | Unknown assets, duplicate addresses, bad ports and points are refused with their line; the daemon does not start; no API takes an address | Control | `sr_006_*` in `crates/flexpool-portfolio` and `services/flexpoold` tests |
 
@@ -137,6 +138,9 @@ The day-ahead valuation of a deviation is an orientation, never a settlement fig
 | Disclosure | Why and replay need the daemon's authentication | Control | `explanation_sr_001_*` in `services/flexpoold/tests/it/main.rs` |
 | Load | Both through the planner's one-at-a-time bound | Control | `Plans::planned_now`, `planned_at_now` in `services/flexpoold/src/plan.rs` |
 | False proof | Replay from the record's inputs only; rule fingerprint compared; identical only on equal order fingerprints; differences named | Control | `explanation_sr_003_*` (forged records with other settings and rules) |
+| A what-if becomes the plan | The variant is solved on copies outside the plan path: plan view, cache, settings, held reserve and release unchanged, nothing journaled | Control | `what_if_sr_001_a_question_changes_nothing` |
+| What-if flood | Authenticated; only changes offered for the pool (else `400` before the variant's solve); plan and variant under one permit of the one-solve bound | Control | `what_if_sr_002_only_offered_changes_and_authenticated` |
+| Misleading what-if | The base is the plan as served and the variant is solved on the plan's own scenarios, so it equals the plan made with the change | Control | `what_if_sr_003_another_risk_is_the_plan_at_that_risk` |
 
 ## Imbalance (`imbalance/`)
 
@@ -161,6 +165,8 @@ The day-ahead valuation of a deviation is an orientation, never a settlement fig
 | Price disclosure | An offer or D-Prognosis goes only to the market of the grid operator whose UFTP domain is its recipient, signed with that operator's own secret; erasure confirmations and pages go to their own receivers; an event without a receiver is refused before it is recorded | Control | `sr_001_an_offer_without_its_operators_market_is_refused`, `sr_001_002_each_receiver_gets_only_its_events_under_its_own_secret` |
 | Misconfigured receivers | A market without a secret, a secret without a market, a URL or secret shared by two markets, a market that is also an erasure receiver, and the removed `events.webhooks` keys stop the start | Control | `sr_002_005_market_configuration_is_checked` |
 | Drifting nomination | The release freezes each pool's route and journals it with its fingerprint; the nomination's `revision` covers day, quarters, routes and series; a restart restores the release from the journal and checks both | Control | `sr_003_release_is_journaled_and_becomes_the_position`, `sr_003_004_a_release_survives_a_restart_with_its_routes` |
+| Secret in the environment | Every secret setting also reads `FLEXPOOL_<NAME>_FILE` (mounted secrets), never both forms at once; a read error names the path, never the content; the value stays redacted in `check-config` | Control | `a_secret_comes_from_a_file_never_from_both` in `crates/flexpool-service/tests/it/main.rs` |
+| Wrong ESS sender | `sender` is a required party EIC of its own, checked by its check character and object type, never the TSO and never derived from `balance_group`; it is frozen with the route, so another sender is another `revision` (037) | Control | `sr_001_a_wrong_route_is_refused_with_line_and_field` (`crates/flexpool-portfolio/tests/it/main.rs`), `sr_003_004_a_release_survives_a_restart_with_its_routes` |
 | Trace disclosure | Spans leave only with `OTEL_EXPORTER_OTLP_ENDPOINT`; only `request` (route template) and `delivery` (receiver key) are exported, never a URL, secret or person; a plaintext endpoint off the host is warned about | Control | `crates/flexpool-service/src/telemetry.rs` tests |
 | Secret in the control documentation | The controls view and its Markdown show only whether a token hash, a webhook list or a secret is set, never its value | Control | `sr_001_002_the_controls_show_what_the_checks_enforce` |
 | False assurance | Each control's status and values come from the settings and rules the checks enforce, not from a document kept by hand; gaps are listed first | Control | `sr_001_002_the_controls_show_what_the_checks_enforce` |
@@ -169,8 +175,46 @@ The day-ahead valuation of a deviation is an orientation, never a settlement fig
 | Agent releases IDA1 | The IDA1 release is an authenticated POST without `x-mcp`; no tool is generated from it | Control | `ida_sr_001_the_release_is_authenticated_and_no_tool` |
 | Limit by change | IDA1 checks the position after it: net order size per quarter, day-ahead plus IDA1 purchases, the IDA price range, its gate and the halt; one IDA1 release per day | Control | `ida_sr_002_offered_after_the_results_and_refused_without_them`, `ida_sr_002_the_purchase_limit_counts_both_auctions` |
 | Unprovable change | `released-ida1` journals the day-ahead digest it corrects and its own digest; *Recompute* recomputes it; a halt before the gate withdraws it; a restart restores it | Control | `ida_sr_003_released_journaled_nominated_and_replayed`, `ida_sr_003_a_halt_withdraws_the_ida1_release`, `ida_sr_003_the_ida1_release_survives_a_restart` |
+| Agent commits reserve | The balancing release is an authenticated POST without `x-mcp`; no tool is generated from it | Control | `balancing_sr_001_the_release_is_authenticated_and_no_tool` |
+| Reserve the batteries cannot hold | Whole MW per 4-hour product; per direction at most the reserve group's power without its largest battery (N-1); FCR at most the battery share; aFRR energy prices within their limits; the gates and the halt; one release per day | Control | `balancing_sr_002_offered_before_the_gates_within_the_checks`, `balancing_sr_002_the_halt_and_the_gates_refuse` |
+| Energy sold twice | Released reserve, and after the results awarded reserve, is kept free in every later plan; the day-ahead release records it | Control | `balancing_sr_003_released_journaled_and_held_in_the_day_ahead_plan`, `sr_003_a_held_reserve_is_kept_at_any_prices` |
+| Unprovable bids | `released-balancing` journals every input; the replay recomputes it; a halt before a gate withdraws that family; a restart restores it | Control | `balancing_sr_004_replayed_withdrawn_and_restored` |
 
 State is in memory: a restart forgets drafts, verdicts and the deduplication window.
+
+## Prequalification rehearsal (`pq-evidence/`)
+
+| Area | Requirement | Status | Evidence |
+|---|---|---|---|
+| Excessive agency | Starting a rehearsal is an authenticated POST with no MCP tool; reading rehearsals is a `read` tool | Control | `pq_sr_001_authenticated_with_a_read_tool_only` |
+| Reaching a device | A rehearsal runs only in the sandbox, on the simulated group; outside it `409`; live telemetry is unchanged | Control | `pq_sr_002_*` in `services/flexpoold/tests/it/main.rs` |
+| Forged evidence | Evidence is recomputed from the journal record and served only when its digest matches; a changed rule, scenario or group fingerprint is named in a `409` | Control | `pq_sr_003_*` in `services/flexpoold/tests/it/main.rs` |
+| Disclosure | Evidence, report and view are per technical unit, never per asset | Control | `pq_sr_002_the_demo_group_passes_and_the_live_telemetry_is_untouched`, `Pq.test.tsx` |
+
+## Real-time core (`afrr-loop/`)
+
+| Area | Requirement | Status | Evidence |
+|---|---|---|---|
+| Tampered or replayed plan | A plan is held only when it verifies against `planning.public_key` (Ed25519 over the exact bytes, under the plan's own context, so no report signature passes for a plan), is newer than the held plan of its day, and stays within the core's own portfolio (known groups and batteries, rated power, award within the batteries); a refusal keeps the held plan and is journaled once | Control | `plans_are_refused_for_signature_rollback_and_limits`, `rt_sr_001_the_plan_is_signed_awarded_and_within_ratings` |
+| Excessive agency | No MCP endpoint on the core and no MCP tool for the plan or the reports (`get_realtime` reads); a manual setpoint needs a sign-in and a reason | Control | `a_manual_setpoint_needs_a_person_with_a_token_and_a_reason`, `rt_sr_006_reports_are_verified_ordered_and_alarm` |
+| Unsafe setpoint | More than 30 s without the TSO's setpoint ramps the reserve to 0 at award/300 s; a manual setpoint lies within the reserve held, is refused while the TSO's is present and ends when it returns | Control | `a_tso_gap_ramps_to_zero_and_is_journaled`, `a_manual_setpoint_needs_a_reason_and_a_lost_setpoint` |
+| Loss of the planner | The core runs from the plan in its own journal, resumes it after a restart and goes to 0 past its validity; it reaches no planner crate, not even transitively | Control | `planning_outage_keeps_every_second_on_the_held_plan`, `a_restarted_core_resumes_from_its_own_journal`, `layering_keeps_the_planner_out_of_the_realtime_core` |
+| Reaching a device | `flexrtd` refuses to start without a sandbox scenario; it commands simulated batteries only | Control | `flexrtd_refuses_to_run_outside_the_sandbox` |
+| Forged or silent reports | Reports are signed with `core.signing_key`, refused by `flexpoold` unless they verify and are newer; 30 s without one while aFRR is held is a P1 alarm | Control | `reports_are_signed_ordered_and_name_no_asset`, `rt_sr_006_reports_are_verified_ordered_and_alarm` |
+| Altered archive | A closed day's SHA-256 is journaled in the signed journal; a changed byte no longer matches | Control | `a_closed_day_is_fingerprinted_in_the_journal` |
+| Disclosure | Archive, report and status page are per technical unit, never per battery | Control | `reports_are_signed_ordered_and_name_no_asset` |
+| Cross-site manual setpoint | Every answer of the core carries a CSP (`default-src 'none'`, `form-action 'self'`, `frame-ancestors 'none'`) and `X-Frame-Options: DENY`; a state-changing request marked cross-site or from a foreign origin is refused before it reaches the core | Control | `the_core_pages_cannot_be_framed_or_posted_to_from_another_site` |
+| Forged peer | A message between nodes passes to Raft only when it verifies against the core's key under `flexpool.rt.cluster.v1`, is addressed to this node, comes from a voter and is within 10 s; peers are `https://` or loopback | Control | `only_signed_addressed_fresh_envelopes_reach_raft`, `three_nodes_over_http_elect_replicate_and_refuse_strangers`, `peers_must_be_https_or_loopback_and_include_this_node` |
+| Split brain | Only the node that leads (a quorum acknowledged it within its lease) fetches, journals, reports and takes a manual setpoint; a standby refuses with `standby` and names the leader. A cut-off leader stops leading when its lease ends, and the followers honour that lease before they vote, so two nodes never lead at once (the lease assumes clocks that run at the same rate; in the field the command direction would also carry the term) | Control | `the_drill_a_standby_takes_over_with_the_plan_and_the_manual_setpoint` |
+| Membership change | The voters change only as `cluster.peers` names them on the leading node (reviewed configuration, no endpoint, no MCP tool); new nodes catch up before they vote; every page says while configuration and group differ, and the change is an event | Control | `a_dead_voter_is_replaced_by_editing_the_peers`, `a_page_says_when_the_peers_and_the_group_differ` |
+| Forged activation | `flexpoold` books aFRR energy only from a report that verifies and is newer than the last, and only for a reserve group it knows; a forged report changes neither schedule nor deviation | Control | `afrr_sr_001_sr_002_the_accepted_abruf_is_part_of_the_schedule` |
+| Masked imbalance | Only energy inside the acceptance channel (zero to setpoint plus 10 % of the award, in the setpoint's direction) counts as accepted; excess or opposite delivery stays a deviation | Control | `delivery_beyond_the_acceptance_channel_is_not_accepted`, `afrr_sr_001_sr_002_the_accepted_abruf_is_part_of_the_schedule` |
+| Lost quarters | The leader journals each closed quarter once; every node applies it and reports the last 36 h, so a takeover or a lost report loses no quarter | Control | `a_closed_quarter_is_journaled_once_and_reported_by_every_node` |
+| Diverging standby | Every node applies only committed records and runs the same deterministic loop; manual setpoints take effect at their journaled second on every node; a returning node catches up before it leads | Control | `the_drill_a_standby_takes_over_with_the_plan_and_the_manual_setpoint`, `a_restarted_core_resumes_from_its_own_journal` |
+| Demo keys | `flexrtd pair` writes each end's keys mode 0600 and never over an existing pair; in compose they live in a volume owned by the non-root user, written by a container without network | Control | `pair_writes_both_ends_matched_and_private` |
+
+Not built, and decisions for people: the line to the TSO, the command direction to real devices
+(and with it the leader's term on every command, a fence that holds whatever the clocks do).
 
 ## Agents (`mcp/`)
 
@@ -188,5 +232,23 @@ State is in memory: a restart forgets drafts, verdicts and the deduplication win
 | Lingering processing | A unit named by `erasure@1` leaves every offer at once | Control | `mod market_api`, `erasure` tests |
 | False confirmation | No confirmation while the unit is in the portfolio; `retained` names its norm and date; pending erasures survive a restart when `erasure.pending_file` is set | Control | `a_unit_in_the_portfolio_is_excluded_and_waits_for_a_person` |
 
+## KRITIS and NIS2
+
+An aggregator is a *Digitaler Energiedienst* (BSI-KritisV Anhang 1 Teil 3 Nr. 1.1.2): a critical
+infrastructure from 104 MW of installed net capacity, from 36 MW once prequalified for FCR. Since
+the NIS2 implementation act (in force 6 December 2025) the operator's duties for energy follow
+§§ 5c–5e EnWG and the BNetzA's IT security catalogue; until that catalogue is issued, the sector
+standard (B3S) for aggregators is the reference. The desk shows the portfolio against both
+thresholds from the dated rules `kritis.threshold` and `kritis.threshold-fcr`.
+
+The boundary is drawn at the planes: the real-time plane
+`flexrtd` is the critical core, in its own IEC 62443 zone with no desk, no MCP, no internet egress
+and its own limits, and it keeps delivering on the last plan without `flexpoold`. One signed conduit
+joins them: plans pulled and checked by `flexrtd`, signed reports out, both connections opened by
+`flexrtd`. `flexpoold` stays one service inside the operator's ISMS. `flexrtd` runs only in the
+sandbox and commands simulated batteries; flexpool commands no real device, and its adapters read
+only.
+
 Out of scope until the feature that needs it: roles and per-owner authorisation, persistence,
-exchange connections, controlling assets, the real-time plane, an agent that proposes.
+exchange connections, controlling real assets, the TSO line, an agent
+that proposes.

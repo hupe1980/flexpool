@@ -5,8 +5,7 @@ description = "From the forecast to a day-ahead plan per battery pool: scenarios
 
 The forecast says what prices to expect. The plan says what to do about it: for every battery pool,
 when to charge and discharge, how full the storage is through the day, what that should earn — and the
-orders that would go to the day-ahead auction. Nothing is sent to a market: the plan is paper until
-flexpool has a market connection.
+orders that would go to the day-ahead auction. Nothing is sent to a market: the plan is paper.
 
 ## In the desk
 
@@ -50,19 +49,8 @@ perfect foresight the same planning earned on the past fortnight.
    (the storage's limits still hold), and the result is compared with the best schedule had the prices
    been known. Energy left above or below the start is valued at the day's mean price.
 
-### Why protective limits
-
-Limits at the water value look elegant but split the two legs of an arbitrage: on a day slightly below
-forecast, the cheap buys fill and the expensive sells miss. Over 8 market histories × 14 days:
-
-| Limits | Share of perfect foresight |
-|---|---|
-| water value | 41–46 % |
-| 80 % band of the scenarios | 79–80 % |
-| **protective (scenario range)** | **94 %** |
-| price-taking (any price) | 95–96 % |
-
-Protective limits give up 1.6 points against price-taking for never buying a price spike blind.
+Protective limits kept 94 % of perfect foresight over 8 market histories × 14 days, against 41–46 %
+for limits at the water value and 95–96 % for price-taking, without ever buying a price spike blind.
 
 ## Settings
 
@@ -71,8 +59,9 @@ Protective limits give up 1.6 points against price-taking for never buying a pri
 | `plan.round_trip_percent` | `88` | Round-trip efficiency at the grid connection, 50–100 % |
 | `plan.cycle_cost` | `0` | Cost of discharging one MWh (wear, warranty), 0–1,000 €/MWh |
 | `plan.ida_min_gain_eur` | `50` | Least expected gain per pool for an IDA1 change, 0–100,000 € ([IDA1](@/book.md#ida1-the-first-intraday-auction)) |
+| `plan.reserve_n_minus_1` | `on` | Reserve per direction at most the reserve group's power without its largest battery |
 
-Both are shown under the plan.
+The settings in force are shown under the plan.
 
 ## API
 
@@ -86,8 +75,6 @@ An unknown risk is a `400`, an unknown model or a day without forecast a `404`. 
 
 ## Limits
 
-Day-ahead and the first intraday auction, per pool, batteries only; units in a pool are dispatched
-together. IDA1 re-solves the same model against the day-ahead results and the IDA1 price scenarios
-and trades only the change ([IDA1](@/book.md#ida1-the-first-intraday-auction)). One day at a time:
-the storage starts at half full and ends at least as full instead of valuing tomorrow. No continuous
-intraday, no linked order, no split per unit.
+Day-ahead and IDA1, per pool, batteries only; a pool's units are dispatched together. One day at a
+time: the storage starts half full and ends at least as full. No continuous intraday, no linked
+orders, no split per unit.

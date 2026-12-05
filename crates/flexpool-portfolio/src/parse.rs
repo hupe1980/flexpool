@@ -12,7 +12,8 @@ use serde::Deserialize;
 use toml::Spanned;
 
 use crate::model::{
-    Asset, AssetKind, FahrplanRoute, Owner, Pool, Portfolio, ReserveGroup, Slice, TechnicalUnit,
+    Asset, AssetKind, FahrplanRoute, Owner, Pool, Portfolio, ReserveGroup, ReserveProduct, Slice,
+    TechnicalUnit,
 };
 
 /// The portfolio file name.
@@ -128,6 +129,7 @@ struct RawPool {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawRoute {
+    sender: Spanned<String>,
     balance_group: Spanned<String>,
     counterparty: Spanned<String>,
     control_area: Spanned<String>,
@@ -155,6 +157,12 @@ fn route(r: &RawRoute, lines: &Lines<'_>, c: &mut Collector) -> Option<FahrplanR
             .ok()
     }
     const PARTY: &str = "a 16-character EIC with object type X and a valid check character";
+    let party = |s: &str| match EicCode::new(s) {
+        Ok(e) if e.eic_type() == EicType::Party => Ok(e),
+        Ok(e) => Err(format!("object type {}", e.type_char())),
+        Err(e) => Err(e.to_string()),
+    };
+    let sender = field("sender", &r.sender, PARTY, party, lines, c);
     let balance_group = field(
         "balance_group",
         &r.balance_group,
@@ -179,18 +187,7 @@ fn route(r: &RawRoute, lines: &Lines<'_>, c: &mut Collector) -> Option<FahrplanR
         lines,
         c,
     );
-    let tso = field(
-        "tso",
-        &r.tso,
-        PARTY,
-        |s| match EicCode::new(s) {
-            Ok(e) if e.eic_type() == EicType::Party => Ok(e),
-            Ok(e) => Err(format!("object type {}", e.type_char())),
-            Err(e) => Err(e.to_string()),
-        },
-        lines,
-        c,
-    );
+    let tso = field("tso", &r.tso, PARTY, party, lines, c);
     let tso_mp_id = field(
         "tso_mp_id",
         &r.tso_mp_id,
@@ -208,7 +205,17 @@ fn route(r: &RawRoute, lines: &Lines<'_>, c: &mut Collector) -> Option<FahrplanR
         );
         return None;
     }
+    if let (Some(s), Some(t)) = (&sender, &tso)
+        && s == t
+    {
+        c.toml(
+            lines.of(r.sender.span().start),
+            format!("fahrplan.sender {s} is the TSO, the schedule's receiver"),
+        );
+        return None;
+    }
     Some(FahrplanRoute {
+        sender: sender?,
         balance_group: balance_group?,
         counterparty: counterparty?,
         control_area: control_area?,
@@ -224,6 +231,7 @@ struct RawReserveGroup {
     pool: String,
     #[serde(default)]
     name: String,
+    products: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -407,6 +415,24 @@ pub fn parse(portfolio_toml: &str, assets_csv: &str) -> Result<Portfolio, Vec<Pr
                 ),
             );
         }
+        let mut products = Vec::new();
+        for name in rg
+            .products
+            .as_deref()
+            .unwrap_or(&["fcr".to_owned(), "afrr".to_owned()])
+        {
+            match ReserveProduct::parse(name) {
+                Some(pr) if !products.contains(&pr) => products.push(pr),
+                Some(_) => {}
+                None => c.toml(
+                    line,
+                    format!(
+                        "reserve group {} names unknown product {name} (fcr or afrr)",
+                        rg.id.get_ref()
+                    ),
+                ),
+            }
+        }
         if first
             && let (Some(id), Some(pool)) = (
                 id(ReserveGroupId::parse, rg.id.get_ref(), &mut c, line),
@@ -419,6 +445,7 @@ pub fn parse(portfolio_toml: &str, assets_csv: &str) -> Result<Portfolio, Vec<Pr
                     id,
                     pool,
                     name: rg.name.clone(),
+                    products,
                 },
             );
         }

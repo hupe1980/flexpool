@@ -4,7 +4,7 @@ description = "Die HTTP-API von flexpoold: Health, die OpenAPI-3.1-Beschreibung 
 +++
 
 Die maschinenlesbare Beschreibung liefert jeder Dienst unter `/api/v1/openapi.json` (OpenAPI 3.1);
-im Repository liegt sie als `openapi/flexpoold.json`.
+im Repository liegt sie als `schemas/openapi/flexpoold.json`.
 
 | Methode | Pfad | Antwort |
 |---|---|---|
@@ -71,11 +71,19 @@ Siehe [Plan](@/plan.de.md). Nur auf Papier.
 |---|---|---|
 | `GET` | `/api/v1/plan/day-ahead?day=&model=&risk=` | Je Batteriepool: Fahrplan, Ladezustand, Wasserwerte, Gebote mit Schutzlimit, Erlös über die Szenarien; `committed` ab dem Gate; `result` je Pool nach der Veröffentlichung |
 | `GET` | `/api/v1/plan/day-ahead/backtest?model=&risk=` | Die letzten 14 Tage mit Preisen, jeder zu seinem Gate geplant: Papier, perfekte Voraussicht, Anteil je Pool |
+| `GET` | `/api/v1/plan/day-ahead/why?pool=&start=` | Die Fakten und bindenden Grenzen hinter einer Einheit ([Erklärungen](@/explanations.de.md)) |
+| `GET` | `/api/v1/plan/day-ahead/what-if?pool=&start=&change=` | Der Pool mit einer geänderten Einstellung neu gelöst ([Erklärungen](@/explanations.de.md)) |
 
 ## Buch
 
-Siehe [Buch](@/book.de.md): Vorhandelsprüfungen, Freigabe, Kill-Switch, Positionen, der Fahrplan als
-CSV und die Nominierung unter `/api/v1/book/…`. Handlungen nehmen nur JSON an.
+Siehe [Buch](@/book.de.md): Vorhandelsprüfungen, die Day-Ahead-, Regelleistungs- und IDA1-Freigaben,
+Nachrechnen, Kill-Switch, Positionen, der Fahrplan als CSV, die Nominierung und die
+Handelskontrollen unter `/api/v1/book/…`. Handlungen nehmen nur JSON an.
+
+## Präqualifikation und Echtzeit
+
+Siehe [Präqualifikation](@/pq.de.md#api) (`/api/v1/pq/…`) und
+[Regelleistung in Echtzeit](@/realtime.de.md#api) (`/api/v1/rt/…`).
 
 ## Ereignisse und Flexibilitätsmarkt
 

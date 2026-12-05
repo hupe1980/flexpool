@@ -1,0 +1,265 @@
+{
+  "version": "0.8.0",
+  "sandbox": true,
+  "day": "2025-10-02",
+  "fingerprint": "sha256:a9ce47511b943b60ca693a12d9c379ef2e9e4ce3b574481dd7955907019cb1b3",
+  "algorithm": {
+    "models": ["blend", "naive-day", "naive-week"],
+    "risks": ["neutral", "balanced", "cautious"],
+    "rules": "sha256:c8ba38f8cdf057d15c90af32d155fcdd7ffd90fdafadc1c38e3ffd6a54b06b9e"
+  },
+  "controls": [
+    {
+      "id": "day-buy",
+      "group": "pre-trade",
+      "status": "gap",
+      "settings": [
+        {
+          "key": "book.max_day_buy_eur",
+          "value": "0"
+        }
+      ],
+      "evidence": [
+        "sr_002_limits_and_the_gate_refuse",
+        "ida_sr_002_the_purchase_limit_counts_both_auctions"
+      ]
+    },
+    {
+      "id": "paging",
+      "group": "monitoring",
+      "status": "gap",
+      "settings": [
+        {
+          "key": "alarms.webhooks",
+          "value": "not set"
+        }
+      ],
+      "evidence": ["sr_006_a_p1_alarm_is_paged_as_a_signed_cloudevent"]
+    },
+    {
+      "id": "journal",
+      "group": "records",
+      "status": "gap",
+      "settings": [
+        {
+          "key": "journal.path",
+          "value": "not set"
+        }
+      ],
+      "evidence": [
+        "sr_002_a_tampered_journal_stops_the_daemon",
+        "sr_003_004_a_release_survives_a_restart_with_its_routes"
+      ]
+    },
+    {
+      "id": "plan-parameters",
+      "group": "algorithm",
+      "status": "in-force",
+      "settings": [
+        {
+          "key": "plan.round_trip_percent",
+          "value": "88"
+        },
+        {
+          "key": "plan.cycle_cost",
+          "value": "0"
+        },
+        {
+          "key": "plan.ida_min_gain_eur",
+          "value": "50"
+        }
+      ],
+      "evidence": [
+        "sr_004_plan_settings_are_validated",
+        "sr_004_the_plan_before_the_gate_stays_within_limits"
+      ]
+    },
+    {
+      "id": "order-size",
+      "group": "pre-trade",
+      "status": "in-force",
+      "settings": [
+        {
+          "key": "book.max_order_mw",
+          "value": "0"
+        }
+      ],
+      "evidence": ["sr_004_order_size_is_a_hard_limit"]
+    },
+    {
+      "id": "reserve-power",
+      "group": "pre-trade",
+      "status": "in-force",
+      "settings": [
+        {
+          "key": "plan.reserve_n_minus_1",
+          "value": "on"
+        },
+        {
+          "key": "fcr.battery-share",
+          "value": "80 % (regelleistung-pq)"
+        },
+        {
+          "key": "fcr.endurance",
+          "value": "20 min (regelleistung-pq)"
+        },
+        {
+          "key": "afrr.endurance",
+          "value": "1 h (regelleistung-pq)"
+        }
+      ],
+      "evidence": [
+        "balancing_sr_002_offered_before_the_gates_within_the_checks",
+        "balancing_bids_are_whole_mw_within_the_offer_and_priced_from_their_cost"
+      ]
+    },
+    {
+      "id": "price-limits",
+      "group": "pre-trade",
+      "status": "in-force",
+      "settings": [
+        {
+          "key": "da.price-limits",
+          "value": "-500 \u2026 4000 EUR/MWh (acer-02-2026-hmmcp)"
+        },
+        {
+          "key": "ida.price-limits",
+          "value": "-9999 \u2026 9999 EUR/MWh (acer-02-2023-hmmcp-sidc)"
+        },
+        {
+          "key": "afrr.energy-price-limits",
+          "value": "-15000 \u2026 15000 EUR/MWh (acer-09-2024-pricing)"
+        }
+      ],
+      "evidence": [
+        "sr_002_limits_and_the_gate_refuse",
+        "ida_sr_002_offered_after_the_results_and_refused_without_them"
+      ]
+    },
+    {
+      "id": "units",
+      "group": "pre-trade",
+      "status": "in-force",
+      "settings": [
+        {
+          "key": "da.mtu",
+          "value": "15 min (epex-15min-da)"
+        },
+        {
+          "key": "da.volume-granularity",
+          "value": "step 0.1 (epex-da-trading)"
+        },
+        {
+          "key": "balancing.product",
+          "value": "4 h (regelleistung-tendering)"
+        },
+        {
+          "key": "balancing.volume-granularity",
+          "value": "step 1 (regelleistung-tendering)"
+        }
+      ],
+      "evidence": [
+        "sr_002_limits_and_the_gate_refuse",
+        "balancing_sr_002_offered_before_the_gates_within_the_checks"
+      ]
+    },
+    {
+      "id": "gate",
+      "group": "pre-trade",
+      "status": "in-force",
+      "settings": [
+        {
+          "key": "fcr.gate",
+          "value": "08:00 Europe/Berlin, the day before (regelleistung-tendering)"
+        },
+        {
+          "key": "afrr.gate",
+          "value": "09:00 Europe/Berlin, the day before (regelleistung-tendering)"
+        },
+        {
+          "key": "da.gate",
+          "value": "12:00 Europe/Berlin, the day before (epex-15min-da)"
+        },
+        {
+          "key": "ida1.gate",
+          "value": "15:00 Europe/Berlin, the day before (nemo-ida)"
+        }
+      ],
+      "evidence": [
+        "sr_002_limits_and_the_gate_refuse",
+        "balancing_sr_002_the_halt_and_the_gates_refuse",
+        "ida_sr_002_offered_after_the_results_and_refused_without_them"
+      ]
+    },
+    {
+      "id": "kill-switch",
+      "group": "kill-switch",
+      "status": "in-force",
+      "settings": [],
+      "evidence": [
+        "sr_002_the_kill_switch_withdraws_and_refuses",
+        "ida_sr_003_a_halt_withdraws_the_ida1_release",
+        "balancing_sr_004_replayed_withdrawn_and_restored"
+      ]
+    },
+    {
+      "id": "person-release",
+      "group": "release",
+      "status": "in-force",
+      "settings": [],
+      "evidence": [
+        "sr_003_release_is_journaled_and_becomes_the_position",
+        "mcp_serves_the_declared_read_tools_only",
+        "ida_sr_001_the_release_is_authenticated_and_no_tool",
+        "balancing_sr_001_the_release_is_authenticated_and_no_tool"
+      ]
+    },
+    {
+      "id": "alarms",
+      "group": "monitoring",
+      "status": "in-force",
+      "settings": [],
+      "evidence": [
+        "delivery_sr_003_a_tripped_battery_raises_the_deviation_alarm",
+        "imbalance_sr_003_the_trip_is_seen_within_a_minute_with_bounded_proposals"
+      ]
+    },
+    {
+      "id": "decision-record",
+      "group": "records",
+      "status": "in-force",
+      "settings": [],
+      "evidence": [
+        "explanation_sr_003_releases_replay_from_the_record_alone",
+        "balancing_sr_004_replayed_withdrawn_and_restored"
+      ]
+    },
+    {
+      "id": "authentication",
+      "group": "access",
+      "status": "in-force",
+      "settings": [
+        {
+          "key": "auth.token_hashes",
+          "value": "not set"
+        },
+        {
+          "key": "auth.trusted_networks",
+          "value": "127.0.0.0/8,::1/128"
+        },
+        {
+          "key": "auth.proxy_user_header",
+          "value": "not set"
+        },
+        {
+          "key": "http.allowed_hosts",
+          "value": "localhost,127.0.0.1,::1"
+        }
+      ],
+      "evidence": [
+        "sr_001_remote_requests_need_a_valid_token",
+        "sr_003_forwarded_requests_are_remote_unless_the_proxy_vouches"
+      ]
+    }
+  ]
+}

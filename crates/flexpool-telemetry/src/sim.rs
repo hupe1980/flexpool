@@ -126,6 +126,8 @@ pub struct Simulator {
     seed: u64,
     faults: Vec<Fault>,
     dispatch: std::collections::BTreeMap<AssetId, Vec<Dispatch>>,
+    /// Activated reserve per asset and quarter start: extra mean power, kW.
+    activation: std::collections::BTreeMap<AssetId, std::collections::BTreeMap<i64, f64>>,
 }
 
 /// One simulated minute: power (kW, generator convention) and state of charge (%).
@@ -149,7 +151,18 @@ impl Simulator {
             seed,
             faults,
             dispatch: std::collections::BTreeMap::new(),
+            activation: std::collections::BTreeMap::new(),
         }
+    }
+
+    /// Adds `kw` of activated reserve to `asset` over the quarter starting at `start`, on top of
+    /// whatever it follows: the real-time core's delivery, seen by the planner's telemetry. A
+    /// quarter given again replaces the earlier value. The state of charge does not follow.
+    pub fn activate(&mut self, asset: AssetId, start: i64, kw: f64) {
+        self.activation
+            .entry(asset)
+            .or_default()
+            .insert(quarter_start(start), kw);
     }
 
     /// Lets `asset` follow `schedule` over the units it covers (a released, filled day-ahead
@@ -163,10 +176,25 @@ impl Simulator {
 
     /// The minute at `t`: the dispatched schedule where one covers it, else the asset's own pattern.
     fn minute_of(&self, asset: &AssetId, shape: &Shape, t: i64) -> Minute {
-        self.dispatch
+        let mut m = self
+            .dispatch
             .get(asset)
             .and_then(|list| list.iter().find_map(|d| d.at(t)))
-            .unwrap_or_else(|| shape.minute(t))
+            .unwrap_or_else(|| shape.minute(t));
+        if let Some(kw) = self
+            .activation
+            .get(asset)
+            .and_then(|a| a.get(&quarter_start(t)))
+        {
+            m.power += kw;
+        }
+        m
+    }
+
+    /// The seed the batteries' behaviour derives from.
+    #[must_use]
+    pub const fn seed(&self) -> u64 {
+        self.seed
     }
 
     /// The faults, as declared.

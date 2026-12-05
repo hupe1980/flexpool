@@ -164,6 +164,15 @@ pub fn fault_problems(scenario: &Scenario, portfolio: Option<&Portfolio>) -> Vec
             )
         })
         .collect();
+    for (i, g) in scenario.tso_gaps.iter().enumerate() {
+        if !portfolio.reserve_groups().any(|r| r.id.as_str() == g.group) {
+            out.push(format!(
+                "tso_gap[{}].group: unknown reserve group {} (not in the portfolio)",
+                i + 1,
+                g.group
+            ));
+        }
+    }
     if let Some(d) = &scenario.dso
         && !portfolio.assets().any(|a| {
             a.kind == flexpool_portfolio::AssetKind::Battery

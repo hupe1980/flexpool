@@ -86,3 +86,5 @@ subject. Once every receiver has it, the file is removed.
 |---|---|---|
 | `erasure.consumer` | `flexpool` | This system's name in confirmations |
 | `erasure.pending_file` | — | Where erasures that wait for a person survive a restart |
+| `erasure.webhooks` | — | Where confirmations go, comma-separated (empty: only recorded) |
+| `erasure.webhook_secret` | — | Standard Webhooks secret signing them (secret) |

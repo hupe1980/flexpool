@@ -76,3 +76,51 @@ publisher = "ACER"
 url       = "https://www.acer.europa.eu/sites/default/files/documents/Individual%20Decisions_annex/ACER%20Decision%2002-2023%20on%20HMMCP%20SIDC%20-%20Annex%201.pdf"
 date      = "2023-01-10"
 status    = "checked"
+
+[[source]]
+id        = "regelleistung-tendering"
+title     = "Tendering and bidding process: product overview FCR, aFRR, mFRR"
+publisher = "German TSOs (regelleistung.net)"
+url       = "https://www.regelleistung.net/en-us/Become-a-balancing-service-provider/Tendering-and-bidding-process"
+date      = "2026-12-05"
+status    = "checked"
+
+[[source]]
+id        = "regelleistung-fcr"
+title     = "Activation of reserves: Frequency Containment Reserve"
+publisher = "German TSOs (regelleistung.net)"
+url       = "https://www.regelleistung.net/en-us/Become-a-balancing-service-provider/Activation-of-reserves/Frequency-Containment-Reserve"
+date      = "2026-12-05"
+status    = "checked"
+
+[[source]]
+id        = "regelleistung-results"
+title     = "Data center: tender results FCR and aFRR"
+publisher = "German TSOs (regelleistung.net)"
+url       = "https://www.regelleistung.net/apps/datacenter/tenders/"
+date      = "2026-12-05"
+status    = "unverified"
+
+[[source]]
+id        = "regelleistung-pq"
+title     = "Prequalification process for balancing service providers (FCR, aFRR, mFRR) in Germany (PQ conditions), version 1.05 of 05-July-2024"
+publisher = "German TSOs (regelleistung.net)"
+url       = "https://www.regelleistung.net/xspproxy/api/StaticFiles/Regelleistung/Infos_f%C3%BCr_Anbieter/Wie_werde_ich_Regelenergieanbieter_Pr%C3%A4qualifikation/Pr%C3%A4qualifikationsbedingungen_FCR_aFRR_mFRR/PQ-Bedingungen-2024_07_05_(englisch).pdf"
+date      = "2026-12-05"
+status    = "checked"
+
+[[source]]
+id        = "acer-09-2024-pricing"
+title     = "ACER Decision 09/2024 on the pricing methodology for balancing energy, Annex I"
+publisher = "ACER"
+url       = "https://www.acer.europa.eu/sites/default/files/documents/Individual%20Decisions_annex/ACER_Decision_09-2024_Pricing-Annex_I.pdf"
+date      = "2024-07-09"
+status    = "unverified"
+
+[[source]]
+id        = "bsi-kritisv"
+title     = "Verordnung zur Bestimmung Kritischer Infrastrukturen nach dem BSI-Gesetz (BSI-KritisV), Anhang 1 Teil 3: Sektor Energie"
+publisher = "Bundesministerium der Justiz (gesetze-im-internet.de)"
+url       = "https://www.gesetze-im-internet.de/bsi-kritisv/anhang_1.html"
+date      = "2026-12-05"
+status    = "checked"

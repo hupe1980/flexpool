@@ -101,6 +101,59 @@ fn sr_001_secret_values_are_redacted_everywhere() {
     assert_eq!(r.secret("venue.api_key").expose(), "s3cr3t-value");
 }
 
+/// all-platforms §6: a secret also comes from `<NAME>_FILE`, never both at once; the file's path
+/// may be printed, its content never; a setting that is no secret has no `_FILE` form.
+#[test]
+fn a_secret_comes_from_a_file_never_from_both() {
+    let schema = [Setting {
+        key: "venue.api_key",
+        help: "",
+        default: None,
+        secret: true,
+        kind: Kind::Text,
+    }];
+    let secret = file("s3cr3t-value\n");
+    let path = secret.path().to_str().unwrap();
+    let r = resolve(&schema, None, env(&[("FLEXPOOL_VENUE_API_KEY_FILE", path)])).unwrap();
+    assert_eq!(r.secret("venue.api_key").expose(), "s3cr3t-value");
+    let e = r.entries().next().unwrap();
+    assert_eq!(e.source, Source::Env("FLEXPOOL_VENUE_API_KEY_FILE".into()));
+    assert_eq!(e.display_value(), REDACTED);
+
+    let both = resolve(
+        &schema,
+        None,
+        env(&[
+            ("FLEXPOOL_VENUE_API_KEY_FILE", path),
+            ("FLEXPOOL_VENUE_API_KEY", "other"),
+        ]),
+    )
+    .unwrap_err();
+    assert!(both[0].message.contains("not both"), "{both:?}");
+    assert!(!format!("{both:?}").contains("s3cr3t-value"));
+
+    let missing = resolve(
+        &schema,
+        None,
+        env(&[("FLEXPOOL_VENUE_API_KEY_FILE", "/nonexistent/secret")]),
+    )
+    .unwrap_err();
+    assert!(
+        missing[0]
+            .message
+            .contains("cannot read /nonexistent/secret"),
+        "{missing:?}"
+    );
+
+    let plain = resolve(
+        SERVICE_SCHEMA,
+        None,
+        env(&[("FLEXPOOL_LOG_LEVEL_FILE", path)]),
+    )
+    .unwrap_err();
+    assert_eq!(plain[0].message, "unknown setting");
+}
+
 #[test]
 fn a_required_setting_without_value_names_its_variable() {
     let schema = [Setting {
@@ -190,9 +243,10 @@ fn cross_site_changes_are_refused_without_an_allow_list() {
     );
 }
 
-/// 028-umbrella-train/SR-005: a removed key, in the file or the environment, is refused naming its replacement.
+/// 028-umbrella-train/SR-005: a removed key, in the file or the environment, is refused and never
+/// echoes its value.
 #[test]
-fn sr_005_a_retired_key_is_refused_naming_its_replacement() {
+fn sr_005_a_removed_key_is_refused() {
     let f = file("[events]\nwebhooks = \"https://a.example\"\n");
     let problems = resolve(
         SERVICE_SCHEMA,
@@ -202,12 +256,11 @@ fn sr_005_a_retired_key_is_refused_naming_its_replacement() {
     .unwrap_err();
     assert_eq!(problems.len(), 2, "{problems:?}");
     for p in &problems {
-        assert!(p.message.contains("removed"), "{p:?}");
+        assert_eq!(p.message, "unknown setting", "{p:?}");
         assert!(
-            p.message.contains("flex.market"),
-            "names the replacement: {p:?}"
+            !format!("{p:?}").contains("whsec_x"),
+            "never echoes a secret"
         );
-        assert!(!p.message.contains("whsec_x"), "never echoes a secret");
     }
 }
 

@@ -1,0 +1,10 @@
+{
+  "seq": 1,
+  "at": "2025-10-01T05:00:00Z",
+  "by": "local@127.0.0.1",
+  "families": ["fcr", "afrr"],
+  "digest_recorded": "49a0b3debfe94250af11f5d8fe104ce98c7eb4d3296a8990c3af2ea5e5ecc22c",
+  "digest_recomputed": "49a0b3debfe94250af11f5d8fe104ce98c7eb4d3296a8990c3af2ea5e5ecc22c",
+  "identical": true,
+  "difference": null
+}

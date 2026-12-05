@@ -21,12 +21,10 @@ where the running quarter will end, who is off, and what to trade back in the ne
 
 ## The assumptions
 
-- **Persistence.** An impairment is assumed to last the next hour. It is the honest first forecast of
-  an outage; the desk sees the batteries behind every proposal.
-- **Unknown is not short.** A battery without values may well be delivering. Its setpoint is shown as
-  unknown, never added to the shortfall, never proposed to be bought back — buying energy that arrives
-  anyway creates the imbalance it means to fix.
-- **Advice, not orders.** Proposals are paper; sending them follows with market access.
+- **Persistence.** An impairment is assumed to last the next hour.
+- **Unknown is not short.** A battery without values is shown as unknown, never added to the
+  shortfall or proposed for buy-back.
+- **Advice, not orders.** Proposals are paper.
 
 ## The alarm, earlier
 

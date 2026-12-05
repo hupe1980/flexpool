@@ -172,6 +172,74 @@ impl Forecasts {
         })
     }
 
+    /// The balancing capacity clearing prices of `day` known at `at`, per product (FCR, aFRR⁺,
+    /// aFRR⁻) one per block — `None` for a product before its results (031).
+    pub(crate) fn capacity_published(
+        &self,
+        day: Date,
+        at: OffsetDateTime,
+    ) -> [Option<Vec<f64>>; 3] {
+        let Ok(bd) = BusinessDay::new(day) else {
+            return [None, None, None];
+        };
+        let blocks = flexpool_sim::synthetic::blocks(&bd).len();
+        self.sandbox.as_ref().map_or([None, None, None], |s| {
+            s.with_replay(|r| {
+                r.capacity_series().each_ref().map(|series| {
+                    let v: Vec<f64> = series
+                        .at(at)
+                        .range(bd.start(), bd.end())
+                        .into_iter()
+                        .filter_map(|o| o.value.value().to_f64())
+                        .collect();
+                    (v.len() == blocks && blocks > 0).then_some(v)
+                })
+            })
+        })
+    }
+
+    /// The past clearing prices per block and product the balancing plan of `day` may know at
+    /// `at`: the days before it, never `day` itself (031).
+    ///
+    /// # Errors
+    /// Why there are none: no balancing prices in the scenario, no history known.
+    pub(crate) fn capacity_as_of(
+        &self,
+        day: Date,
+        at: OffsetDateTime,
+    ) -> Result<flexpool_plan::Capacity, String> {
+        let sandbox = self.sandbox.as_ref().ok_or("no market data")?;
+        let bd = BusinessDay::new(day).map_err(|e| e.to_string())?;
+        let blocks = flexpool_sim::synthetic::blocks(&bd).len();
+        sandbox.with_replay(|r| {
+            if r.capacity_series()[0].is_empty() {
+                return Err("this scenario has no balancing prices".to_owned());
+            }
+            let mut history: Vec<[Vec<f64>; 3]> = vec![Default::default(); blocks];
+            let mut date = day;
+            for _ in 0..flexpool_forecast::WINDOW_DAYS {
+                let Some(earlier) = date.previous_day() else {
+                    break;
+                };
+                date = earlier;
+                let Ok(d) = BusinessDay::new(date) else { break };
+                for (k, series) in r.capacity_series().iter().enumerate() {
+                    let v = series.at(at).range(d.start(), d.end());
+                    // The b-th block of each day: clock-change days line up by position.
+                    for (b, o) in v.iter().enumerate().take(blocks) {
+                        if let Some(p) = o.value.value().to_f64() {
+                            history[b][k].push(p);
+                        }
+                    }
+                }
+            }
+            if history.iter().all(|h| h.iter().all(Vec::is_empty)) {
+                return Err(format!("no balancing results before {day} are known yet"));
+            }
+            Ok(flexpool_plan::Capacity { history })
+        })
+    }
+
     /// Whether the scenario has IDA1 prices at all (a data file has none) (030).
     pub(crate) fn has_ida1(&self) -> bool {
         self.sandbox

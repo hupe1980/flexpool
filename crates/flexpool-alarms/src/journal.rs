@@ -36,8 +36,14 @@ pub enum Kind {
     /// A trader released the IDA1 change of a day's day-ahead position; `text` names both digests
     /// (030).
     ReleasedIda1,
+    /// A trader released the balancing capacity bids of a day; `text` names the families, the
+    /// inputs and the digest (031).
+    ReleasedBalancing,
     /// Released orders were withdrawn before their gate.
     Withdrawn,
+    /// A person rehearsed the PQ operating test of a reserve group in the sandbox; `text` names
+    /// the inputs, the fingerprints, the result and the digest of its seconds (032).
+    PqRehearsal,
     /// A trader halted trading — the kill switch; `text` is the reason.
     Halted,
     /// A trader resumed trading; `text` is the reason.
@@ -58,7 +64,12 @@ impl Kind {
     pub const fn is_trading(self) -> bool {
         matches!(
             self,
-            Self::Released | Self::ReleasedIda1 | Self::Withdrawn | Self::Halted | Self::Resumed
+            Self::Released
+                | Self::ReleasedIda1
+                | Self::ReleasedBalancing
+                | Self::Withdrawn
+                | Self::Halted
+                | Self::Resumed
         )
     }
 

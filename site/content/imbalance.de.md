@@ -22,12 +22,10 @@ nachzuhandeln ist.
 
 ## Die Annahmen
 
-- **Persistenz.** Eine Störung hält, so die Annahme, die nächste Stunde an. Das ist die ehrliche erste
-  Prognose eines Ausfalls; der Desk zeigt die Batterien hinter jedem Vorschlag.
-- **Unbekannt ist nicht zu kurz.** Eine Batterie ohne Werte liefert womöglich trotzdem. Ihr Sollwert
-  wird als unbekannt gezeigt, nie zur Lücke gezählt, nie zum Rückkauf vorgeschlagen — Energie zu
-  kaufen, die ohnehin kommt, erzeugt das Ungleichgewicht, das sie beheben soll.
-- **Rat, keine Gebote.** Vorschläge sind Papier; senden folgt mit dem Marktzugang.
+- **Persistenz.** Eine Störung hält, so die Annahme, die nächste Stunde an.
+- **Unbekannt ist nicht zu kurz.** Eine Batterie ohne Werte wird als unbekannt gezeigt, nie zur
+  Lücke gezählt und nie zum Rückkauf vorgeschlagen.
+- **Rat, keine Gebote.** Vorschläge sind Papier.
 
 ## Die Meldung, früher
 

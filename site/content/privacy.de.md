@@ -89,3 +89,5 @@ Empfängers fest — nie das Subjekt. Hat jeder Empfänger sie, wird die Datei g
 |---|---|---|
 | `erasure.consumer` | `flexpool` | Der Name dieses Systems in Bestätigungen |
 | `erasure.pending_file` | — | Wo Löschungen, die auf einen Menschen warten, einen Neustart überdauern |
+| `erasure.webhooks` | — | Wohin Bestätigungen gehen, durch Komma getrennt (leer: nur festgehalten) |
+| `erasure.webhook_secret` | — | Standard-Webhooks-Geheimnis, das sie signiert (geheim) |

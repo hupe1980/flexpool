@@ -30,7 +30,8 @@ id = "nord"
 name = "Pool Nord"
 
 [pool.fahrplan]               # optional: where the pool's Fahrplan is nominated
-balance_group = "11X…"        # the pool's Bilanzkreis: sender, delivers when selling
+sender = "11X…"               # who sends the schedule: your own EIC as the TSO knows it
+balance_group = "11X…"        # the pool's Bilanzkreis: delivers when selling
 counterparty = "11X…"         # receives when selling, delivers when buying
 control_area = "10Y…"         # the control area
 tso = "10X…"                  # the TSO, the schedule's receiver
@@ -40,6 +41,7 @@ tso_mp_id = "99…"             # the TSO's market-partner id (AS4)
 id = "nord-rg1"
 pool = "nord"
 name = "RG Nord 1"
+products = ["fcr", "afrr"]   # optional: wofür die Gruppe präqualifiziert ist, Standard beide
 
 [[technical_unit]]
 id = "bess-hamburg"
@@ -66,8 +68,10 @@ home-nord-00000-bat,battery,homes-nord,haushalte,8,5.8,50000000063,,,ea1.2026-11
 schlichte Dezimalzahlen (`20000`, `0.5`): keine Exponenten, keine Tausendertrenner. MaLo, SR-ID und
 TR-ID werden samt Prüfziffer geprüft. Eine Anlage ohne Anteile gehört ganz ihrem Eigentümer.
 `[pool.fahrplan]` wird so geprüft, wie mako prüft: jeder EIC-Code mit Prüfzeichen und Objekttyp (`X`
-für die Bilanzkreise und den ÜNB, `Y` für die Regelzone), die MP-ID mit Prüfziffer, und die beiden
-Bilanzkreise müssen verschieden sein. Ein Pool ohne Route kann nicht nominiert werden
+für Absender, Bilanzkreise und ÜNB, `Y` für die Regelzone), die MP-ID mit Prüfziffer; die beiden
+Bilanzkreise müssen verschieden sein, und der Absender kann nicht der ÜNB sein. `sender` ist Pflicht
+und wird nie aus `balance_group` abgeleitet: Wer einen Fahrplan sendet und wessen Bilanzkreis er
+bewegt, sind verschiedene Parteien. Ein Pool ohne Route kann nicht nominiert werden
 ([Buch](@/book.de.md#der-fahrplan)).
 Die Spalte `congestion_point` ist optional: die UFTP-Entity-Address, hinter der eine Anlage sitzt,
 für den [Flexibilitätsmarkt](@/flexibility.de.md). Ein Eigentümer mit `household = true` ist eine
@@ -76,8 +80,8 @@ Person; alles über eine seiner Einheiten ist personenbezogen ([Datenschutz](@/p
 ## Prüfen, zusammenfassen, erzeugen
 
 ```sh
-flexpool portfolio check portfolio/demo      # Exit 0, oder 2 mit Datei:Zeile:Spalte je Problem
-flexpool portfolio summary portfolio/demo    # Pools, Arten, MW, MWh
+flexpool portfolio check examples/portfolios/demo      # Exit 0, oder 2 mit Datei:Zeile:Spalte je Problem
+flexpool portfolio summary examples/portfolios/demo    # Pools, Arten, MW, MWh
 flexpool portfolio demo /tmp/pf --assets 5000 --seed 7
 ```
 

@@ -1,0 +1,493 @@
+{
+  "day": "2025-10-02",
+  "now": "2025-10-01T10:57:00Z",
+  "gate": "2025-10-01T10:00:00Z",
+  "gate_passed": true,
+  "published": true,
+  "halt": {
+    "halted": false,
+    "since": null,
+    "by": null,
+    "reason": null
+  },
+  "limits": {
+    "max_order_mw": 0,
+    "max_day_buy_eur": 0
+  },
+  "plan": {
+    "model": "blend",
+    "risk": "balanced",
+    "issued_at": "2025-10-01T10:00:00Z",
+    "orders": 76,
+    "mwh": 438.72,
+    "buy_eur": 26136.55
+  },
+  "plan_problem": null,
+  "checks": [
+    {
+      "id": "order-size",
+      "passed": true,
+      "value": 45.8,
+      "limit": null,
+      "detail": null
+    },
+    {
+      "id": "day-buy",
+      "passed": true,
+      "value": 26136.55,
+      "limit": null,
+      "detail": null
+    },
+    {
+      "id": "price-limits",
+      "passed": true,
+      "value": 0.0,
+      "limit": 0.0,
+      "detail": "-500 \u2026 4000 EUR/MWh"
+    },
+    {
+      "id": "units",
+      "passed": true,
+      "value": 0.0,
+      "limit": 0.0,
+      "detail": null
+    },
+    {
+      "id": "gate",
+      "passed": false,
+      "value": -3420.0,
+      "limit": 0.0,
+      "detail": "2025-10-01T10:00:00Z"
+    },
+    {
+      "id": "halt",
+      "passed": true,
+      "value": 0.0,
+      "limit": 0.0,
+      "detail": null
+    }
+  ],
+  "can_release": false,
+  "release": {
+    "model": "blend",
+    "risk": "balanced",
+    "issued_at": "2025-10-01T08:00:00Z",
+    "at": "2025-10-01T08:00:00Z",
+    "by": "local@127.0.0.1",
+    "digest": "20539766d0aa4cdb826b167b3e51f9c5e7a254e8f1d57df187cfa5bddfae2133",
+    "orders": 76,
+    "mwh": 438.72,
+    "buy_eur": 26136.55,
+    "withdrawn_at": null,
+    "withdrawn_by": null
+  },
+  "positions": [
+    {
+      "pool": "nord",
+      "name": "Pool Nord",
+      "bought_mwh": 178.92,
+      "sold_mwh": 157.48,
+      "pnl": 7708.23,
+      "filled": 42,
+      "orders": 42,
+      "route": {
+        "sender": "11XFLEXPOOL-ESS5",
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "counterparty": "11XFLEXPOOL-TRDF",
+        "control_area": "10YDE-EON------1",
+        "tso": "10XDE-EON-NETZ-C",
+        "tso_mp_id": "9900000000011"
+      },
+      "next_route": null,
+      "auctions": [
+        {
+          "auction": "da",
+          "bought_mwh": 178.92,
+          "sold_mwh": 157.48,
+          "pnl": 7708.23,
+          "filled": 42,
+          "orders": 42
+        }
+      ],
+      "capacity_eur": 3196.5
+    },
+    {
+      "pool": "sued",
+      "name": "Pool S\u00fcd",
+      "bought_mwh": 54.43,
+      "sold_mwh": 47.9,
+      "pnl": 2338.9,
+      "filled": 34,
+      "orders": 34,
+      "route": {
+        "sender": "11XFLEXPOOL-ESS5",
+        "balance_group": "11XFLEXPOOLSUEDG",
+        "counterparty": "11XFLEXPOOL-TRDF",
+        "control_area": "10YDE-EON------1",
+        "tso": "10XDE-EON-NETZ-C",
+        "tso_mp_id": "9900000000011"
+      },
+      "next_route": null,
+      "auctions": [
+        {
+          "auction": "da",
+          "bought_mwh": 54.43,
+          "sold_mwh": 47.9,
+          "pnl": 2338.9,
+          "filled": 34,
+          "orders": 34
+        }
+      ],
+      "capacity_eur": null
+    }
+  ],
+  "ida1": {
+    "gate": "2025-10-01T13:00:00Z",
+    "state": "open",
+    "reason": null,
+    "issued_at": "2025-10-01T10:57:00Z",
+    "min_gain_eur": 50,
+    "pools": [
+      {
+        "pool": "nord",
+        "name": "Pool Nord",
+        "orders": 25,
+        "mwh": 158.45,
+        "gain": {
+          "expected": 548.35,
+          "p10": 211.92,
+          "p90": 953.55
+        },
+        "kept": false
+      },
+      {
+        "pool": "sued",
+        "name": "Pool S\u00fcd",
+        "orders": 24,
+        "mwh": 59.55,
+        "gain": {
+          "expected": 219.12,
+          "p10": 123.76,
+          "p90": 300.78
+        },
+        "kept": false
+      }
+    ],
+    "checks": [
+      {
+        "id": "order-size",
+        "passed": true,
+        "value": 45.8,
+        "limit": null,
+        "detail": null
+      },
+      {
+        "id": "day-buy",
+        "passed": true,
+        "value": 37479.09,
+        "limit": null,
+        "detail": "day-ahead and IDA1 together"
+      },
+      {
+        "id": "price-limits",
+        "passed": true,
+        "value": 0.0,
+        "limit": 0.0,
+        "detail": "-9999 \u2026 9999 EUR/MWh"
+      },
+      {
+        "id": "units",
+        "passed": true,
+        "value": 0.0,
+        "limit": 0.0,
+        "detail": null
+      },
+      {
+        "id": "gate",
+        "passed": true,
+        "value": 7380.0,
+        "limit": 0.0,
+        "detail": "2025-10-01T13:00:00Z"
+      },
+      {
+        "id": "halt",
+        "passed": true,
+        "value": 0.0,
+        "limit": 0.0,
+        "detail": null
+      }
+    ],
+    "can_release": true,
+    "release": null,
+    "published": false
+  },
+  "balancing": {
+    "state": "closed",
+    "reason": null,
+    "fcr_gate": "2025-10-01T06:00:00Z",
+    "afrr_gate": "2025-10-01T07:00:00Z",
+    "fcr_open": false,
+    "afrr_open": false,
+    "decided_at": "2025-10-01T05:00:00Z",
+    "issued_at": "2025-10-01T05:00:00Z",
+    "pools": [
+      {
+        "pool": "nord",
+        "name": "Pool Nord",
+        "group_mw": 45.0,
+        "direction_mw": 25.0,
+        "fcr_cap_mw": 25.0,
+        "expected_eur": 4857.79,
+        "awarded_eur": 3196.5,
+        "blocks": [
+          {
+            "start": "2025-10-01T22:00:00Z",
+            "end": "2025-10-02T02:00:00Z",
+            "bids": [
+              {
+                "product": "afrr-pos",
+                "mw": 24.0,
+                "price": "28.82",
+                "cost": 0.81,
+                "share": 0.68,
+                "expected_eur": 469.35,
+                "energy_price": "97.85",
+                "withdrawn": false,
+                "award": {
+                  "clearing": 26.92,
+                  "awarded": false,
+                  "paid": null,
+                  "revenue_eur": 0.0
+                }
+              },
+              {
+                "product": "afrr-neg",
+                "mw": 24.0,
+                "price": "26.23",
+                "cost": 3.39,
+                "share": 0.75,
+                "expected_eur": 472.14,
+                "energy_price": "85.53",
+                "withdrawn": false,
+                "award": {
+                  "clearing": 25.61,
+                  "awarded": false,
+                  "paid": null,
+                  "revenue_eur": 0.0
+                }
+              }
+            ]
+          },
+          {
+            "start": "2025-10-02T02:00:00Z",
+            "end": "2025-10-02T06:00:00Z",
+            "bids": [
+              {
+                "product": "fcr",
+                "mw": 17.0,
+                "price": "8.06",
+                "cost": 8.05,
+                "share": 1.0,
+                "expected_eur": 702.74,
+                "energy_price": null,
+                "withdrawn": false,
+                "award": {
+                  "clearing": 60.7,
+                  "awarded": true,
+                  "paid": 60.7,
+                  "revenue_eur": 1031.9
+                }
+              },
+              {
+                "product": "afrr-pos",
+                "mw": 7.0,
+                "price": "24.93",
+                "cost": 0.9,
+                "share": 0.86,
+                "expected_eur": 149.58,
+                "energy_price": "128.8",
+                "withdrawn": false,
+                "award": {
+                  "clearing": 23.89,
+                  "awarded": false,
+                  "paid": null,
+                  "revenue_eur": 0.0
+                }
+              },
+              {
+                "product": "afrr-neg",
+                "mw": 7.0,
+                "price": "36.76",
+                "cost": 27.83,
+                "share": 0.32,
+                "expected_eur": 82.71,
+                "energy_price": "85.77",
+                "withdrawn": false,
+                "award": {
+                  "clearing": 21.29,
+                  "awarded": false,
+                  "paid": null,
+                  "revenue_eur": 0.0
+                }
+              }
+            ]
+          },
+          {
+            "start": "2025-10-02T06:00:00Z",
+            "end": "2025-10-02T10:00:00Z",
+            "bids": [
+              {
+                "product": "afrr-neg",
+                "mw": 24.0,
+                "price": "28.91",
+                "cost": 0.6,
+                "share": 0.71,
+                "expected_eur": 495.6,
+                "energy_price": "66.14",
+                "withdrawn": false,
+                "award": {
+                  "clearing": 35.15,
+                  "awarded": true,
+                  "paid": 28.91,
+                  "revenue_eur": 693.84
+                }
+              }
+            ]
+          },
+          {
+            "start": "2025-10-02T10:00:00Z",
+            "end": "2025-10-02T14:00:00Z",
+            "bids": [
+              {
+                "product": "fcr",
+                "mw": 14.0,
+                "price": "19.32",
+                "cost": 19.32,
+                "share": 1.0,
+                "expected_eur": 576.05,
+                "energy_price": null,
+                "withdrawn": false,
+                "award": {
+                  "clearing": 63.86,
+                  "awarded": true,
+                  "paid": 63.86,
+                  "revenue_eur": 894.04
+                }
+              },
+              {
+                "product": "afrr-pos",
+                "mw": 10.0,
+                "price": "33.65",
+                "cost": 18.54,
+                "share": 0.64,
+                "expected_eur": 216.32,
+                "energy_price": "83.04",
+                "withdrawn": false,
+                "award": {
+                  "clearing": 29.85,
+                  "awarded": false,
+                  "paid": null,
+                  "revenue_eur": 0.0
+                }
+              },
+              {
+                "product": "afrr-neg",
+                "mw": 7.0,
+                "price": "50.53",
+                "cost": 40.63,
+                "share": 0.32,
+                "expected_eur": 113.69,
+                "energy_price": "49.82",
+                "withdrawn": false,
+                "award": {
+                  "clearing": 49.06,
+                  "awarded": false,
+                  "paid": null,
+                  "revenue_eur": 0.0
+                }
+              }
+            ]
+          },
+          {
+            "start": "2025-10-02T14:00:00Z",
+            "end": "2025-10-02T18:00:00Z",
+            "bids": [
+              {
+                "product": "afrr-pos",
+                "mw": 25.0,
+                "price": "55.57",
+                "cost": 25.14,
+                "share": 0.43,
+                "expected_eur": 595.39,
+                "energy_price": "132.95",
+                "withdrawn": false,
+                "award": {
+                  "clearing": 33.52,
+                  "awarded": false,
+                  "paid": null,
+                  "revenue_eur": 0.0
+                }
+              }
+            ]
+          },
+          {
+            "start": "2025-10-02T18:00:00Z",
+            "end": "2025-10-02T22:00:00Z",
+            "bids": [
+              {
+                "product": "afrr-pos",
+                "mw": 24.0,
+                "price": "37.86",
+                "cost": 25.48,
+                "share": 0.61,
+                "expected_eur": 551.67,
+                "energy_price": "132.95",
+                "withdrawn": false,
+                "award": {
+                  "clearing": 28.91,
+                  "awarded": false,
+                  "paid": null,
+                  "revenue_eur": 0.0
+                }
+              },
+              {
+                "product": "afrr-neg",
+                "mw": 24.0,
+                "price": "24.03",
+                "cost": 0.58,
+                "share": 0.75,
+                "expected_eur": 432.54,
+                "energy_price": "94.57",
+                "withdrawn": false,
+                "award": {
+                  "clearing": 24.2,
+                  "awarded": true,
+                  "paid": 24.03,
+                  "revenue_eur": 576.72
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "skipped": [
+      {
+        "pool": "sued",
+        "name": "Pool S\u00fcd",
+        "reason": "n-minus-1"
+      }
+    ],
+    "checks": [],
+    "can_release": false,
+    "expected_eur": 4857.79,
+    "awarded_eur": 3196.5,
+    "release": {
+      "by": "local@127.0.0.1",
+      "at": "2025-10-01T05:00:00Z",
+      "digest": "49a0b3debfe94250af11f5d8fe104ce98c7eb4d3296a8990c3af2ea5e5ecc22c",
+      "families": ["fcr", "afrr"],
+      "withdrawn": []
+    }
+  }
+}

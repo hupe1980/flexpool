@@ -3,8 +3,7 @@ title = "Delivery"
 description = "Did each pool deliver what was traded? The Fahrplan against the batteries' measured power, quarter by quarter, the deviation and its value, and an alarm when a pool is off."
 +++
 
-A balance-responsible party pays for every quarter hour its balance group is out of balance. flexpool
-puts the traded schedule next to what the batteries actually did — the quarter it happens, while an
+flexpool puts the traded schedule next to what the batteries did, quarter by quarter, while an
 intraday trade can still close the gap.
 
 ## In the desk
@@ -26,6 +25,12 @@ batteries' mean power (feed-in positive). Only good measurements count. A batter
 nothing is neither zero nor delivered: the measured batteries are compared with *their* share of the
 schedule, and the quarter says how much of the pool was measured. A gap in measurement is a reason
 to look, not a number to settle.
+
+**aFRR is part of the schedule.** The aFRR energy the [real-time core](@/realtime.md) reports as
+accepted counts as scheduled: deviation = measured − Fahrplan − accepted aFRR, each at the measured
+share. Delivery beyond the acceptance channel is deviation. Only verified, newer reports for known
+reserve groups count. aFRR delivered in the running quarter is expected, never counted as
+impairment or proposed for buy-back.
 
 ## The alarm
 
@@ -49,6 +54,9 @@ from  = "2025-10-02T18:45:00+02:00"
 to    = "2025-10-02T19:30:00+02:00"
 ```
 
+A sandbox battery also delivers the aFRR the core reports as delivered, by its share of the reserve
+group's rated power.
+
 Release in *Book*, advance the clock into the evening — at 18:46 *Now* already names Kiel and proposes
 what to buy back ([Imbalance](@/imbalance.md)) — (`n` or
 `POST /api/v1/sandbox/clock/advance {"to":"2025-10-02T19:15:00+02:00"}`): Pool Nord is about 7.5 MWh
@@ -61,5 +69,5 @@ setpoint.
 curl -s localhost:8380/api/v1/book/day-ahead/delivery | jq '.pools[] | {name, short_mwh, value_eur}'
 ```
 
-Per pool and completed unit: `scheduled_mw`, `measured_mw`, `share`, `deviation_mwh`, `price`, and the
-totals. `404` when nothing was traded, `425` before the prices are published.
+Per pool and completed unit: `scheduled_mw`, `measured_mw`, `share`, `deviation_mwh`, `price`, `afrr_mwh` (accepted aFRR,
+`null` without a report), and the totals. `404` when nothing was traded, `425` before the prices are published.

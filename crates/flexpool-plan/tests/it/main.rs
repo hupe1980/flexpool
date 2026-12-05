@@ -134,7 +134,7 @@ fn sr_004_limits_hold_at_any_price() {
                 ..POOL
             },
         ] {
-            let p = plan(&storage, &wild, &starts, 0.25, risk, &market).unwrap();
+            let p = plan(&storage, &wild, &starts, 0.25, risk, &market, None).unwrap();
             check_limits(&p, &storage);
             for o in &p.orders {
                 let limit: f64 = o.limit.try_into().unwrap();
@@ -186,9 +186,9 @@ fn sc_002_risk_trades_expectation_for_the_tail() {
     let r = replay_with("2025-10-02", 28);
     let (f, _, s, market) = inputs(&r, date!(2025 - 10 - 02), datetime!(2025-10-01 08:00 UTC));
     let st = starts(&f);
-    let n = plan(&POOL, &s, &st, 0.25, Risk::Neutral, &market).unwrap();
-    let b = plan(&POOL, &s, &st, 0.25, Risk::Balanced, &market).unwrap();
-    let c = plan(&POOL, &s, &st, 0.25, Risk::Cautious, &market).unwrap();
+    let n = plan(&POOL, &s, &st, 0.25, Risk::Neutral, &market, None).unwrap();
+    let b = plan(&POOL, &s, &st, 0.25, Risk::Balanced, &market, None).unwrap();
+    let c = plan(&POOL, &s, &st, 0.25, Risk::Cautious, &market, None).unwrap();
     eprintln!(
         "neutral {:?}\nbalanced {:?}\ncautious {:?}",
         n.revenue, b.revenue, c.revenue
@@ -220,7 +220,7 @@ fn sc_003_paper_result_is_bounded_by_perfect_foresight() {
     let day = date!(2025 - 10 - 02);
     let (f, _, s, market) = inputs(&r, day, datetime!(2025-10-01 10:00 UTC));
     let st = starts(&f);
-    let p = plan(&POOL, &s, &st, 0.25, Risk::Balanced, &market).unwrap();
+    let p = plan(&POOL, &s, &st, 0.25, Risk::Balanced, &market, None).unwrap();
     let d = BusinessDay::new(day).unwrap();
     let after = r.series().at(datetime!(2025-10-01 11:00 UTC));
     let prices: Vec<f64> = after
@@ -229,7 +229,7 @@ fn sc_003_paper_result_is_bounded_by_perfect_foresight() {
         .map(|o| o.value.value().try_into().unwrap())
         .collect();
     assert_eq!(prices.len(), 96);
-    let o = evaluate(&p, &POOL, &st, &prices, 0.25).unwrap();
+    let o = evaluate(&p, &POOL, &st, &prices, 0.25, None).unwrap();
     eprintln!(
         "paper {:.0} perfect {:.0} capture {:?}",
         o.paper, o.perfect, o.capture
@@ -256,7 +256,7 @@ fn a_flat_forecast_leaves_the_storage_idle() {
     };
     let market = Market::from_rules(&RuleBook::bundled().unwrap(), day.date()).unwrap();
     let s = draw(&f, 0.9, 1, market.lo, market.hi);
-    let p = plan(&POOL, &s, &starts(&f), 0.25, Risk::Neutral, &market).unwrap();
+    let p = plan(&POOL, &s, &starts(&f), 0.25, Risk::Neutral, &market, None).unwrap();
     assert!(p.idle && p.orders.is_empty(), "{:?}", p.orders);
 }
 
@@ -265,7 +265,7 @@ fn a_flat_forecast_leaves_the_storage_idle() {
 fn dst_days_have_their_own_length() {
     let r = replay_with("2025-10-26", 28);
     let (f, _, s, market) = inputs(&r, date!(2025 - 10 - 26), datetime!(2025-10-25 08:00 UTC));
-    let p = plan(&POOL, &s, &starts(&f), 0.25, Risk::Balanced, &market).unwrap();
+    let p = plan(&POOL, &s, &starts(&f), 0.25, Risk::Balanced, &market, None).unwrap();
     assert_eq!(p.steps.len(), 100);
     check_limits(&p, &POOL);
 }
@@ -280,8 +280,26 @@ fn sr_003_plans_never_look_ahead() {
     let (fa, ra, sa, market) = inputs(&with_day, day, at);
     let (fb, rb, sb, _) = inputs(&without, day, at);
     assert_eq!((fa.clone(), ra), (fb, rb));
-    let a = plan(&POOL, &sa, &starts(&fa), 0.25, Risk::Balanced, &market).unwrap();
-    let b = plan(&POOL, &sb, &starts(&fa), 0.25, Risk::Balanced, &market).unwrap();
+    let a = plan(
+        &POOL,
+        &sa,
+        &starts(&fa),
+        0.25,
+        Risk::Balanced,
+        &market,
+        None,
+    )
+    .unwrap();
+    let b = plan(
+        &POOL,
+        &sb,
+        &starts(&fa),
+        0.25,
+        Risk::Balanced,
+        &market,
+        None,
+    )
+    .unwrap();
     assert_eq!(a, b);
 }
 
@@ -292,7 +310,7 @@ fn sc_001_a_plan_takes_under_a_second() {
     let started = std::time::Instant::now();
     let (f, _, s, market) = inputs(&r, date!(2025 - 10 - 02), datetime!(2025-10-01 08:00 UTC));
     let mid = started.elapsed();
-    let _ = plan(&POOL, &s, &starts(&f), 0.25, Risk::Cautious, &market).unwrap();
+    let _ = plan(&POOL, &s, &starts(&f), 0.25, Risk::Cautious, &market, None).unwrap();
     let took = started.elapsed();
     eprintln!("inputs {mid:?}");
     eprintln!("plan took {took:?}");
@@ -317,7 +335,7 @@ fn backtest_captures_most_of_perfect_foresight() {
         let market = Market::from_rules(&rules, day).unwrap();
         let s = draw(&f, rho, u64::try_from(back).unwrap(), market.lo, market.hi);
         let hours = f64::from(minutes) / 60.0;
-        let p = plan(&POOL, &s, &starts(&f), hours, Risk::Balanced, &market).unwrap();
+        let p = plan(&POOL, &s, &starts(&f), hours, Risk::Balanced, &market, None).unwrap();
         let prices: Vec<f64> = r
             .series()
             .at(gate + time::Duration::days(2))
@@ -325,7 +343,7 @@ fn backtest_captures_most_of_perfect_foresight() {
             .into_iter()
             .map(|o| o.value.value().try_into().unwrap())
             .collect();
-        let o = evaluate(&p, &POOL, &starts(&f), &prices, hours).unwrap();
+        let o = evaluate(&p, &POOL, &starts(&f), &prices, hours, None).unwrap();
         paper += o.paper;
         perfect += o.perfect;
     }
@@ -334,4 +352,180 @@ fn backtest_captures_most_of_perfect_foresight() {
         paper / perfect
     );
     assert!(paper / perfect >= 0.85, "capture {}", paper / perfect);
+}
+
+// ── 031: balancing reserve ────────────────────────────────────────────────
+
+fn blocks_of(f: &Forecast) -> Vec<usize> {
+    let day = BusinessDay::new(f.day).unwrap();
+    let starts = flexpool_sim::synthetic::blocks(&day);
+    f.intervals
+        .iter()
+        .map(|i| starts.iter().rposition(|s| *s <= i.start).unwrap())
+        .collect()
+}
+
+fn held(r: [f64; 3], blocks: usize) -> Vec<[f64; 3]> {
+    vec![r; blocks]
+}
+
+/// 031-balancing-bids/SR-003, SC-002: whatever the prices and the reserve, the schedule keeps
+/// the power headroom in both directions and the endurance energy in every unit.
+#[test]
+fn sr_003_a_held_reserve_is_kept_at_any_prices() {
+    use flexpool_plan::{AFRR_NEG, AFRR_POS, FCR, Reserve, ReserveKind, solve_with};
+    let day = date!(2025 - 10 - 02);
+    let r = replay_with("2025-10-02", 30);
+    let (f, _, s, _) = inputs(&r, day, datetime!(2025-10-01 07:00 +02:00));
+    let block = blocks_of(&f);
+    let mut seed = 7_u64;
+    for case in 0..12 {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        #[expect(clippy::cast_precision_loss, reason = "test values")]
+        let scale = 1.0 + (seed >> 60) as f64;
+        let prices: Vec<Vec<f64>> = s[..20]
+            .iter()
+            .map(|p| p.iter().map(|v| v * scale - 40.0).collect())
+            .collect();
+        let mw = [
+            (case % 4) as f64 * 3.0,
+            (case % 3) as f64 * 4.0,
+            (case % 5) as f64 * 2.0,
+        ];
+        let reserve = Reserve {
+            block: block.clone(),
+            endurance_h: [0.25, 1.0, 1.0],
+            kind: ReserveKind::Hold(held(mw, 6)),
+        };
+        let out = solve_with(&POOL, &prices, 0.25, 0.5, Some(&reserve)).unwrap();
+        let sch = &out.schedule;
+        let eta = POOL.round_trip.sqrt();
+        for t in 0..sch.charge.len() {
+            let net = sch.discharge[t] - sch.charge[t];
+            assert!(
+                net + mw[FCR] + mw[AFRR_POS] <= POOL.power_mw + 1e-6,
+                "case {case} t {t}"
+            );
+            assert!(
+                -net + mw[FCR] + mw[AFRR_NEG] <= POOL.power_mw + 1e-6,
+                "case {case} t {t}"
+            );
+            let up = (0.25 * mw[FCR] + mw[AFRR_POS]) / eta;
+            let down = (0.25 * mw[FCR] + mw[AFRR_NEG]) * eta;
+            assert!(
+                sch.soc[t] >= SOC_MIN * POOL.energy_mwh + up - 0.1,
+                "case {case} t {t}"
+            );
+            assert!(
+                sch.soc[t] <= SOC_MAX * POOL.energy_mwh - down + 0.1,
+                "case {case} t {t}"
+            );
+        }
+    }
+}
+
+/// 031 R1: the dual of a held reserve is what it costs the energy plan — never negative, and more
+/// reserve costs at least as much per MW.
+#[test]
+fn the_opportunity_cost_grows_with_the_reserve() {
+    use flexpool_plan::{FCR, Reserve, ReserveKind, solve_with};
+    let day = date!(2025 - 10 - 02);
+    let r = replay_with("2025-10-02", 30);
+    let (f, _, s, _) = inputs(&r, day, datetime!(2025-10-01 07:00 +02:00));
+    let cost = |mw: f64| {
+        let reserve = Reserve {
+            block: blocks_of(&f),
+            endurance_h: [0.25, 1.0, 1.0],
+            kind: ReserveKind::Hold(held([mw, 0.0, 0.0], 6)),
+        };
+        solve_with(&POOL, &s, 0.25, 0.0, Some(&reserve))
+            .unwrap()
+            .cost
+    };
+    let (small, large) = (cost(2.0), cost(24.0));
+    for b in 0..6 {
+        assert!(small[b][FCR] >= -1e-6, "{small:?}");
+        assert!(large[b][FCR] + 1e-6 >= small[b][FCR], "{small:?} {large:?}");
+    }
+    assert!(large.iter().any(|c| c[FCR] > 1.0), "{large:?}");
+}
+
+/// 031 FR-004/FR-005: whole MW within the caps and N-1, prices never below the cost, aFRR energy
+/// prices from the water values, nothing offered when capacity is worth nothing.
+#[test]
+fn balancing_bids_are_whole_mw_within_the_offer_and_priced_from_their_cost() {
+    use flexpool_plan::{AFRR_NEG, AFRR_POS, Capacity, FCR, Offer, Tender, propose};
+    use flexpool_rules::Pricing;
+    use rust_decimal::prelude::ToPrimitive;
+    let day = date!(2025 - 10 - 02);
+    let rules = RuleBook::bundled().unwrap();
+    let r = replay_with("2025-10-02", 30);
+    let (f, _, s, _) = inputs(&r, day, datetime!(2025-10-01 07:00 +02:00));
+    let block = blocks_of(&f);
+    let tender = Tender {
+        volume: rules
+            .granularity("balancing.volume-granularity", day)
+            .unwrap()
+            .0,
+        price: rules
+            .granularity("balancing.price-granularity", day)
+            .unwrap()
+            .0,
+        pricing: [Pricing::PayAsCleared, Pricing::PayAsBid, Pricing::PayAsBid],
+        energy: (-15_000.0, 15_000.0),
+    };
+    let offer = Offer {
+        cap: [8.5, 30.0, 30.0],
+        direction: 12.5,
+        endurance_h: [0.25, 1.0, 1.0],
+    };
+    let rich = Capacity {
+        history: vec![
+            [
+                vec![150.0, 200.0, 250.0],
+                vec![120.0, 180.0],
+                vec![90.0, 140.0]
+            ];
+            6
+        ],
+    };
+    let p = propose(
+        &POOL,
+        &s,
+        0.25,
+        Risk::Balanced,
+        &block,
+        &offer,
+        &rich,
+        &tender,
+    )
+    .unwrap();
+    assert!(!p.bids.is_empty());
+    for b in &p.bids {
+        let mw = b.mw.to_f64().unwrap();
+        assert_eq!(mw.fract(), 0.0, "{b:?}");
+        assert!(mw >= 1.0 && mw <= offer.cap[b.product], "{b:?}");
+        assert!(b.price.to_f64().unwrap() + 1e-9 >= b.cost, "{b:?}");
+        assert_eq!(b.energy.is_some(), b.product != FCR, "{b:?}");
+    }
+    for h in &p.held {
+        assert!(h[FCR] + h[AFRR_POS] <= offer.direction + 1e-9, "{h:?}");
+        assert!(h[FCR] + h[AFRR_NEG] <= offer.direction + 1e-9, "{h:?}");
+    }
+    assert!(p.expected() > 0.0);
+    let worthless = Capacity {
+        history: vec![[vec![0.0], vec![0.0], vec![0.0]]; 6],
+    };
+    let none = propose(
+        &POOL,
+        &s,
+        0.25,
+        Risk::Balanced,
+        &block,
+        &offer,
+        &worthless,
+        &tender,
+    )
+    .unwrap();
+    assert!(none.bids.is_empty(), "{:?}", none.bids);
 }

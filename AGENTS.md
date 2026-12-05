@@ -14,8 +14,11 @@ agent may read and explain them, never make one.
 | `crates/flexpool-files` | Bounded, contained reads of the portfolio, scenarios and the alarm journal |
 | `crates/flexpool-service` | The HTTP shell: configuration, authentication, limits, problem documents, W3C Trace Context |
 | `crates/flexpool` | The offline command line. It never links the daemon (`check-layering`) |
-| `services/flexpoold` | The daemon: REST (`openapi/flexpoold.json`), MCP (`/mcp`), signed webhooks, the event catalogue (`src/events.rs`), the stack's documents (`src/profiles/`), the flexibility market (`src/market/`), its journal outbox (`src/outbox.rs`), erasure (`src/erasure.rs`) |
-| `desk/` | The operator desk (React, TypeScript, Playwright) |
+| `services/flexpoold` | The daemon: REST (`schemas/openapi/flexpoold.json`), MCP (`/mcp`), signed webhooks, the event catalogue (`src/events.rs`), the stack's documents (`src/profiles/`), the flexibility market (`src/market/`), its journal outbox (`src/outbox.rs`), erasure (`src/erasure.rs`) |
+| `web/desk/` | The operator desk (React, TypeScript, Playwright) |
+| `schemas/openapi/` | The daemon's OpenAPI document, generated (`just openapi`) |
+| `deploy/` | `compose.yaml` (the demo stack) and the Dockerfile, one final stage per daemon |
+| `examples/` | Demo data: `portfolios/demo`, `portfolios/edge`, `scenarios/demo.toml` |
 | `rules/` | Dated market and alarm rules, each citing its source |
 | `site/` | The Zola site; event schemas under `site/static/schemas/events/v1/` |
 
@@ -24,7 +27,7 @@ agent may read and explain them, never make one.
 ```sh
 just ci                  # the gate: fmt, clippy -D warnings, tests, guards, deny, docs, site, OpenAPI drift, desk
 cargo test --workspace   # Rust tests only
-just openapi             # rewrite openapi/flexpoold.json after changing a route
+just openapi             # rewrite schemas/openapi/flexpoold.json after changing a route
 cargo xtask check-all    # the repository guards
 ```
 
@@ -63,5 +66,5 @@ The `profiles` tests run the umbrella's `contracts/check.py` when `../open-utili
   Never rewrite, truncate or "fix" a record or a spooled event.
 - **Dated rule packs** (`rules/*.toml`). They are legal and market data with validity dates; a
   new edition is a new entry, never an edit to a published one.
-- **The portfolio files** (`portfolio.toml`, `assets.csv`): reviewed operator data.
+- **The portfolio files** (`portfolio.toml`, `assets.csv`, under `examples/portfolios/`): reviewed operator data.
 - **Commits, tags and releases.** Prepare them; a person lands them.

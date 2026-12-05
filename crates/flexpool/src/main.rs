@@ -260,6 +260,13 @@ fn scenario_check(path: &Path, portfolio_dir: Option<&Path>) -> ExitCode {
         };
         println!("  {} fault(s){note}", s.faults.len());
     }
+    for g in &s.tso_gaps {
+        println!(
+            "  the TSO's aFRR setpoint for {} is missing for {} s",
+            g.group,
+            g.to - g.from
+        );
+    }
     if let Some(d) = &s.dso {
         println!(
             "  a grid operator asks {} for {} to {} kW in ISPs {}–{} at {}",

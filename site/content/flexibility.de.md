@@ -41,9 +41,8 @@ id,kind,technical_unit,owner,rated_kw,energy_kwh,malo,sr_id,tr_id,congestion_poi
 home-nord-00000-bat,battery,homes-nord,haushalte,8,5.8,50000000063,,,ea1.2026-11.netz-nord.example:cp-hh-nord
 ```
 
-Eine Entity-Address ist `ean.<18 Ziffern>` oder `ea1.<jjjj-mm>.<domain>:<id>`. Heute bietet
-flexpool aus Batteriespeichern an; andere Anlagenarten folgen, sobald die Planung ihnen einen
-Fahrplan gibt.
+Eine Entity-Address ist `ean.<18 Ziffern>` oder `ea1.<jjjj-mm>.<domain>:<id>`. Angeboten werden
+nur Batteriespeicher.
 
 ## Von der Anfrage zum Angebot
 
@@ -52,8 +51,7 @@ baut das Angebot sofort und deterministisch und hält es als **Entwurf**:
 
 1. **Einheiten.** Jeder Speicher hinter dem Engpasspunkt wird zu einer Energiehülle für den
    Tag der Anfrage: von −Nennleistung (Entladen) bis +Nennleistung (Laden), nie unter leer,
-   nie über voll, halb voll zu Beginn. Den Ladestand einer künftigen Viertelstunde kennt
-   niemand, also tut das Angebot nicht so.
+   nie über voll, halb voll zu Beginn.
 2. **Spielraum.** Die Hüllen werden zur Hülle des Pools summiert
    (`flexibility::pool::aggregate`); ihr Spielraum sagt je ISP, wie weit der Pool von seinem
    Plan abweichen darf.
@@ -110,17 +108,13 @@ markets        = "netz-nord.example=https://market.netz-nord.example/api/v1/even
 market_secrets = "netz-nord.example=whsec_…"
 ```
 
-Angebot und D-Prognose gehen an den Markt, dessen Domain der Empfänger des Dokuments ist — bei fms
-`fmsd market` unter `POST /api/v1/events` —, signiert mit dem Geheimnis dieses Markts. Ein Dokument
-für einen Netzbetreiber ohne Markt wird mit `409` abgelehnt, bevor etwas festgehalten ist; die
-Antwort nennt die Domain und die zu setzenden Schlüssel, das Angebot bleibt Entwurf. *Flexibilität*
-weiß es, bevor jemand klickt: Ein Entwurf für einen solchen Netzbetreiber zeigt statt *Angebot
-senden* die zu setzenden Schlüssel, und jede Zeile unter *Versand* nennt den Markt, an den sie ging
-(`recipient` und `market_configured` am Angebot, `audience` und `operator` an der Zustellung). `check-config`
-lehnt einen Markt ohne Geheimnis, ein Geheimnis ohne Markt, zwei Märkte mit derselben URL oder
-demselben Geheimnis und eine Domain ab, die keine UFTP-Domain ist. Löschbestätigungen haben eigene
-Empfänger (`erasure.webhooks`), Alarme ihre (`alarms.webhooks`): Kein Empfänger sieht ein Ereignis,
-das nicht für ihn ist.
+Angebot und D-Prognose gehen nur an den Markt, dessen Domain der Empfänger des Dokuments ist (bei
+fms `fmsd market` unter `POST /api/v1/events`), signiert mit dem Geheimnis dieses Markts. Ein
+Dokument für einen Netzbetreiber ohne Markt wird mit `409` abgelehnt, bevor etwas festgehalten ist;
+*Flexibilität* zeigt dann statt *Angebot senden* die fehlenden Schlüssel. `check-config` lehnt einen
+Markt ohne Geheimnis (und umgekehrt), geteilte URLs oder Geheimnisse und eine Domain ab, die keine
+UFTP-Domain ist. Löschbestätigungen (`erasure.webhooks`) und Alarme (`alarms.webhooks`) haben eigene
+Empfänger.
 
 ## Zugestellt, wie festgehalten
 

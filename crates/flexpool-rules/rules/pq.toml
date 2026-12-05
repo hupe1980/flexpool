@@ -1,0 +1,115 @@
+# The prequalification operating test ("double-peak curve") and the storage it asks for, from the
+# German TSOs' PQ conditions v1.05 of 05-July-2024. Bands are shares of the prequalifiable power
+# around the phase mean.
+
+[[rule]]
+id         = "pq.phase"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "2.3.2: each reservation and activation phase holds the power change and the stationary period (FCR 90 s + 13.5 min, aFRR 5 + 10 min); 15 minutes each"
+seconds    = 900
+
+[[rule]]
+id         = "pq.fcr.power-change"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "2.3.2: FCR's power change period ends when the setpoint is first reached, at most 30 seconds after the setpoint change"
+seconds    = 30
+
+[[rule]]
+id         = "pq.fcr.transient"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "2.3.2: FCR's transient period ends 90 seconds after the setpoint change; the phase mean is over transient and stationary period"
+seconds    = 90
+
+[[rule]]
+id         = "pq.fcr.deviation"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "2.3.2: FCR's test setpoint corresponds to a frequency deviation of +/- 200 mHz, written in Hz"
+share      = "0.2"
+
+[[rule]]
+id         = "pq.afrr.reaction"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "2.3.2: aFRR leaves the previous phase's mean for the last time at most 30 seconds after the setpoint change"
+seconds    = 30
+
+[[rule]]
+id         = "pq.afrr.power-change"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "2.3.2: aFRR's power change period ends 5 minutes after the setpoint change; the phase mean is over the stationary period"
+seconds    = 300
+
+[[rule]]
+id         = "pq.fcr.transient-allowed"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "Table 1: FCR transient period, allowed band +/- 20 %"
+share      = "0.2"
+
+[[rule]]
+id         = "pq.fcr.transient-acceptable"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "Table 1: FCR transient period, acceptable band +/- 30 %"
+share      = "0.3"
+
+[[rule]]
+id         = "pq.fcr.stationary-allowed"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "Table 1: FCR stationary period, allowed band +/- 10 %"
+share      = "0.1"
+
+[[rule]]
+id         = "pq.fcr.stationary-acceptable"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "Table 1: FCR stationary period, acceptable band +/- 20 %"
+share      = "0.2"
+
+[[rule]]
+id         = "pq.fcr.over-fulfilment"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "Table 1: in FCR's power change period over-fulfilment is limited to 30 % of the prequalifiable power"
+share      = "0.3"
+
+[[rule]]
+id         = "pq.afrr.allowed"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "Table 2: aFRR power change and stationary period, allowed band +/- 5 %"
+share      = "0.05"
+
+[[rule]]
+id         = "pq.afrr.acceptable"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "Table 2: aFRR power change and stationary period, acceptable band +/- 10 %"
+share      = "0.1"
+
+[[rule]]
+id         = "pq.allowed-share"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "2.3.4: at least 95 % of the values lie in the allowed band, at most 5 % in the acceptable band, none outside"
+share      = "0.95"
+
+[[rule]]
+id         = "pq.fcr.energy"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "3.1.5: usable energy per symmetric MW of FCR: alert 2 x 15 min + max(previous activation 2 x 0.5 x 15 min, lag 2 x 0.25 x 30 min) + reserve operation 2 x 5 min = 55 min (0.91 MWh)"
+seconds    = 3300
+
+[[rule]]
+id         = "pq.afrr.pq-energy"
+valid_from = "2024-07-05"
+source     = "regelleistung-pq"
+clause     = "2.7.1: the storage holds at least 15 minutes of the prequalifiable power per direction (beside 60 minutes of the marketable power, afrr.endurance)"
+seconds    = 900

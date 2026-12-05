@@ -26,7 +26,7 @@ keywords = "virtual power plant, VPP, aggregator, flexibility, battery storage, 
 
 # Every documentation page in reading order, for previous and next; the groups below list
 # the same pages for the sidebar.
-order = ["getting-started.md", "desk.md", "sandbox.md", "portfolio.md", "telemetry.md", "alarms.md", "forecast.md", "plan.md", "book.md", "delivery.md", "imbalance.md", "explanations.md", "controls.md", "flexibility.md", "events.md", "privacy.md", "api.md", "agents.md"]
+order = ["getting-started.md", "desk.md", "sandbox.md", "portfolio.md", "telemetry.md", "alarms.md", "forecast.md", "plan.md", "book.md", "pq.md", "delivery.md", "realtime.md", "imbalance.md", "explanations.md", "controls.md", "flexibility.md", "events.md", "privacy.md", "api.md", "agents.md"]
 
 # The documentation sidebar: groups in order, each with its pages (file names in `content/`).
 [[extra.nav]]
@@ -39,7 +39,7 @@ pages = ["portfolio.md", "telemetry.md", "alarms.md"]
 
 [[extra.nav]]
 key = "group_trading"
-pages = ["forecast.md", "plan.md", "book.md", "delivery.md", "imbalance.md", "explanations.md", "controls.md"]
+pages = ["forecast.md", "plan.md", "book.md", "pq.md", "delivery.md", "realtime.md", "imbalance.md", "explanations.md", "controls.md"]
 
 [[extra.nav]]
 key = "group_flex"

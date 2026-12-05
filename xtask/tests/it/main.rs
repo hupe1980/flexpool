@@ -164,6 +164,34 @@ fn layering_keeps_the_daemon_out_of_the_cli() {
     assert_eq!(lines, [2, 6]);
 }
 
+/// 033-afrr-loop/SR-004: the real-time core reaches no planner, not even through another crate.
+#[test]
+fn layering_keeps_the_planner_out_of_the_realtime_core() {
+    let core = "[package]\nname = \"flexrtd\"\n\n[dependencies]\nflexpool-rt = { workspace = true }\nflexpool-files = { workspace = true }\n";
+    let rt = "[dependencies]\nflexpool-core = { workspace = true }\n";
+    let files = "[dependencies]\nflexpool-sim = { workspace = true }\n";
+    let t = tree(&[
+        ("services/flexrtd/Cargo.toml", core),
+        ("crates/flexpool-rt/Cargo.toml", rt),
+        ("crates/flexpool-files/Cargo.toml", files),
+    ]);
+    assert!(xtask::layering::check(t.path()).is_empty());
+    let planner = "[dependencies]\nflexpool-sim = { workspace = true }\nflexpool-plan = { workspace = true }\n";
+    let t = tree(&[
+        ("services/flexrtd/Cargo.toml", core),
+        ("crates/flexpool-rt/Cargo.toml", rt),
+        ("crates/flexpool-files/Cargo.toml", planner),
+    ]);
+    let found = xtask::layering::check(t.path());
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].line, 6, "the first hop in flexrtd's manifest");
+    assert!(
+        found[0].message.contains("flexrtd → flexpool-files"),
+        "{}",
+        found[0].message
+    );
+}
+
 #[test]
 fn the_real_cli_links_no_daemon() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

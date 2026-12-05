@@ -7,13 +7,13 @@ interface  = "L4"                           # target; the matrix reports what it
 fills      = ["aggregator"]
 
 [contracts]
-openapi = "openapi/flexpoold.json"
+openapi = "schemas/openapi/flexpoold.json"
 event_schemas = [
   "site/static/schemas/events/v1/de.flexpool.alarm.raised.json",
   "site/static/schemas/events/v1/de.flexpool.alarm.cleared.json",
 ]
 mcp    = ["flexpoold", "/mcp"]
-images = "Dockerfile"
+images = "deploy/Dockerfile"
 
 [ports]
 rest        = ["flexpoold"]

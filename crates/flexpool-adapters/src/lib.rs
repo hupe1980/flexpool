@@ -7,7 +7,7 @@
 //!   out.
 //!
 //! Neither module has a code path that writes a register or sends a command (SR-001). Every
-//! connection reconnects (SunSpec with [`Backoff`], IEC 104 with the kit's own) and reports its state to the [`Hub`], which owns the
+//! connection reconnects (SunSpec with [`Backoff`], IEC 104 with the kit's own, jittered alike) and reports its state to the [`Hub`], which owns the
 //! bounded live [`flexpool_telemetry::Store`].
 
 mod backoff;

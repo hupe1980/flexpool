@@ -40,9 +40,8 @@ id,kind,technical_unit,owner,rated_kw,energy_kwh,malo,sr_id,tr_id,congestion_poi
 home-nord-00000-bat,battery,homes-nord,haushalte,8,5.8,50000000063,,,ea1.2026-11.netz-nord.example:cp-hh-nord
 ```
 
-An entity address is `ean.<18 digits>` or `ea1.<yyyy-mm>.<domain>:<id>`. Today flexpool
-offers from batteries; other kinds stay out until the planner hands over a schedule for
-them.
+An entity address is `ean.<18 digits>` or `ea1.<yyyy-mm>.<domain>:<id>`. Only batteries are
+offered.
 
 ## From a request to an offer
 
@@ -51,8 +50,7 @@ offer at once, deterministically, and keeps it as a **draft**:
 
 1. **Units.** Every battery behind the congestion point becomes an energy envelope for the
    request's day: from −rated (discharge) to +rated (charge), never below empty or above
-   full, starting half full. The state of charge at a future quarter hour is not known, so
-   the offer does not pretend to know it.
+   full, starting half full.
 2. **Headroom.** The envelopes are summed into the pool's envelope (`flexibility::pool::aggregate`),
    and its headroom says how far the pool may move from its plan in each ISP.
 3. **Target.** In each ISP the request marks `requested`, the offer takes the deviation inside
@@ -106,16 +104,12 @@ markets        = "netz-nord.example=https://market.netz-nord.example/api/v1/even
 market_secrets = "netz-nord.example=whsec_…"
 ```
 
-The offer and the D-Prognosis go to the market whose domain is the document's recipient — for fms,
-`fmsd market` at `POST /api/v1/events` — signed with that market's secret. A document for an
-operator without a market is refused with `409` before anything is recorded, naming the domain and
-the keys to set; the offer stays a draft. *Flexibility* knows before anyone clicks: a draft for such
-an operator shows those keys instead of *Send offer*, and every line under *Sent* names the market
-it went to (`recipient` and `market_configured` on an offer, `audience` and `operator` on a
-delivery). `check-config` refuses a market without a secret, a
-secret without a market, two markets sharing one URL or one secret, and a domain that is not a
-UFTP domain. Erasure confirmations have their own receivers (`erasure.webhooks`), and pages theirs
-(`alarms.webhooks`): no receiver sees an event that is not for it.
+The offer and the D-Prognosis go only to the market whose domain is the document's recipient (for
+fms, `fmsd market` at `POST /api/v1/events`), signed with that market's secret. A document for an
+operator without a market is refused with `409` before anything is recorded; *Flexibility* shows the
+missing keys instead of *Send offer*. `check-config` refuses a market without a secret (or the
+reverse), shared URLs or secrets, and a domain that is not a UFTP domain. Erasure confirmations
+(`erasure.webhooks`) and pages (`alarms.webhooks`) have their own receivers.
 
 ## Delivered exactly as recorded
 
