@@ -11,7 +11,7 @@ homepage.workspace = true
 documentation = "https://docs.rs/flexpool"
 keywords    = ["virtual-power-plant", "energy", "flexibility", "cli", "battery"]
 categories  = ["command-line-utilities", "science"]
-readme      = "../../README.md"
+readme      = "README.md"
 
 # Offline tools over the domain crates. The daemon is `flexpoold`; this binary never links it.
 [dependencies]
