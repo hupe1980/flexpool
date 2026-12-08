@@ -13,6 +13,7 @@ flexpool-core    = { workspace = true }
 flexpool-portfolio = { workspace = true }
 flexpool-rules   = { workspace = true }
 flexpool-service = { workspace = true }
+flexpool-events  = { workspace = true, features = ["envelope", "schema"] }
 flexpool-sim     = { workspace = true }
 flexpool-telemetry = { workspace = true }
 flexpool-adapters  = { workspace = true }

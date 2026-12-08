@@ -6,11 +6,12 @@ description = "flexpool is an open-source virtual power plant for aggregators: f
 seo_title = "flexpool · Open-source virtual power plant for aggregators"
 headline = "Flexibility you can explain."
 lede = "flexpool pools batteries, homes and depots, plans them against day-ahead prices, offers their flexibility to grid operators and proves what was delivered. Every number is exact, every decision has a reason, and every step can be replayed."
+reference = "The services are the reference implementation: run them as they are, or build your own on the published crates (flexpool-service, flexpool-events) and stay interchangeable by speaking the same contracts."
 demo_anchor = "with-docker-three-minutes"
 terminal_label = "Running the demo"
 terminal = """<span class="c">$</span> just demo
 <span class="c">$</span> curl -s localhost:8380/healthz
-{"status":"ok","version":"0.8.0","service":"flexpoold"}
+{"status":"ok","version":"0.9.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run examples/scenarios/demo.toml
 day       2025-10-02
 events
@@ -41,7 +42,7 @@ link = "@/telemetry.md"
 
 [[extra.features]]
 title = "Probabilistic forecasts"
-text = "Day-ahead price quantiles before the gate, scored honestly once prices are known. Bring your own model and see it ranked."
+text = "Nine day-ahead price deciles before the gate, scored on EnergyBench's protocol and by the bids each forecast makes. Bring your own model and see it ranked."
 link = "@/forecast.md"
 
 [[extra.features]]
@@ -112,8 +113,8 @@ alt = "The Book view during delivery: 76 released orders with their digest, posi
 [[extra.shots]]
 view = "timeline"
 title = "Timeline"
-text = "Day-ahead prices on one Berlin-time axis, the forecast fan beneath them, and every model scored over the last 14 days."
-alt = "The Timeline view: the day's prices as a step line inside the forecast's 50 % and 80 % bands, the gates as markers, and a table scoring three forecast models."
+text = "Day-ahead prices and their forecast fan on one Berlin-time axis, a pool's planned position, reserve headroom and state of charge beneath them with what-ifs on the same timeline, and every model scored over the last 14 days."
+alt = "The Timeline view: the day's prices inside the forecast's fan of central intervals with the gates as markers, below it Pool Nord's planned position on the same axis with what-if buttons, and a table scoring the forecast models."
 
 [[extra.shots]]
 view = "flex"

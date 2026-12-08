@@ -5,6 +5,11 @@ depots, plans them against day-ahead prices, offers their flexibility to grid op
 proves what was delivered. Every number is exact, every decision has a reason, and every step
 can be replayed.
 
+The services (`flexpoold`, `flexrtd`) are the reference implementation: run them as they are, or
+build your own on the published crates ([`flexpool-service`](crates/flexpool-service),
+[`flexpool-events`](crates/flexpool-events), the domain crates) and stay interchangeable by
+speaking the same contracts. [Build your own service](https://hupe1980.github.io/flexpool/custom-service/).
+
 [![crates.io](https://img.shields.io/crates/v/flexpool.svg)](https://crates.io/crates/flexpool)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#-license)
 [![Rust 1.100](https://img.shields.io/badge/rust-1.100-orange.svg)](rust-toolchain.toml)
@@ -71,7 +76,7 @@ nothing reaches a market until a person releases it. In German and English, ligh
 | 📋 | **Portfolio as code** | Owners, pools, technical units and assets in `portfolio.toml` and `assets.csv`, checked down to every MaLo check digit |
 | 📡 | **Telemetry** | Simulated in the sandbox, or read from SunSpec and IEC 60870-5-104 devices, read-only, with a quality on every value |
 | 🚨 | **Alarms** | One alarm per cause (ISA-18.2), acknowledged on a hash-chained journal, handed over between shifts, paged as signed CloudEvents |
-| 🔮 | **Forecast** | Day-ahead price quantiles, scored against published prices, with a place for your own model |
+| 🔮 | **Forecast** | Nine day-ahead price deciles per quarter hour, a median ensemble and your own model beside them, scored on EnergyBench's protocol (MAE, WIS, Elo) and by the bids each would have made |
 | 🧮 | **Plan** | Scenarios and a storage optimiser with a risk knob: a schedule, water values and protective orders per battery pool |
 | 📒 | **Book** | Pre-trade checks, a release a person makes, a kill switch, positions and the Fahrplan nomination for mako |
 | 🔋 | **Balancing reserve** | FCR and aFRR capacity bids chosen in the same storage model as the energy, priced from their opportunity cost, secured N-1, released by a person and kept free in every later plan |
@@ -79,7 +84,8 @@ nothing reaches a market until a person releases it. In German and English, ligh
 | 🔁 | **IDA1** | After the day-ahead results, the plan re-solved against them: per pool the change worth trading in the first intraday auction, checked on the position after it, released by a person and recomputable |
 | ⏱️ | **Real-time reserve** | `flexrtd`, a second service, follows the TSO's aFRR setpoint each second from a signed plan, ramps to 0 when it goes missing, keeps delivering without the planner, fails over in seconds and keeps the 1-second PQ archive (sandbox only) |
 | ⚡ | **Delivery** | The Fahrplan against measured power, the running quarter projected, and what to trade back |
-| 💬 | **Explanations** | *Why?* on every order from its facts, *What if …* for risk, reserve, order limit and cycle cost, and *Recompute* for any release from its journal record |
+| 💬 | **Explanations** | *Why?* on every order from its facts, *What if …* for risk, reserve, order limit and cycle cost on the real timeline, and *Recompute* for any release from its journal record |
+| 🧪 | **Sandbox** | A market day replayed on a test clock, synthetic or from ENTSO-E day-ahead prices (SDAC or EXAA), with faults to rehearse |
 | 🛡️ | **Trading controls** | Every control between plan and market with its values now, gaps first, fingerprinted into each release and downloadable as REMIT Art. 5a documentation |
 | 🤝 | **Flexibility market** | UFTP 3.1 requests become offers built from the units behind a congestion point, delivered exactly as recorded across restarts; every settlement is recomputed before it is accepted |
 | 🔌 | **Interfaces** | REST with OpenAPI 3.1, CloudEvents with published schemas, Standard Webhooks, read-only MCP tools, W3C Trace Context, OpenTelemetry traces over OTLP |
@@ -102,6 +108,7 @@ nothing reaches a market until a person releases it. In German and English, ligh
 | [flexpool-adapters](crates/flexpool-adapters) | Read-only SunSpec Modbus TCP and IEC 60870-5-104 sessions |
 | [flexpool-files](crates/flexpool-files) | Bounded, contained reads of the files an operator keeps |
 | [flexpool-service](crates/flexpool-service) | The HTTP shell: configuration, authentication, limits, problem documents, trace context |
+| [flexpool-events](crates/flexpool-events) | flexpool's CloudEvents: types, schemas, classification and the envelope |
 | [flexpoold](services/flexpoold) | The daemon: API, MCP, events, the flexibility market |
 | [flexrtd](services/flexrtd) | The real-time core: holds the plan, follows the TSO, records every second; no desk, no MCP (sandbox only) |
 | [flexpool](crates/flexpool) | The offline command line; it never links the daemon |

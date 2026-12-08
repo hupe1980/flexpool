@@ -18,6 +18,7 @@
   <meta name="theme-color" content="#0f766e" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="{{ here | safe }}">
+  <link rel="alternate" type="text/markdown" title="llms.txt" href="{{ get_url(path='llms.txt') }}">
   {%- if item and item.translations %}
   {%- for t in item.translations %}
   <link rel="alternate" hreflang="{{ t.lang }}" href="{{ t.permalink | safe }}">

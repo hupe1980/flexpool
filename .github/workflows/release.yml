@@ -1,6 +1,6 @@
 name: Release
 
-# A version tag (`v0.8.0`) publishes: the crates marked `publish = true` to crates.io through
+# A version tag (`v0.9.0`) publishes: the crates marked `publish = true` to crates.io through
 # Trusted Publishing (no stored token), the `flexpool`, `flexpoold` and `flexrtd` binaries, the REST
 # contract and checksums as a GitHub release, and the flexpoold image to GHCR.
 # A manual run rehearses every step that does not publish.

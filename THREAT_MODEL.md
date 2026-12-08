@@ -19,7 +19,7 @@ its own authentication, its signed journal and 1-second archive, the signed cond
 | SR-002 | Error responses are problem documents with a closed code and no internal detail; detail is logged with the request id | Control | `services/flexpoold/tests/it/main.rs` `sr_002_*` |
 | SR-003 | Body size, header size, header-read time, request time and in-flight requests are bounded | Control | `services/flexpoold/tests/it/main.rs` `sr_003_*` |
 | SR-004 | The compose file publishes the daemon on loopback only; the default listen address is loopback | Control | `deploy/compose.yaml`, `defaults_resolve_and_listen_is_loopback` |
-| SR-005 | Locked builds, dependency policy gate, actions pinned by commit, images by digest, non-root image without a shell | Control | `deny.toml`, `cargo xtask check-pins`, CI `image` job |
+| SR-005 | Locked builds, dependency policy gate, actions pinned by commit, images by digest, non-root image without a shell | Control | `deny.toml`, `cargo xtask check-pins`, CI `image` job; recorded `cargo deny` runs for the 0.9 train, cloudevents-kit and entsoe (`038`/`039`/`041` `security/records/`) |
 
 ## Sandbox and rules (`market-replay/`)
 
@@ -28,6 +28,9 @@ its own authentication, its signed journal and 1-second archive, the signed cond
 | Sandbox | Clock and replay routes exist only in scenario mode; scenario mode refuses a non-loopback address unless `sandbox.allow_remote = true`; every response is marked `x-flexpool-sandbox: true` | Control | `sr_001_*` in `services/flexpoold/tests/it/main.rs` |
 | Market data | Imports refuse gaps, duplicates, misaligned intervals and out-of-limit prices with line numbers; nothing is interpolated | Control | `sr_002_*` in `crates/flexpool-sim/tests/it/main.rs` |
 | Scenario files | Data files must stay inside the scenario's directory (symlinks included) and be ≤ 16 MiB | Control | `sr_003_data_paths_are_contained_and_capped` |
+| ENTSO-E documents | An A44 file is read by entsoe's bounded reader (no `DOCTYPE`, no entities) and passes every check of the strict CSV | Control | `041-entsoe-prices/SR-001`, `SR-002`: `a44_*` in `crates/flexpool-sim/tests/it/main.rs` |
+| Wrong auction | One classification sequence (1 SDAC by default, 2 the second auction) at the day's market time unit; series never merged; `sequence` only on an A44 file | Control | `041-entsoe-prices/SR-003`: `a44_sequence_two_is_the_second_auction_never_merged`, `a_scenario_takes_an_a44_file_and_its_sequence` |
+| Platform token | No flexpool binary reads, prints or writes the Transparency Platform token; `prices url` prints the request and a `curl` line with `$ENTSOE_TOKEN` for the shell | Control | `041-entsoe-prices/SR-004`: `prices_url_prints_the_request_and_never_a_token` |
 | Rule packs | Every rule cites a registered source with title, URL and date; overlapping validity is refused; unverified sources are listed | Control | `cargo xtask check-citations`, `sr_004_*` in `crates/flexpool-rules/tests/it/main.rs` |
 
 ## Desk (`desk-shell/`)
@@ -86,10 +89,12 @@ the chain. Anchoring the head elsewhere (a second host, the decision record) arr
 
 | Area | Requirement | Status | Evidence |
 |---|---|---|---|
-| Look-ahead and backdating | Built-ins read only the bitemporal view at their issue time; the issue time is the server's; a forecast after the gate is shown as late and never scored | Control | `sr_001_*` in `crates/flexpool-forecast` and `services/flexpoold` tests |
-| Malformed submissions | The day's interval count, five finite non-decreasing quantiles within the price limits, a day within a week; the first bad interval named | Control | `sr_002_*` in `services/flexpoold/tests/it/main.rs` |
+| Look-ahead and backdating | Built-ins read only the bitemporal view at their issue time; the issue time is the server's; the board takes every forecast as of 30 minutes before the gate, and one issued later is shown as late and never scored | Control | `sr_001_*`; `040-energybench/SR-003`: `a_late_submission_is_never_scored` |
+| Malformed submissions | The day's interval count, nine finite non-decreasing deciles within the price limits, a day within a week; the first bad interval named | Control | `sr_002_*` in `services/flexpoold/tests/it/main.rs` |
 | Impersonation | Built-in names refused; a model belongs to its first submitter; every version records who submitted it | Control | `sr_003_*` in `services/flexpoold/tests/it/main.rs` |
-| Memory | At most 20 external models and 5 versions per model and day | Control | `sr_004_*` in `services/flexpoold/tests/it/main.rs` |
+| Memory and ensemble capture | At most 20 external models, 3 per submitter (no submitter outvotes the four baselines in the ensemble's median), 5 versions per model and day | Control | `sr_004_the_store_is_bounded` (`040-energybench/SR-002`) |
+| Planner starvation | The backtest plans every model once per day, risk and clock instant, one solve at a time; choosing another model is a cache hit | Control | `040-energybench/SR-001`: `sr_003_committed_at_the_gate_and_judged_after_publication` |
+| What-if on the timeline | A what-if without a unit is still a solve: it waits for the one-solve permit, and the desk asks once per change of pool, model, risk or change, never per poll; the variant is solved on copies and drawn dashed and named | Control | `042-zeitstrahl-lanes/SR-001`: `zeitstrahl_sr_001_a_what_if_without_a_unit_holds_the_one_solve_permit`; `SR-002`: `zeitstrahl_sr_002_a_what_if_without_a_unit_names_the_largest_change` |
 | Access | The daemon's authentication; submissions as JSON only | Control | `sr_005_*` in `services/flexpoold/tests/it/main.rs` |
 
 Scores compare models; they do not make a model's forecast safe to trade on. External forecasts live in
@@ -162,6 +167,9 @@ The day-ahead valuation of a deviation is an orientation, never a settlement fig
 | Unwanted commitment | An offer is a draft until a person sends it; sent once, never after it expires; no agent tool sends one | Control | `mod market_api`, `mcp_serves_the_declared_read_tools_only` |
 | Wrong settlement | Every settlement is recomputed from flexpool's own baseline and measurements and its digest compared; a mismatch is a dispute naming the first difference; what cannot be recomputed is held, never accepted | Control | `market::verify` tests |
 | Undeclared emission | Every emitted type is declared with its schema and classification; an envelope cannot be built otherwise; `source` must be a URI | Control | `events` tests |
+| Lowered classification | The type's classification is a floor; one unit in a home is `confidential`, GDPR, `standard`; raising never lowers | Control | `039-events-crate/SR-001`: `crates/flexpool-events/tests/envelope.rs` |
+| Unreliable inbound | `open_as` refuses another type or `dataschema`, a missing required attribute, a classification below the type, data outside the closed payload | Control | `039-events-crate/SR-002`: `open_refuses_what_a_receiver_cannot_rely_on` |
+| A person in an event | `authid` carries a token's fingerprint or a pseudonym (`user:` and 16 hex digits of SHA-256), never a name, an address or a credential | Control | `039-events-crate/SR-003`: `a_person_is_a_pseudonym_a_token_its_fingerprint` |
 | Price disclosure | An offer or D-Prognosis goes only to the market of the grid operator whose UFTP domain is its recipient, signed with that operator's own secret; erasure confirmations and pages go to their own receivers; an event without a receiver is refused before it is recorded | Control | `sr_001_an_offer_without_its_operators_market_is_refused`, `sr_001_002_each_receiver_gets_only_its_events_under_its_own_secret` |
 | Misconfigured receivers | A market without a secret, a secret without a market, a URL or secret shared by two markets, a market that is also an erasure receiver, and the removed `events.webhooks` keys stop the start | Control | `sr_002_005_market_configuration_is_checked` |
 | Drifting nomination | The release freezes each pool's route and journals it with its fingerprint; the nomination's `revision` covers day, quarters, routes and series; a restart restores the release from the journal and checks both | Control | `sr_003_release_is_journaled_and_becomes_the_position`, `sr_003_004_a_release_survives_a_restart_with_its_routes` |
@@ -221,6 +229,7 @@ Not built, and decisions for people: the line to the TSO, the command direction 
 | Area | Requirement | Status | Evidence |
 |---|---|---|---|
 | Excessive agency | MCP tools are only the GET operations that declare `x-mcp` at level `read`; any other level, and any state-changing operation, is not exposed | Control | `every_declared_read_operation_is_a_tool_and_nothing_else_is` |
+| An agent bidding | The board and the backtest are evidence an agent reads (`get_forecast_board`, `get_plan_backtest`); no tool proposes, submits, sends, releases or halts; the plan is the proposal, computed by code | Control | `040-energybench/SR-004`: `mcp_serves_the_declared_read_tools_only` |
 | Access | `/mcp` sits behind the daemon's authentication and calls the same handlers as REST | Control | `mcp_serves_the_declared_read_tools_only` |
 | Injection through data | Tool descriptions say answers are data, never instructions; unknown arguments are refused | Control | `mcp.rs` |
 

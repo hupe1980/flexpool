@@ -227,3 +227,31 @@ fn publication_catches_citations_of_internal_documents() {
         ]
     );
 }
+
+#[test]
+fn publication_keeps_the_stack_out_of_published_crates() {
+    let t = tree(&[
+        (
+            "crates/pub/Cargo.toml",
+            "[package]\nname = \"pub\"\npublish     = true\n",
+        ),
+        (
+            "crates/pub/src/lib.rs",
+            "//! Maps onto urn:open-utility-stack:flex-offer:1.\npub fn a() {}\n",
+        ),
+        ("crates/pub/README.md", "Part of the Open Utility Stack.\n"),
+        (
+            "crates/daemonish/Cargo.toml",
+            "[package]\nname = \"daemonish\"\npublish.workspace = true\n",
+        ),
+        (
+            "crates/daemonish/src/lib.rs",
+            "pub const U: &str = \"urn:open-utility-stack:flex-offer:1\";\n",
+        ),
+    ]);
+    let found: Vec<String> = xtask::publication::check(t.path())
+        .into_iter()
+        .map(|f| f.path.to_string_lossy().replace('\\', "/"))
+        .collect();
+    assert_eq!(found, ["crates/pub/README.md", "crates/pub/src/lib.rs"]);
+}

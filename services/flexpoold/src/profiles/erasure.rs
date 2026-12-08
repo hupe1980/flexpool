@@ -2,7 +2,7 @@
 //! sends flexpool a household's references (the energy manager, the sales or account system)
 //! erased a person, and names them by references flexpool received. flexpool holds units and
 //! meters, not people, so it matches `unit` and `metering-point` references only, and answers
-//! with an `erasure@1#/$defs/Confirmation` only when the answer is true.
+//! with an `erasure@1` confirmation (`urn:open-utility-stack:erasure:1:confirmation`) only when the answer is true.
 //!
 //! | What flexpool holds | Answer |
 //! |---|---|
@@ -135,7 +135,7 @@ pub enum Outcome {
     Pending,
 }
 
-/// The `erasure@1#/$defs/Confirmation` document.
+/// The `erasure@1` confirmation (`urn:open-utility-stack:erasure:1:confirmation`) document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 #[allow(missing_docs, reason = "fields as the profile names them")]

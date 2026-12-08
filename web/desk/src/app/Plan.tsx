@@ -6,7 +6,7 @@ import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { api } from "../data/api.ts";
 import { usePoll } from "../data/poll.ts";
-import type { OrderView, PlanView, PoolPlanView } from "../data/schema.ts";
+import type { BacktestView, OrderView, PlanView, PoolPlanView } from "../data/schema.ts";
 import { amount, euros, percent, price } from "../format/number.ts";
 import { axisLabel, berlinHourSplits, berlinTime, utc } from "../format/time.ts";
 import type { Catalogue } from "../i18n/index.ts";
@@ -80,12 +80,9 @@ export function Plan({ lang, day, clockNow, model, risk, why, whatIf, setChoice 
   }, [clockNow, refreshPlan, refreshBacktest]);
 
   const p = plan.data;
-  const days = backtest.data?.days.length ?? 0;
-  const capture = mean(
-    (backtest.data?.pools ?? []).flatMap((x) =>
-      x.capture === null || x.capture === undefined ? [] : [x.capture],
-    ),
-  );
+  const current = backtest.data?.models.find((m) => m.current);
+  const days = current?.days.length ?? 0;
+  const capture = current?.capture ?? undefined;
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6">
@@ -139,13 +136,16 @@ export function Plan({ lang, day, clockNow, model, risk, why, whatIf, setChoice 
             </span>
             <span>{t["plan.paper"]}</span>
           </p>
-          {days > 0 ? (
+          {days > 0 && capture !== undefined ? (
             <p className="m-0 text-sm" title={t["plan.backtest.hint"]}>
               <span className="font-medium">
                 {t["plan.backtest"](percent(String(capture), loc, 0), days)}
               </span>{" "}
               <span className="text-[var(--text-2)]">— {t["plan.backtest.hint"]}</span>
             </p>
+          ) : null}
+          {backtest.data && backtest.data.models.length > 1 ? (
+            <BidBoard t={t} loc={loc} b={backtest.data} onSelect={(m) => setChoice({ model: m })} />
           ) : null}
           {p.pools.map((pool) => (
             <PoolCard
@@ -540,6 +540,106 @@ function OrdersTable({
                 </td>
               </tr>
             ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+/** Every forecast's bids over the same days, best capture first: the forecast's effect on the bid. */
+function BidBoard({
+  t,
+  loc,
+  b,
+  onSelect,
+}: {
+  t: Catalogue;
+  loc: string;
+  b: BacktestView;
+  onSelect: (m: string) => void;
+}) {
+  const best = b.models[0]?.model;
+  return (
+    <details className="rounded-xl border border-[var(--separator)] bg-[var(--surface)] text-sm">
+      <summary className="cursor-pointer px-4 py-2 text-[var(--accent)]">
+        {t["plan.bids"](b.models.length)}
+      </summary>
+      <div className="overflow-x-auto px-4 pb-3">
+        <p className="m-0 mb-2 max-w-3xl text-[var(--text-2)]">{t["plan.bids.hint"]}</p>
+        <table className="w-full border-collapse whitespace-nowrap tabular-nums">
+          <thead>
+            <tr className="text-left text-[var(--text-2)]">
+              <th scope="col" className="py-1 pr-3 font-medium">
+                {t["fc.col.model"]}
+              </th>
+              <th scope="col" className="py-1 pr-3 font-medium">
+                {t["plan.bids.capture"]}
+              </th>
+              <th scope="col" className="py-1 pr-3 text-right font-medium">
+                {t["plan.bids.paper"]}
+              </th>
+              <th scope="col" className="py-1 pr-3 text-right font-medium">
+                {t["plan.bids.perfect"]}
+              </th>
+              <th scope="col" className="py-1 text-right font-medium">
+                {t["fc.col.days"]}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {b.models.map((m) => {
+              const c = m.capture ?? undefined;
+              const width = c === undefined ? 0 : Math.max(0, Math.min(1, c)) * 100;
+              return (
+                <tr
+                  key={m.model}
+                  className={`border-t border-[var(--separator)] ${m.current ? "bg-[var(--fill)]" : ""}`}
+                >
+                  <th scope="row" className="py-1.5 pr-3 text-left font-medium">
+                    <button
+                      type="button"
+                      aria-pressed={m.current}
+                      onClick={() => onSelect(m.model)}
+                      className="text-[var(--accent)]"
+                    >
+                      {m.model}
+                    </button>
+                    {m.current ? (
+                      <span className="ml-2 text-xs text-[var(--text-2)]">
+                        {t["plan.bids.current"]}
+                      </span>
+                    ) : null}
+                    {m.model === best ? (
+                      <span className="ml-2 text-xs text-[var(--done)]">
+                        <span aria-hidden>★ </span>
+                        {t["plan.bids.best"]}
+                      </span>
+                    ) : null}
+                    {m.builtin ? null : (
+                      <span className="ml-2 text-xs text-[var(--text-2)]">{t["fc.external"]}</span>
+                    )}
+                  </th>
+                  <td className="py-1.5 pr-3">
+                    <span className="flex items-center gap-2">
+                      <span
+                        aria-hidden
+                        className="inline-block h-1.5 w-24 overflow-hidden rounded-full bg-[var(--fill)]"
+                      >
+                        <span
+                          className="block h-full rounded-full bg-[var(--series-2)]"
+                          style={{ width: `${width}%` }}
+                        />
+                      </span>
+                      {c === undefined ? t.none : percent(String(c), loc, 0)}
+                    </span>
+                  </td>
+                  <td className="py-1.5 pr-3 text-right">{euros(m.paper, loc)}</td>
+                  <td className="py-1.5 pr-3 text-right">{euros(m.perfect, loc)}</td>
+                  <td className="py-1.5 text-right">{m.days.length}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

@@ -72,7 +72,7 @@ Siehe [Plan](@/plan.de.md). Nur auf Papier.
 | `GET` | `/api/v1/plan/day-ahead?day=&model=&risk=` | Je Batteriepool: Fahrplan, Ladezustand, Wasserwerte, Gebote mit Schutzlimit, Erlös über die Szenarien; `committed` ab dem Gate; `result` je Pool nach der Veröffentlichung |
 | `GET` | `/api/v1/plan/day-ahead/backtest?model=&risk=` | Die letzten 14 Tage mit Preisen, jeder zu seinem Gate geplant: Papier, perfekte Voraussicht, Anteil je Pool |
 | `GET` | `/api/v1/plan/day-ahead/why?pool=&start=` | Die Fakten und bindenden Grenzen hinter einer Einheit ([Erklärungen](@/explanations.de.md)) |
-| `GET` | `/api/v1/plan/day-ahead/what-if?pool=&start=&change=` | Der Pool mit einer geänderten Einstellung neu gelöst ([Erklärungen](@/explanations.de.md)) |
+| `GET` | `/api/v1/plan/day-ahead/what-if?pool=&change=[&start=]` | Der Pool mit einer geänderten Einstellung neu gelöst; ohne `start` ist `at` die größte Änderung ([Erklärungen](@/explanations.de.md)) |
 
 ## Buch
 

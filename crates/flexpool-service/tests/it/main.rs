@@ -314,3 +314,75 @@ fn the_stacks_log_variables_apply_unless_flexpools_own_are_set() {
         "pretty is gone: text or json"
     );
 }
+
+/// 039 US2: the `heartbeat` example is a service of its own: it starts on flexpool's
+/// configuration, answers `/livez`, its own route with the caller, `/metrics`, and a problem
+/// document for anything else. `cargo test` builds the example beside this test.
+#[test]
+fn the_heartbeat_example_is_a_running_service() {
+    use std::io::{Read as _, Write as _};
+    use std::net::{TcpListener, TcpStream};
+    use std::time::{Duration, Instant};
+
+    // The profile directory (target/debug) holds examples/; how deep the test binary sits below
+    // it depends on the cargo version.
+    let name = format!("heartbeat{}", std::env::consts::EXE_SUFFIX);
+    let me = std::env::current_exe().unwrap();
+    let exe = me
+        .ancestors()
+        .map(|d| d.join("examples").join(&name))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| panic!("cargo test builds the example beside {}", me.display()));
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let addr = format!("127.0.0.1:{port}");
+    let mut child = std::process::Command::new(&exe)
+        .env_clear()
+        .env("FLEXPOOL_HTTP_LISTEN", &addr)
+        .env("FLEXPOOL_HEARTBEAT_NAME", "depot-1")
+        .env("FLEXPOOL_LOG_LEVEL", "error")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let get = |path: &str| -> Option<String> {
+        let mut s = TcpStream::connect(&addr).ok()?;
+        s.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+        write!(
+            s,
+            "GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+        )
+        .ok()?;
+        let mut out = String::new();
+        s.read_to_string(&mut out).ok()?;
+        Some(out)
+    };
+    let start = Instant::now();
+    let live = loop {
+        if let Some(r) = get("/livez") {
+            break r;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the example did not start"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let beat = get("/api/v1/heartbeat").unwrap_or_default();
+    let metrics = get("/metrics").unwrap_or_default();
+    let missing = get("/nope").unwrap_or_default();
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(live.starts_with("HTTP/1.1 200"), "{live}");
+    assert!(
+        beat.starts_with("HTTP/1.1 200") && beat.contains("\"name\":\"depot-1\""),
+        "{beat}"
+    );
+    assert!(beat.contains("\"caller\":\"local@127.0.0.1\""), "{beat}");
+    assert!(metrics.starts_with("HTTP/1.1 200"), "{metrics}");
+    assert!(missing.starts_with("HTTP/1.1 404"), "{missing}");
+    assert!(missing.contains("application/problem+json"), "{missing}");
+}

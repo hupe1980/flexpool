@@ -12,7 +12,8 @@ import { percent, price } from "../format/number.ts";
 import { axisLabel, berlinHourSplits, berlinTime, utc } from "../format/time.ts";
 import type { Catalogue } from "../i18n/index.ts";
 import { type Lang, locale, useT } from "../i18n/index.ts";
-import { colour } from "./chart.ts";
+import { colour, markers } from "./chart.ts";
+import { Lanes, SYNC, Y_AXIS } from "./Lanes.tsx";
 import { ProblemView } from "./ProblemView.tsx";
 import { age } from "./parts.tsx";
 
@@ -34,40 +35,20 @@ type Props = {
   day: string | undefined;
   model: string;
   setModel: (m: string) => void;
+  /** The lanes' pool, risk and what-if, from the URL (042). */
+  risk: string;
+  pool: string | undefined;
+  wi: string | undefined;
+  setChoice: (patch: { pool?: string | undefined; wi?: string | undefined }) => void;
 };
 
-/** uPlot plugin: vertical lines for the now instant and each gate, drawn behind the series. */
-function markers(now: () => number | undefined, gates: () => number[]): uPlot.Plugin {
-  return {
-    hooks: {
-      drawAxes: [
-        (u) => {
-          const ctx = u.ctx;
-          const { top, height } = u.bbox;
-          const line = (x: number, stroke: string, dash: number[], width: number) => {
-            const px = u.valToPos(x, "x", true);
-            if (px < u.bbox.left || px > u.bbox.left + u.bbox.width) return;
-            ctx.save();
-            ctx.strokeStyle = stroke;
-            ctx.setLineDash(dash);
-            ctx.lineWidth = width * devicePixelRatio;
-            ctx.beginPath();
-            ctx.moveTo(px, top);
-            ctx.lineTo(px, top + height);
-            ctx.stroke();
-            ctx.restore();
-          };
-          for (const g of gates()) line(g, colour("--gate-line"), [4, 4], 1);
-          const n = now();
-          if (n !== undefined) line(n, colour("--now-line"), [], 2);
-        },
-      ],
-    },
-  };
-}
+/** The nine deciles q10…q90; the fifth is the median. */
+const DECILES = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
+const MEDIAN = 4;
 
 export function Zeitstrahl(props: Props) {
   const { lang, clock, dayAhead, gates, onNext, canAdvance, model, setModel } = props;
+  const { risk, pool, wi, setChoice } = props;
   const t = useT();
   const loc = locale(lang);
   const now = useNow();
@@ -115,16 +96,17 @@ export function Zeitstrahl(props: Props) {
     const priceAt = new Map((da?.prices ?? []).map((p) => [p.start, Number(p.price)]));
     // Display only: the chart needs numbers; the exact decimals are in the table.
     const ys = starts.map((s) => priceAt.get(s) ?? null);
-    const qs = [0, 1, 2, 3, 4].map((k) => (fc ? fc.intervals.map((i) => i.q[k] ?? null) : []));
+    const qs = DECILES.map((k) => (fc ? fc.intervals.map((i) => i.q[k] ?? null) : []));
     const stepped = uPlot.paths.stepped;
     const step = stepped ? { paths: stepped({ align: 1 }) } : {};
-    const band = colour("--series-2", 0.16);
+    // Four nested central intervals, each a thin wash: the fan darkens towards the median.
+    const band = colour("--series-2", 0.11);
     const series: uPlot.Series[] = [{}, { stroke: colour("--series-1"), width: 2, ...step }];
     const data: uPlot.AlignedData = [xs, ys];
     if (fc) {
-      for (const k of [0, 1, 2, 3, 4]) {
+      for (const k of DECILES) {
         series.push(
-          k === 2
+          k === MEDIAN
             ? { stroke: colour("--series-2"), width: 1.5, dash: [5, 4], ...step }
             : { stroke: "transparent", width: 0, ...step },
         );
@@ -136,7 +118,7 @@ export function Zeitstrahl(props: Props) {
       height: 320,
       scales: { x: { time: false } },
       legend: { show: false },
-      cursor: { y: false, points: { size: 7 } },
+      cursor: { y: false, points: { size: 7 }, sync: { key: SYNC } },
       axes: [
         {
           stroke: colour("--text-2"),
@@ -150,15 +132,17 @@ export function Zeitstrahl(props: Props) {
           grid: { stroke: colour("--separator") },
           ticks: { stroke: colour("--separator") },
           label: t["zeit.unit"],
-          size: 56,
+          size: Y_AXIS,
         },
       ],
       series,
-      // Series indexes: 1 price, 2 q10, 3 q25, 4 median, 5 q75, 6 q90.
+      // Series indexes: 1 price, 2…10 q10…q90 (6 the median); bands 80, 60, 40 and 20 %.
       bands: fc
         ? [
-            { series: [6, 2], fill: band },
-            { series: [5, 3], fill: band },
+            { series: [10, 2], fill: band },
+            { series: [9, 3], fill: band },
+            { series: [8, 4], fill: band },
+            { series: [7, 5], fill: band },
           ]
         : [],
       plugins: [
@@ -179,7 +163,7 @@ export function Zeitstrahl(props: Props) {
               start ? berlinTime(start, loc) : "",
               p ? price(p.price, loc) : "",
               q
-                ? `${t["zeit.col.q50"]} ${price(String(q[2]), loc)} (${price(String(q[0]), loc, "")}–${price(String(q[4]), loc, "")})`
+                ? `${t["zeit.col.q50"]} ${price(String(q[MEDIAN]), loc)} (${price(String(q[0]), loc, "")}–${price(String(q[8]), loc, "")})`
                 : "",
             ].filter(Boolean);
             setHover(parts.join(" · "));
@@ -205,13 +189,19 @@ export function Zeitstrahl(props: Props) {
 
   const row = ladder.data?.rows.find((r) => r.model === model);
   const dayScore = row?.scores.find((s) => s.day === day);
-  const skill = (v: number | null | undefined) =>
-    v === null || v === undefined
-      ? ""
-      : t["fc.skill"](
-          `${v >= 0 ? "+" : "−"}${percent(String(Math.abs(v)), loc)}`,
-          ladder.data?.reference ?? "",
-        );
+  // The day against the reference's: one ratio, as the board's, not a mean of quarter-hours.
+  const reference = ladder.data?.reference ?? "";
+  const refDay = ladder.data?.rows
+    .find((r) => r.model === reference)
+    ?.scores.find((s) => s.day === day);
+  const relDay =
+    dayScore && refDay && refDay.mae > 0 && model !== reference
+      ? t["fc.rel"](
+          percent(String(Math.abs(1 - dayScore.mae / refDay.mae)), loc, 0),
+          dayScore.mae <= refDay.mae,
+          reference,
+        )
+      : "";
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6">
@@ -264,8 +254,8 @@ export function Zeitstrahl(props: Props) {
               <span className="font-medium text-[var(--text)]">
                 {t["fc.quality"](
                   percent(String(dayScore.coverage80), loc),
-                  price(dayScore.quantile_score.toFixed(2), loc),
-                  skill(row?.skill),
+                  price(dayScore.mae.toFixed(2), loc),
+                  relDay,
                 )}
               </span>
             ) : pending ? (
@@ -292,16 +282,17 @@ export function Zeitstrahl(props: Props) {
                 <li className="flex items-center gap-1.5">
                   <span
                     aria-hidden
-                    className="inline-block h-3 w-4 bg-[var(--series-2)] opacity-35"
-                  />
-                  {t["fc.legend.band50"]}
-                </li>
-                <li className="flex items-center gap-1.5">
-                  <span
-                    aria-hidden
                     className="inline-block h-3 w-4 bg-[var(--series-2)] opacity-15"
                   />
                   {t["fc.legend.band80"]}
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <span aria-hidden className="inline-flex h-3 w-4">
+                    <span className="h-full w-1/3 bg-[var(--series-2)] opacity-25" />
+                    <span className="h-full w-1/3 bg-[var(--series-2)] opacity-35" />
+                    <span className="h-full w-1/3 bg-[var(--series-2)] opacity-45" />
+                  </span>
+                  {t["fc.legend.inner"]}
                 </li>
               </ul>
             ) : null}
@@ -316,6 +307,23 @@ export function Zeitstrahl(props: Props) {
                 </span>
               ) : null}
             </p>
+            {fc && day ? (
+              <div className="mt-4 border-t border-[var(--separator)] pt-4">
+                <Lanes
+                  t={t}
+                  loc={loc}
+                  day={day}
+                  model={model}
+                  risk={risk}
+                  clockNow={clockNow}
+                  pool={pool}
+                  wi={wi}
+                  setChoice={setChoice}
+                  now={() => nowRef.current}
+                  gates={() => gatesRef.current}
+                />
+              </div>
+            ) : null}
             <DataTable t={t} loc={loc} da={da} fc={fc} day={day} />
           </>
         ) : pending ? (
@@ -411,8 +419,8 @@ function DataTable({
                 {qs ? (
                   <>
                     <td className="py-0.5 text-right">{n(qs[0])}</td>
-                    <td className="py-0.5 text-right">{n(qs[2])}</td>
-                    <td className="py-0.5 text-right">{n(qs[4])}</td>
+                    <td className="py-0.5 text-right">{n(qs[MEDIAN])}</td>
+                    <td className="py-0.5 text-right">{n(qs[8])}</td>
                   </>
                 ) : null}
               </tr>
@@ -439,75 +447,127 @@ function LadderTable({
 }) {
   const days = l.days.length;
   const num = (v: number) => new Intl.NumberFormat(loc, { maximumFractionDigits: 2 }).format(v);
+  const ratio = (v: number | null | undefined) =>
+    v === null || v === undefined
+      ? t.none
+      : new Intl.NumberFormat(loc, { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(
+          v,
+        );
   const pct = (v: number) => percent(String(v), loc);
+  // Ratings are read as whole points, without grouping: 1157, not 1,157.
+  const elo = (v: number) =>
+    new Intl.NumberFormat(loc, { useGrouping: false }).format(Math.round(v));
   const best = l.rows.find((r) => r.days > 0)?.model;
+  const cols = [
+    "fc.col.model",
+    "fc.col.elo",
+    "fc.col.relmae",
+    "fc.col.relrmse",
+    "fc.col.relwis",
+    "fc.col.mae",
+    "fc.col.bias",
+    "fc.col.c80",
+    "fc.col.winkler",
+    "fc.col.days",
+  ] as const;
   return (
     <section aria-labelledby="ladder-h" className="flex flex-col gap-2">
       <h2 id="ladder-h" className="m-0 text-base font-semibold">
         {t["fc.ladder"](days)}
       </h2>
-      <p className="m-0 max-w-3xl text-sm text-[var(--text-2)]">{t["fc.ladder.hint"]}</p>
+      <p className="m-0 max-w-3xl text-sm text-[var(--text-2)]">
+        {t["fc.ladder.hint"](l.cutoff_minutes, l.reference)}
+      </p>
       <div className="overflow-x-auto rounded-xl border border-[var(--separator)] bg-[var(--surface)]">
         <table className="w-full border-collapse text-sm whitespace-nowrap tabular-nums">
           <thead>
             <tr className="text-left text-[var(--text-2)]">
-              {(
-                [
-                  "fc.col.model",
-                  "fc.col.days",
-                  "fc.col.qs",
-                  "fc.col.skill",
-                  "fc.col.c80",
-                  "fc.col.c50",
-                  "fc.col.mae",
-                ] as const
-              ).map((k) => (
-                <th key={k} scope="col" className="px-3 py-2 font-medium">
+              {cols.map((k, i) => (
+                <th
+                  key={k}
+                  scope="col"
+                  className={`px-3 py-2 font-medium ${i > 0 ? "text-right" : ""}`}
+                >
                   {t[k]}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {l.rows.map((r) => (
-              <tr
-                key={r.model}
-                className={`border-t border-[var(--separator)] ${r.model === selected ? "bg-[var(--fill)]" : ""}`}
-              >
-                <th scope="row" className="px-3 py-1.5 text-left font-medium">
-                  <button
-                    type="button"
-                    aria-pressed={r.model === selected}
-                    onClick={() => onSelect(r.model)}
-                    className="text-[var(--accent)]"
+            {l.rows.map((r) => {
+              const scored = r.days > 0;
+              const reference = r.model === l.reference;
+              return (
+                <tr
+                  key={r.model}
+                  className={`border-t border-[var(--separator)] ${r.model === selected ? "bg-[var(--fill)]" : ""}`}
+                >
+                  <th scope="row" className="px-3 py-1.5 text-left font-medium">
+                    <button
+                      type="button"
+                      aria-pressed={r.model === selected}
+                      onClick={() => onSelect(r.model)}
+                      className="text-[var(--accent)]"
+                    >
+                      {r.model}
+                    </button>
+                    {r.model === best ? (
+                      <span className="ml-2 text-xs text-[var(--done)]">
+                        <span aria-hidden>★ </span>
+                        {t["fc.best"]}
+                      </span>
+                    ) : null}
+                    {reference ? (
+                      <span className="ml-2 text-xs text-[var(--text-2)]">{t["fc.reference"]}</span>
+                    ) : null}
+                    {r.builtin ? null : (
+                      <span className="ml-2 text-xs text-[var(--text-2)]">{t["fc.external"]}</span>
+                    )}
+                  </th>
+                  <td className="px-3 py-1.5 text-right">
+                    {r.elo ? (
+                      <span title={t["fc.elo.range"](elo(r.elo.low), elo(r.elo.high))}>
+                        {elo(r.elo.rating)}
+                        <span className="ml-1 text-xs text-[var(--text-2)]">
+                          {elo(r.elo.low)}–{elo(r.elo.high)}
+                        </span>
+                        {r.elo.provisional ? (
+                          <span className="ml-1 text-xs text-[var(--p2)]">
+                            {t["fc.provisional"]}
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : (
+                      t.none
+                    )}
+                  </td>
+                  <td
+                    className={`px-3 py-1.5 text-right font-medium ${
+                      r.rel_mae !== null && r.rel_mae !== undefined && r.rel_mae < 1 && !reference
+                        ? "text-[var(--done)]"
+                        : ""
+                    }`}
                   >
-                    {r.model}
-                  </button>
-                  {r.model === best ? (
-                    <span className="ml-2 text-xs text-[var(--done)]">
-                      <span aria-hidden>★ </span>
-                      {t["fc.best"]}
-                    </span>
-                  ) : null}
-                  {r.builtin ? null : (
-                    <span className="ml-2 text-xs text-[var(--text-2)]">{t["fc.external"]}</span>
-                  )}
-                </th>
-                <td className="px-3 py-1.5">{r.days}</td>
-                <td className="px-3 py-1.5">{r.days > 0 ? num(r.quantile_score) : t.none}</td>
-                <td className="px-3 py-1.5">
-                  {r.skill === null || r.skill === undefined
-                    ? t.none
-                    : `${r.skill >= 0 ? "+" : "−"}${pct(Math.abs(r.skill))}`}
-                </td>
-                <td className="px-3 py-1.5">{r.days > 0 ? pct(r.coverage80) : t.none}</td>
-                <td className="px-3 py-1.5">{r.days > 0 ? pct(r.coverage50) : t.none}</td>
-                <td className="px-3 py-1.5">{r.days > 0 ? num(r.mae) : t.none}</td>
-              </tr>
-            ))}
+                    {ratio(r.rel_mae)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right">{ratio(r.rel_rmse)}</td>
+                  <td className="px-3 py-1.5 text-right">{ratio(r.rel_wis)}</td>
+                  <td className="px-3 py-1.5 text-right">{scored ? num(r.mae) : t.none}</td>
+                  <td className="px-3 py-1.5 text-right">
+                    {scored
+                      ? `${r.bias > 0 ? "+" : r.bias < 0 ? "−" : ""}${num(Math.abs(r.bias))}`
+                      : t.none}
+                  </td>
+                  <td className="px-3 py-1.5 text-right">{scored ? pct(r.coverage80) : t.none}</td>
+                  <td className="px-3 py-1.5 text-right">{scored ? num(r.winkler80) : t.none}</td>
+                  <td className="px-3 py-1.5 text-right">{r.days}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
+      <p className="m-0 text-xs text-[var(--text-2)]">{l.protocol}</p>
     </section>
   );
 }

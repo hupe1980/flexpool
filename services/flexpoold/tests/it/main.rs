@@ -2661,6 +2661,7 @@ mod forecast_api {
     /// after the gate it stays the gate's forecast.
     #[tokio::test]
     async fn the_forecast_is_there_before_the_gate() {
+        use crate::plan_api::num;
         let d = start(proxied()).await;
         let f = get_json(d.addr, "/api/v1/forecasts/day-ahead").await;
         assert_eq!(
@@ -2675,14 +2676,23 @@ mod forecast_api {
         assert_eq!(f["minutes"], 15);
         assert_eq!(f["issued_at"], "2025-10-01T05:00:00Z");
         assert_eq!(f["gate"], "2025-10-01T10:00:00Z");
-        assert_eq!(f["late"], false);
-        assert!(
-            f["models"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|m| m == "naive-week")
+        assert_eq!(
+            f["cutoff"], "2025-10-01T09:30:00Z",
+            "040: EnergyBench's 11:30"
         );
+        assert_eq!(f["late"], false);
+        assert_eq!(f["levels"].as_array().unwrap().len(), 9);
+        assert_eq!(f["intervals"][0]["q"].as_array().unwrap().len(), 9);
+        let models = f["models"].as_array().unwrap();
+        for m in [
+            "naive-week",
+            "naive-day",
+            "blend",
+            "climatology",
+            "ensemble",
+        ] {
+            assert!(models.iter().any(|x| x == m), "{m}");
+        }
         let (s, _) = send(
             d.addr,
             "GET",
@@ -2693,15 +2703,44 @@ mod forecast_api {
         .await;
         assert_eq!(s, 404);
         let l = get_json(d.addr, "/api/v1/forecasts/day-ahead/ladder").await;
-        assert_eq!(l["rows"][0]["model"], "blend");
-        assert_eq!(l["rows"][0]["days"], 14);
         assert_eq!(l["reference"], "naive-week");
-        // After the gate the built-in shown is the one made at the gate — the one the ladder scores.
+        assert_eq!(l["cutoff_minutes"], 30);
+        assert!(l["protocol"].as_str().unwrap().contains("run offline"));
+        let rows = l["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 5, "four baselines and the ensemble");
+        for r in rows {
+            assert_eq!(r["days"], 14, "{r}");
+            for k in [
+                "rel_mae",
+                "rel_rmse",
+                "rel_wis",
+                "mae",
+                "rmse",
+                "bias",
+                "wis",
+                "winkler80",
+                "coverage80",
+            ] {
+                assert!(r[k].is_number(), "{k}: {r}");
+            }
+            let elo = &r["elo"];
+            assert!(
+                num(&elo["low"]) <= num(&elo["rating"]) && num(&elo["rating"]) <= num(&elo["high"]),
+                "{elo}"
+            );
+        }
+        assert!(
+            num(&rows[0]["rel_mae"]) < 1.0,
+            "the best beats the reference"
+        );
+        let reference = rows.iter().find(|r| r["model"] == "naive-week").unwrap();
+        assert_eq!(num(&reference["rel_mae"]), 1.0);
+        // After the cut-off the built-in shown is the one made at the cut-off: the one the board scores.
         advance(d.addr, 2).await;
         let after = get_json(d.addr, "/api/v1/forecasts/day-ahead").await;
         assert_eq!(
             (after["issued_at"].as_str(), after["late"].as_bool()),
-            (Some("2025-10-01T10:00:00Z"), Some(false))
+            (Some("2025-10-01T09:30:00Z"), Some(false))
         );
     }
 
@@ -2761,13 +2800,23 @@ mod forecast_api {
         let mut short = good.as_array().unwrap().clone();
         short.pop();
         let mut crossing = good.as_array().unwrap().clone();
-        crossing[7] = serde_json::json!([50.0, 40.0, 60.0, 70.0, 80.0]);
+        crossing[7] = serde_json::json!([50.0, 40.0, 60.0, 62.0, 64.0, 66.0, 68.0, 70.0, 80.0]);
         let mut huge = good.as_array().unwrap().clone();
-        huge[3] = serde_json::json!([1.0, 2.0, 3.0, 4.0, 1.0e6]);
+        huge[3] = serde_json::json!([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 1.0e6]);
+        // 040 US2/AC1: five quantiles are not the nine deciles.
+        let mut five = good.as_array().unwrap().clone();
+        five[11] = serde_json::json!([10.0, 20.0, 30.0, 40.0, 50.0]);
         for (body, want) in [
             (serde_json::Value::Array(short), "has 96 intervals"),
-            (serde_json::Value::Array(crossing), "interval 7"),
+            (
+                serde_json::Value::Array(crossing),
+                "interval 7 (2025-10-01T23:45:00Z): quantiles must not decrease",
+            ),
             (serde_json::Value::Array(huge), "interval 3"),
+            (
+                serde_json::Value::Array(five),
+                "interval 11 (2025-10-02T00:45:00Z): give the nine deciles",
+            ),
         ] {
             let (s, text) = submit(d.addr, "ext-a", "alice", body).await;
             assert_eq!(s, 400, "{text}");
@@ -2787,7 +2836,7 @@ mod forecast_api {
         )
         .await;
         assert_eq!(s, 400, "{text}");
-        let nan = r#"{"day":"2025-10-02","model":"ext-a","quantiles":[[1e999,1,1,1,1]]}"#;
+        let nan = r#"{"day":"2025-10-02","model":"ext-a","quantiles":[[1e999,1,1,1,1,1,1,1,1]]}"#;
         assert_eq!(
             send(
                 d.addr,
@@ -2826,7 +2875,8 @@ mod forecast_api {
         assert_eq!(f["versions"], 1);
     }
 
-    /// forecast/SR-004: at most 20 external models and 5 versions per model and day.
+    /// forecast/SR-004: at most 20 external models and 5 versions per model and day;
+    /// 040-energybench/SR-002: at most 3 models per submitter, so none is a majority of the ensemble.
     #[tokio::test]
     async fn sr_004_the_store_is_bounded() {
         let d = start(proxied()).await;
@@ -2842,16 +2892,30 @@ mod forecast_api {
             get_json(d.addr, "/api/v1/forecasts/day-ahead?model=ext-0").await["versions"],
             5
         );
-        for i in 1..20 {
+        for i in 1..3 {
             assert_eq!(
                 submit(d.addr, &format!("ext-{i}"), "alice", q.clone())
+                    .await
+                    .0,
+                200
+            );
+        }
+        let (s, text) = submit(d.addr, "ext-3", "alice", q.clone()).await;
+        assert_eq!(s, 400);
+        assert!(text.contains("at most 3 models per submitter"), "{text}");
+        // A new version of one's own model is still taken.
+        assert_eq!(submit(d.addr, "ext-1", "alice", q.clone()).await.0, 200);
+        for i in 3..20 {
+            let user = format!("user-{}", i / 3);
+            assert_eq!(
+                submit(d.addr, &format!("ext-{i}"), &user, q.clone())
                     .await
                     .0,
                 200,
                 "model {i}"
             );
         }
-        let (s, text) = submit(d.addr, "ext-20", "alice", q).await;
+        let (s, text) = submit(d.addr, "ext-20", "zoe", q).await;
         assert_eq!(s, 400);
         assert!(text.contains("at most 20"));
     }
@@ -3002,7 +3066,7 @@ mod plan_api {
         }
     }
 
-    fn num(v: &serde_json::Value) -> f64 {
+    pub(crate) fn num(v: &serde_json::Value) -> f64 {
         v.as_f64()
             .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
             .unwrap()
@@ -3056,6 +3120,7 @@ mod plan_api {
 
     /// US2, plan/SR-003: from the gate on the plan is the gate's; after publication it carries its
     /// paper result, never above perfect foresight.
+    /// 040-energybench/SR-001: every model planned once per day, risk and instant; a model switch is a cache hit.
     #[tokio::test]
     async fn sr_003_committed_at_the_gate_and_judged_after_publication() {
         let d = start(local()).await;
@@ -3115,12 +3180,53 @@ mod plan_api {
         assert_eq!(b.0, 200, "{}", b.1);
         let b = json_body(&b.1);
         assert_eq!(b["days"].as_array().unwrap().len(), 14);
-        for pool in b["pools"].as_array().unwrap() {
+        // 040 US3: every model's bids over the same days, best capture first.
+        let models = b["models"].as_array().unwrap();
+        assert_eq!(models.len(), 5, "{b}");
+        let perfect = num(&models[0]["perfect"]);
+        for m in models {
+            assert_eq!(m["days"].as_array().unwrap().len(), 14, "{m}");
             assert!(
-                num(&pool["capture"]) > 0.5 && num(&pool["capture"]) <= 1.0,
-                "{pool}"
+                (num(&m["perfect"]) - perfect).abs() < 1e-6,
+                "the same days and pools: {m}"
             );
+            for pool in m["pools"].as_array().unwrap() {
+                assert!(
+                    num(&pool["capture"]) > 0.3 && num(&pool["capture"]) <= 1.0,
+                    "{pool}"
+                );
+            }
         }
+        assert!(
+            models
+                .windows(2)
+                .all(|w| num(&w[0]["capture"]) >= num(&w[1]["capture"]))
+        );
+        assert_eq!(models.iter().filter(|m| m["current"] == true).count(), 1);
+        assert!(
+            models
+                .iter()
+                .any(|m| m["model"] == "blend" && m["current"] == true)
+        );
+        // Choosing another model moves the mark without planning every model again.
+        let other = get(
+            d.addr,
+            "/api/v1/plan/day-ahead/backtest?model=naive-day",
+            &[],
+        )
+        .await;
+        assert_eq!(other.0, 200, "{}", other.1);
+        assert!(other.1.contains("x-flexpool-cache: hit"), "{}", other.1);
+        let other = json_body(&other.1);
+        assert_eq!(other["model"], "naive-day");
+        let marked: Vec<_> = other["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["current"] == true)
+            .map(|m| m["model"].clone())
+            .collect();
+        assert_eq!(marked, ["naive-day"]);
     }
 
     /// US1/AC3, SC-002: cautious trades expected revenue for a better worst 10 %.
@@ -5554,6 +5660,67 @@ mod book_api {
         serde_json::from_value(json_body(&text)["what_ifs"].clone()).unwrap()
     }
 
+    /// 042-zeitstrahl-lanes/SR-002, FR-001, FR-002: each pool lists the what-ifs *Warum?* offers;
+    /// asked without a unit, the answer names the unit that changes most and equals the same
+    /// question asked at that unit; and nothing about the plan or the release changes.
+    #[tokio::test]
+    async fn zeitstrahl_sr_002_a_what_if_without_a_unit_names_the_largest_change() {
+        let (asked, fresh) = (demo().await, demo().await);
+        let view = |addr| async move {
+            let (s, text) = send(addr, "GET", "/api/v1/plan/day-ahead", None, &[]).await;
+            assert_eq!(s, 200, "{text}");
+            json_body(&text)
+        };
+        let before = view(asked.addr).await;
+        let pool = plan_of(asked.addr, "balanced", "nord").await;
+        let listed: Vec<String> = serde_json::from_value(pool["what_ifs"].clone()).unwrap();
+        let q = format!("pool=nord&start={}", first_sell(&pool));
+        assert_eq!(listed, offered(asked.addr, &q).await, "FR-001");
+        for change in &listed {
+            let (s, any, text) = what_if(asked.addr, &format!("pool=nord&change={change}")).await;
+            assert_eq!(s, 200, "{change}: {text}");
+            let delta = |u: &serde_json::Value| {
+                (u["variant_mw"].as_f64().unwrap() - u["plan_mw"].as_f64().unwrap()).abs()
+            };
+            let units = any["units"].as_array().unwrap();
+            let most = units.iter().map(delta).fold(0.0, f64::max);
+            assert!(
+                (delta(&any["at"]) - most).abs() < 1e-9,
+                "{change}: at is the largest change"
+            );
+            let first = units
+                .iter()
+                .position(|u| (delta(u) - most).abs() < 1e-9)
+                .unwrap();
+            assert_eq!(
+                any["at"]["start"], units[first]["start"],
+                "{change}: the first on a tie"
+            );
+            let at = any["at"]["start"].as_str().unwrap();
+            let (s, one, _) = what_if(
+                asked.addr,
+                &format!("pool=nord&change={change}&start={}", at.replace('+', "%2B")),
+            )
+            .await;
+            assert_eq!(s, 200);
+            assert_eq!(
+                (&one["at"], &one["units"]),
+                (&any["at"], &any["units"]),
+                "{change}"
+            );
+        }
+        let (s, _, text) = what_if(asked.addr, "pool=nord&change=no-such-thing").await;
+        assert_eq!(s, 400, "{text}");
+        assert_eq!(view(asked.addr).await, before, "the plan view");
+        assert_eq!(view(asked.addr).await, view(fresh.addr).await);
+        let release = |addr| async move {
+            let (s, text) = post(addr, "/api/v1/book/day-ahead/release", "{}", "alice").await;
+            assert_eq!(s, 200, "{text}");
+            json_body(&text)["release"]["digest"].clone()
+        };
+        assert_eq!(release(asked.addr).await, release(fresh.addr).await);
+    }
+
     /// Each unit's net position (sell positive) as the plan view shows it.
     fn nets(pool: &serde_json::Value) -> Vec<f64> {
         pool["steps"]
@@ -5771,7 +5938,7 @@ mod book_api {
             .clone()
     }
 
-    /// imbalance SC-001..003, imbalance/SR-003: the trip is seen within a minute — the alarm dated at
+    /// imbalance SC-001..003, 012-imbalance/SR-003: the trip is seen within a minute — the alarm dated at
     /// 18:46, not 19:00; the running quarter projected short; buy proposals equal to Kiel's share on
     /// the 0.1 MW step; nothing proposed without an impairment.
     #[tokio::test]
@@ -5847,7 +6014,7 @@ mod book_api {
         );
     }
 
-    /// imbalance/SR-002: a silent battery is unknown — not short, no proposal from it.
+    /// 012-imbalance/SR-002: a silent battery is unknown — not short, no proposal from it.
     #[tokio::test]
     async fn imbalance_sr_002_a_silent_battery_is_unknown_not_short() {
         let dir = tempfile::tempdir().unwrap();
@@ -5893,6 +6060,32 @@ mod book_api {
                 "not short: {u}"
             );
             assert!(u["proposal"].is_null(), "no proposal from an unknown: {u}");
+        }
+    }
+
+    /// 012-imbalance/SR-001: the outlook and its proposals leave only through the authenticated
+    /// delivery route; a remote caller without a token gets a 401 that carries none of it.
+    #[tokio::test]
+    async fn imbalance_sr_001_a_remote_caller_gets_no_outlook() {
+        let d = start(proxied(), flexpoold::plan::Settings::default(), "").await;
+        assert_eq!(
+            post(d.addr, "/api/v1/book/day-ahead/release", "{}", "alice")
+                .await
+                .0,
+            200
+        );
+        advance(d.addr).await;
+        advance(d.addr).await;
+        advance_to(d.addr, "2025-10-02T18:50:00+02:00").await;
+        let local = outlook(d.addr, "nord").await;
+        assert!(!local["units"].as_array().unwrap().is_empty(), "{local}");
+        let fwd = [("X-Forwarded-For", "203.0.113.9")];
+        let (status, text) =
+            send(d.addr, "GET", "/api/v1/book/day-ahead/delivery", None, &fwd).await;
+        assert_eq!(status, 401, "{text}");
+        assert_eq!(json_body(&text)["code"], "unauthorized");
+        for leak in ["outlook", "proposal", "impaired", "bess-", "nord"] {
+            assert!(!text.contains(leak), "{leak} in {text}");
         }
     }
 
@@ -6794,6 +6987,16 @@ mod market_api {
             "urn:open-utility-stack:flex-prognosis:1"
         );
         assert_eq!(prognosis["data"]["revision"], 1);
+        // The person who sent it leaves as a pseudonym or a token fingerprint, never a name or address.
+        let authid = prognosis["authid"].as_str().unwrap();
+        assert!(
+            matches!(prognosis["authtype"].as_str(), Some("user" | "api_key")),
+            "{prognosis}"
+        );
+        assert!(
+            (authid.starts_with("user:") || authid.starts_with("token:")) && !authid.contains('@'),
+            "{authid}"
+        );
         assert_eq!(prognosis["data"]["isps"][0]["start"], 1);
         let covered: u64 = prognosis["data"]["isps"]
             .as_array()
@@ -7143,7 +7346,7 @@ mod market_api {
         };
         assert_eq!(
             pending["dataschema"],
-            "urn:open-utility-stack:erasure:1#/$defs/Confirmation"
+            "urn:open-utility-stack:erasure:1:confirmation"
         );
         assert!(pending["data"]["expected_by"].is_string(), "{pending}");
         assert!(
@@ -7350,11 +7553,16 @@ mod market_api {
                 && names.contains(&"list_erasures"),
             "{names:?}"
         );
+        // 040-energybench/SR-004: the evidence is read; the bid stays the planner's, no propose tool.
         assert!(
-            !names
-                .iter()
-                .any(|n| n.contains("send") || n.contains("release") || n.contains("halt"))
+            names.contains(&"get_forecast_board") && names.contains(&"get_plan_backtest"),
+            "{names:?}"
         );
+        assert!(!names.iter().any(|n| n.contains("send")
+            || n.contains("release")
+            || n.contains("halt")
+            || n.contains("propose")
+            || n.contains("submit")));
 
         let (_, text) = mcp(d.addr, &json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "get_portfolio", "arguments": {}}})).await;
         let call = json_body(&text);

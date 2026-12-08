@@ -64,7 +64,7 @@ fn check_limits(p: &flexpool_plan::PoolPlan, s: &Storage) {
 
 #[test]
 fn scenarios_reproduce_the_forecast_quantiles() {
-    let q = [10.0, 40.0, 50.0, 70.0, 120.0];
+    let q = [10.0, 25.0, 35.0, 45.0, 50.0, 55.0, 65.0, 90.0, 120.0];
     for (z, want) in [
         (-1.281_551_565_544_600_4, 10.0),
         (0.0, 50.0),
@@ -81,7 +81,7 @@ fn scenarios_reproduce_the_forecast_quantiles() {
     let r = replay_with("2025-10-02", 28);
     let (f, rho, s, market) = inputs(&r, date!(2025 - 10 - 02), datetime!(2025-10-01 08:00 UTC));
     assert_eq!(s.len(), SCENARIOS);
-    let mut below = [0usize; 5];
+    let mut below = [0usize; 9];
     for path in &s {
         for (t, p) in path.iter().enumerate() {
             for (k, b) in below.iter_mut().enumerate() {
@@ -91,7 +91,7 @@ fn scenarios_reproduce_the_forecast_quantiles() {
     }
     #[expect(clippy::cast_precision_loss, reason = "test counts")]
     let n = (s.len() * f.intervals.len()) as f64;
-    for (k, level) in [0.1, 0.25, 0.5, 0.75, 0.9].iter().enumerate() {
+    for (k, level) in flexpool_forecast::LEVELS.iter().enumerate() {
         #[expect(clippy::cast_precision_loss, reason = "test counts")]
         let share = below[k] as f64 / n;
         assert!((share - level).abs() < 0.05, "level {level}: {share}");
@@ -250,7 +250,7 @@ fn a_flat_forecast_leaves_the_storage_idle() {
         intervals: (0..96)
             .map(|k| Interval {
                 start: day.start() + time::Duration::minutes(15 * k),
-                q: [80.0; 5],
+                q: [80.0; 9],
             })
             .collect(),
     };

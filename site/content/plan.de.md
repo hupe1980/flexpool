@@ -26,12 +26,16 @@ bleibt Papier.
   ([Begründung](@/explanations.de.md)).
 
 Risiko (*neutral*, *ausgewogen*, *vorsichtig*) und Prognosemodell stehen in der URL
-(`?view=plan&risk=cautious&model=naive-week`). Über den Pools sagt *Letzte 14 Tage*, wie viel der
-perfekten Voraussicht dieselbe Planung in den vergangenen zwei Wochen erzielt hat.
+(`?view=plan&risk=cautious&model=naive-week`). Über den Pools vergleicht *Letzte 14 Tage* jedes
+Prognosemodell an den Geboten, die es erzeugt hätte: wie viel der perfekten Voraussicht dieselbe
+Planung auf der Prognose jedes Modells in den vergangenen zwei Wochen erzielt hat, das beste zuerst,
+das aktuelle markiert. Eine Zeile zu wählen plant auf diesem Modell. Das ist die Wirkung der Prognose
+auf das Gebot, neben ihrem Fehler in der
+[Prognosetabelle](@/forecast.de.md#bewertet-nach-den-regeln-von-energybench).
 
 ## Wie er entsteht
 
-1. **Szenarien.** 200 Preispfade für den Tag aus den fünf Quantilen der Prognose — jede Viertelstunde
+1. **Szenarien.** 200 Preispfade für den Tag aus den neun Dezilen der Prognose — jede Viertelstunde
    genau wie prognostiziert verteilt, die Viertelstunden so miteinander korreliert wie die eigenen
    Fehler der Prognose (eine Gauß-Copula; die Korrelation steht beim Plan).
 2. **Der Optimierer.** Ein lineares Programm je Pool — seine Batterien als ein Speicher — maximiert

@@ -37,6 +37,19 @@ jobs:
         run: cd web/desk && npm ci --no-audit --no-fund && npx playwright install --with-deps chromium
       - run: just ci
 
+  # flexpool-events promises receivers an older toolchain than the workspace's (its
+  # `rust-version`); a dependency update that breaks the promise fails here, not on their side.
+  events-msrv:
+    name: flexpool-events on its rust-version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: "1.88"
+      - run: cargo check -p flexpool-events --no-default-features --locked
+      - run: cargo check -p flexpool-events --all-features --locked
+
   image:
     name: Container image
     runs-on: ubuntu-latest

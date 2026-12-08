@@ -1,6 +1,6 @@
 [package]
 name        = "flexpool-forecast"
-description = "flexpool probabilistic day-ahead price forecasts: the quantile contract, conformalized seasonal baselines, pinball-loss scoring and a rolling-origin benchmark ladder. No I/O; reads history only through the bitemporal view."
+description = "flexpool day-ahead price forecasts: nine deciles per quarter hour behind one trait, seasonal baselines and a median ensemble, scored on EnergyBench's protocol (MAE, RMSE, WIS, Winkler, coverage, Bradley-Terry Elo). No I/O; reads history only through the bitemporal view."
 version.workspace      = true
 edition.workspace      = true
 rust-version.workspace = true

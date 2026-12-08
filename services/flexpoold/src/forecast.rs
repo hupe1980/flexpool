@@ -14,7 +14,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use flexpool_core::BusinessDay;
-use flexpool_forecast::{Forecast, Interval, LEVELS, Ladder, Model, builtin, error_lag1};
+use flexpool_forecast::{
+    CUTOFF_BEFORE_GATE, ENSEMBLE, Ensemble, Forecast, Forecaster, Interval, LEVELS, Ladder, Model,
+    error_lag1,
+};
 use flexpool_rules::RuleBook;
 use flexpool_service::auth::Identity;
 use flexpool_service::problem::{ClientError, ErrorCode};
@@ -28,6 +31,9 @@ use crate::sandbox::Sandbox;
 
 /// External models kept at most (forecast/SR-004).
 pub const MAX_MODELS: usize = 20;
+/// External models one submitter may hold (040-energybench/SR-002): with the four built-in
+/// baselines in every ensemble, no submitter is a majority of its median, and none fills the store.
+pub const MAX_MODELS_PER_SUBMITTER: usize = 3;
 /// Versions kept per model and day.
 pub const MAX_VERSIONS: usize = 5;
 /// Days accepted before and after today.
@@ -89,9 +95,31 @@ impl Forecasts {
         &self.rules
     }
 
+    /// Every submitted model, as the trait sees it.
+    fn submitted(&self) -> Vec<flexpool_forecast::Submitted> {
+        lock(&self.external)
+            .iter()
+            .map(|(m, e)| flexpool_forecast::Submitted {
+                name: m.clone(),
+                versions: e
+                    .by_day
+                    .values()
+                    .flatten()
+                    .map(|s| s.forecast.clone())
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// Whether `name` is computed here: a baseline or the median ensemble.
+    pub(crate) fn is_builtin(name: &str) -> bool {
+        Model::parse(name).is_some() || name == ENSEMBLE
+    }
+
     /// The forecast `model` for `day` as it stood at `at`, with the lag-1 correlation of its errors
-    /// (the blend's for an external model): a built-in computed from the prices known at `at`, an
-    /// external model's latest version issued at or before `at` (plan/SR-003).
+    /// (the blend's for a model without its own): a baseline or the ensemble computed from the
+    /// prices known at `at`, a submitted model's latest version issued at or before `at`
+    /// (plan/SR-003). Every model answers through the one trait.
     pub(crate) fn as_of(
         &self,
         day: Date,
@@ -104,35 +132,34 @@ impl Forecasts {
             .ok_or("no price history is known: plans need market data (a scenario)")?;
         let bd = BusinessDay::new(day).map_err(|e| e.to_string())?;
         let (minutes, _) = self.rules.da_mtu(day).map_err(|e| e.to_string())?;
-        let external = if Model::parse(model).is_some() {
-            None
-        } else {
-            let ext = lock(&self.external);
-            let latest = ext
-                .get(model)
-                .and_then(|e| e.by_day.get(&day))
-                .and_then(|v| v.iter().rev().find(|s| s.forecast.issued_at <= at))
-                .map(|s| s.forecast.clone());
-            Some(latest.ok_or_else(|| {
-                format!(
-                    "no forecast of model {model:?} for {day} issued by {}",
-                    rfc3339(at)
-                )
-            })?)
-        };
+        let submitted = self.submitted();
+        let baselines = Model::ALL;
+        let mut models: Vec<&dyn Forecaster> =
+            baselines.iter().map(|m| m as &dyn Forecaster).collect();
+        models.extend(submitted.iter().map(|s| s as &dyn Forecaster));
+        let ensemble = Ensemble::new(models.clone());
+        models.push(&ensemble);
+        let chosen = models
+            .into_iter()
+            .find(|m| m.name() == model)
+            .ok_or_else(|| format!("unknown forecast model {model:?}"))?;
         sandbox.with_replay(|r| {
             let view = r.series().at(at);
-            let rho = error_lag1(Model::Blend, &view, &bd, minutes).unwrap_or(0.9);
-            let forecast = match external {
-                Some(f) => f,
-                None => builtin(
-                    Model::parse(model).unwrap_or(Model::Blend),
-                    &view,
-                    &bd,
-                    minutes,
-                )
-                .map_err(|e| e.to_string())?,
-            };
+            let own = Model::parse(model).filter(|m| *m != Model::Climatology);
+            let rho = own
+                .and_then(|m| error_lag1(m, &view, &bd, minutes))
+                .or_else(|| error_lag1(Model::Blend, &view, &bd, minutes))
+                .unwrap_or(0.9);
+            let forecast = chosen.forecast(&view, &bd, minutes).map_err(|e| {
+                if chosen.builtin() {
+                    e.to_string()
+                } else {
+                    format!(
+                        "no forecast of model {model:?} for {day} issued by {}",
+                        rfc3339(at)
+                    )
+                }
+            })?;
             Ok((forecast, rho))
         })
     }
@@ -337,8 +364,14 @@ impl Forecasts {
         Model::ALL
             .iter()
             .map(|m| m.name().to_owned())
+            .chain(std::iter::once(ENSEMBLE.to_owned()))
             .chain(lock(&self.external).keys().cloned())
             .collect()
+    }
+
+    /// The board's cut-off for `day`: 30 minutes before the day-ahead gate (EnergyBench's 11:30).
+    pub(crate) fn cutoff(&self, day: Date) -> Option<OffsetDateTime> {
+        self.gate(day).map(|g| g - CUTOFF_BEFORE_GATE)
     }
 }
 
@@ -349,8 +382,8 @@ impl Forecasts {
 pub struct IntervalView {
     /// Start (RFC 3339).
     pub start: String,
-    /// The 10, 25, 50, 75 and 90 % quantiles, €/MWh.
-    pub q: [f64; 5],
+    /// The deciles q10…q90, €/MWh.
+    pub q: [f64; 9],
 }
 
 /// A forecast.
@@ -372,10 +405,12 @@ pub struct ForecastView {
     pub minutes: u16,
     /// The day's day-ahead gate (RFC 3339).
     pub gate: Option<String>,
-    /// Issued after the gate: shown, never scored.
+    /// The board's cut-off, 30 minutes before the gate (RFC 3339).
+    pub cutoff: Option<String>,
+    /// Issued after the cut-off: shown, never scored.
     pub late: bool,
-    /// Quantile levels.
-    pub levels: [f64; 5],
+    /// Quantile levels: the nine deciles.
+    pub levels: [f64; 9],
     /// One entry per market time unit.
     pub intervals: Vec<IntervalView>,
     /// Every model that can be asked for.
@@ -391,6 +426,7 @@ impl Forecasts {
                 .map_or(0, VecDeque::len)
         });
         let gate = self.gate(f.day);
+        let cutoff = self.cutoff(f.day);
         ForecastView {
             day: f.day.to_string(),
             model: f.model.clone(),
@@ -400,7 +436,8 @@ impl Forecasts {
             versions,
             minutes: f.minutes,
             gate: gate.map(rfc3339),
-            late: gate.is_some_and(|g| f.issued_at > g),
+            cutoff: cutoff.map(rfc3339),
+            late: cutoff.is_some_and(|c| f.issued_at > c),
             levels: LEVELS,
             intervals: f
                 .intervals
@@ -448,23 +485,21 @@ async fn get_forecast(
         },
     };
     let model = q.model.unwrap_or_else(|| Model::Blend.name().to_owned());
-    if let Some(m) = Model::parse(&model) {
-        let (Some(sandbox), Ok(bd), Ok((minutes, _))) =
-            (&f.sandbox, BusinessDay::new(day), f.rules.da_mtu(day))
-        else {
+    if Forecasts::is_builtin(&model) {
+        if f.sandbox.is_none() {
             return ClientError::new(
                 ErrorCode::NotFound,
                 "no price history is known: built-in forecasts need market data (a scenario)",
             )
             .into_response();
-        };
-        // Once the gate has passed, the forecast that counts is the one made at the gate:
-        // the same one the ladder scores, so the screen and the score agree.
+        }
+        // Once the cut-off has passed, the forecast that counts is the one made at the cut-off:
+        // the same one the board scores, so the screen and the score agree.
         let now = f.now();
-        let at = f.gate(day).map_or(now, |g| now.min(g));
-        return match sandbox.with_replay(|r| builtin(m, &r.series().at(at), &bd, minutes)) {
-            Ok(forecast) => Json(f.view(&forecast, true, None)).into_response(),
-            Err(e) => ClientError::new(ErrorCode::NotFound, e.to_string()).into_response(),
+        let at = f.cutoff(day).map_or(now, |c| now.min(c));
+        return match f.as_of(day, &model, at) {
+            Ok((forecast, _)) => Json(f.view(&forecast, true, None)).into_response(),
+            Err(e) => ClientError::new(ErrorCode::NotFound, e).into_response(),
         };
     }
     let latest = lock(&f.external)
@@ -491,8 +526,9 @@ pub struct SubmitRequest {
     pub day: String,
     /// Model name: lower-case letters, digits and `-`, up to 32; not a built-in's.
     pub model: String,
-    /// One `[q10, q25, q50, q75, q90]` per market time unit of the day, €/MWh, non-decreasing.
-    pub quantiles: Vec<[f64; 5]>,
+    /// One `[q10, q20, …, q90]` (nine deciles) per market time unit of the day, €/MWh,
+    /// non-decreasing.
+    pub quantiles: Vec<Vec<f64>>,
 }
 
 fn valid_name(s: &str) -> bool {
@@ -503,7 +539,8 @@ fn valid_name(s: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// Submits an external model's forecast; the issue time is the server's.
+/// Submits an external model's forecast; the issue time is the server's. It is scored when issued
+/// by the cut-off, 30 minutes before the gate, and joins that day's median ensemble.
 #[utoipa::path(post, path = "/api/v1/forecasts/day-ahead", tag = "forecast", request_body = SubmitRequest,
     responses((status = 200, description = "Stored; `late` when issued after the gate", body = ForecastView),
               (status = 400, description = "Invalid: names the first bad interval", body = crate::ProblemSchema),
@@ -514,7 +551,7 @@ async fn submit(
     Json(r): Json<SubmitRequest>,
 ) -> Response {
     let who = identity.map_or_else(|| "unknown".to_owned(), |Extension(Identity(i))| i);
-    if Model::parse(&r.model).is_some() {
+    if Forecasts::is_builtin(&r.model) {
         return bad(format!(
             "{:?} is a built-in model; submit under your own name",
             r.model
@@ -557,7 +594,9 @@ async fn submit(
     let mut intervals = Vec::with_capacity(expected);
     for (k, q) in r.quantiles.iter().enumerate() {
         let start = bd.start() + step * i32::try_from(k).unwrap_or(i32::MAX);
-        let problem = if q.iter().any(|v| !v.is_finite()) {
+        let problem = if q.len() != LEVELS.len() {
+            Some("give the nine deciles q10, q20, …, q90")
+        } else if q.iter().any(|v| !v.is_finite()) {
             Some("a value is not a finite number")
         } else if q.windows(2).any(|w| w[0] > w[1]) {
             Some("quantiles must not decrease")
@@ -569,7 +608,9 @@ async fn submit(
         if let Some(p) = problem {
             return bad(format!("interval {k} ({}): {p}", rfc3339(start)));
         }
-        intervals.push(Interval { start, q: *q });
+        let mut deciles = [0.0; 9];
+        deciles.copy_from_slice(q);
+        intervals.push(Interval { start, q: deciles });
     }
     let forecast = Forecast {
         day,
@@ -587,8 +628,15 @@ async fn submit(
             r.model, e.owner
         ));
     }
-    if !ext.contains_key(&r.model) && ext.len() >= MAX_MODELS {
-        return bad(format!("at most {MAX_MODELS} external models are kept"));
+    if !ext.contains_key(&r.model) {
+        if ext.values().filter(|e| e.owner == who).count() >= MAX_MODELS_PER_SUBMITTER {
+            return bad(format!(
+                "at most {MAX_MODELS_PER_SUBMITTER} models per submitter; submit a new version of one of yours"
+            ));
+        }
+        if ext.len() >= MAX_MODELS {
+            return bad(format!("at most {MAX_MODELS} external models are kept"));
+        }
     }
     let e = ext.entry(r.model.clone()).or_insert_with(|| External {
         owner: who.clone(),
@@ -622,14 +670,31 @@ pub struct LadderParams {
 pub struct DayScoreView {
     /// Delivery day.
     pub day: String,
-    /// Quantile score, €/MWh.
-    pub quantile_score: f64,
-    /// 80 % coverage.
-    pub coverage80: f64,
-    /// 50 % coverage.
-    pub coverage50: f64,
-    /// Median absolute error, €/MWh.
+    /// Mean absolute error of the median, €/MWh.
     pub mae: f64,
+    /// Root mean squared error of the median, €/MWh.
+    pub rmse: f64,
+    /// Mean error of the median, €/MWh; positive when too high.
+    pub bias: f64,
+    /// Mean weighted interval score, €/MWh.
+    pub wis: f64,
+    /// Mean Winkler score of the 80 % interval, €/MWh.
+    pub winkler80: f64,
+    /// Share inside the 80 % interval.
+    pub coverage80: f64,
+}
+
+/// A rating on the Elo scale.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EloView {
+    /// Bradley–Terry rating, 1000 = the geometric mean of all models.
+    pub rating: f64,
+    /// 2.5th percentile of 200 refits on resampled days.
+    pub low: f64,
+    /// 97.5th percentile.
+    pub high: f64,
+    /// Fewer races than min(12, a fifth of the most races): read with care.
+    pub provisional: bool,
 }
 
 /// One model.
@@ -637,20 +702,32 @@ pub struct DayScoreView {
 pub struct LadderRowView {
     /// Model.
     pub model: String,
-    /// Built-in.
+    /// A baseline or the ensemble, computed here.
     pub builtin: bool,
     /// Days scored.
     pub days: usize,
-    /// Mean quantile score (mean pinball loss), €/MWh; lower is better.
-    pub quantile_score: f64,
-    /// 1 − score / reference score on the same days.
-    pub skill: Option<f64>,
-    /// Mean 80 % coverage.
-    pub coverage80: f64,
-    /// Mean 50 % coverage.
-    pub coverage50: f64,
+    /// Races: days scored beside at least one other model.
+    pub races: usize,
+    /// Relative MAE: Σ|error| ÷ the reference's on the shared days; below 1 beats it.
+    pub rel_mae: Option<f64>,
+    /// Relative RMSE.
+    pub rel_rmse: Option<f64>,
+    /// Relative weighted interval score.
+    pub rel_wis: Option<f64>,
     /// Mean absolute error of the median, €/MWh.
     pub mae: f64,
+    /// Root mean squared error, €/MWh.
+    pub rmse: f64,
+    /// Mean error, €/MWh; positive when too high.
+    pub bias: f64,
+    /// Mean weighted interval score over the deciles, €/MWh.
+    pub wis: f64,
+    /// Mean Winkler score of the 80 % interval, €/MWh.
+    pub winkler80: f64,
+    /// Share of prices inside the 80 % interval.
+    pub coverage80: f64,
+    /// The rating; absent without a race.
+    pub elo: Option<EloView>,
     /// Per day, oldest first.
     pub scores: Vec<DayScoreView>,
 }
@@ -660,11 +737,15 @@ pub struct LadderRowView {
 pub struct LadderView {
     /// As of (RFC 3339).
     pub at: String,
-    /// The reference model.
+    /// The protocol: EnergyBench's, run offline on flexpool's prices.
+    pub protocol: String,
+    /// The reference model of the relative scores.
     pub reference: String,
+    /// Forecasts are taken this many minutes before the day-ahead gate.
+    pub cutoff_minutes: i64,
     /// Delivery days scored.
     pub days: Vec<String>,
-    /// Best first.
+    /// By relative MAE.
     pub rows: Vec<LadderRowView>,
 }
 
@@ -673,12 +754,14 @@ fn r2(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0 + 0.0
 }
 
-/// Every model ranked by quantile score over the last delivery days with known prices: built-ins
-/// backtested as of each day's gate, external models on their gate-valid submissions.
+/// The forecast board, on EnergyBench's terms: every model (the baselines, the median ensemble and
+/// the submitted ones) forecast each day at the cut-off, 30 minutes before the gate, and scored
+/// once its prices are published.
 #[utoipa::path(get, path = "/api/v1/forecasts/day-ahead/ladder", tag = "forecast", params(LadderParams),
-    responses((status = 200, description = "The ladder", body = LadderView),
+    responses((status = 200, description = "The board", body = LadderView),
               (status = 400, description = "Days outside 1–28", body = crate::ProblemSchema),
-              (status = 404, description = "No price history", body = crate::ProblemSchema)))]
+              (status = 404, description = "No price history", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "get_forecast_board", "level": "read"}))))]
 async fn ladder(State(f): State<Arc<Forecasts>>, Query(q): Query<LadderParams>) -> Response {
     let window = q.days.unwrap_or(14);
     if !(1..=28).contains(&window) {
@@ -687,35 +770,31 @@ async fn ladder(State(f): State<Arc<Forecasts>>, Query(q): Query<LadderParams>) 
     let Some(sandbox) = f.sandbox.clone() else {
         return ClientError::new(
             ErrorCode::NotFound,
-            "no price history is known: the ladder needs market data (a scenario)",
+            "no price history is known: the board needs market data (a scenario)",
         )
         .into_response();
     };
     let now = f.now();
-    let external: Vec<(String, Vec<Forecast>)> = lock(&f.external)
-        .iter()
-        .map(|(m, e)| {
-            (
-                m.clone(),
-                e.by_day
-                    .values()
-                    .flatten()
-                    .map(|s| s.forecast.clone())
-                    .collect(),
-            )
-        })
-        .collect();
+    let submitted = f.submitted();
     let f2 = Arc::clone(&f);
     let l = tokio::task::spawn_blocking(move || {
-        sandbox.with_replay(|r| Ladder::compute(r.series(), &f2.rules, now, window, &external))
+        let baselines = Model::ALL;
+        let mut models: Vec<&dyn Forecaster> =
+            baselines.iter().map(|m| m as &dyn Forecaster).collect();
+        models.extend(submitted.iter().map(|s| s as &dyn Forecaster));
+        let ensemble = Ensemble::new(models.clone());
+        models.push(&ensemble);
+        sandbox.with_replay(|r| Ladder::compute(r.series(), &f2.rules, now, window, &models))
     })
     .await;
     let Ok(l) = l else {
-        return ClientError::new(ErrorCode::Internal, "the ladder failed").into_response();
+        return ClientError::new(ErrorCode::Internal, "the board failed").into_response();
     };
     Json(LadderView {
         at: rfc3339(now),
+        protocol: l.protocol,
         reference: l.reference,
+        cutoff_minutes: l.cutoff_minutes,
         days: l.days.iter().map(ToString::to_string).collect(),
         rows: l
             .rows
@@ -724,20 +803,36 @@ async fn ladder(State(f): State<Arc<Forecasts>>, Query(q): Query<LadderParams>) 
                 model: r.model,
                 builtin: r.builtin,
                 days: r.days,
-                quantile_score: r2(r.quantile_score),
-                skill: r.skill.map(r2),
-                coverage80: r2(r.coverage80),
-                coverage50: r2(r.coverage50),
+                races: r.races,
+                rel_mae: r.rel_mae.map(r2),
+                rel_rmse: r.rel_rmse.map(r2),
+                rel_wis: r.rel_wis.map(r2),
                 mae: r2(r.mae),
+                rmse: r2(r.rmse),
+                bias: r2(r.bias),
+                wis: r2(r.wis),
+                winkler80: r2(r.winkler80),
+                coverage80: r2(r.coverage80),
+                elo: r.elo.map(|e| EloView {
+                    rating: e.rating.round(),
+                    low: e.low.round(),
+                    high: e.high.round(),
+                    provisional: e.provisional,
+                }),
                 scores: r
                     .scores
                     .into_iter()
-                    .map(|s| DayScoreView {
-                        day: s.day.to_string(),
-                        quantile_score: r2(s.quantile_score),
-                        coverage80: r2(s.coverage80),
-                        coverage50: r2(s.coverage50),
-                        mae: r2(s.mae),
+                    .map(|s| {
+                        let n = f64::from(s.n.max(1));
+                        DayScoreView {
+                            day: s.day.to_string(),
+                            mae: r2(s.abs / n),
+                            rmse: r2((s.sq / n).sqrt()),
+                            bias: r2(s.err / n),
+                            wis: r2(s.wis / n),
+                            winkler80: r2(s.winkler80 / n),
+                            coverage80: r2(f64::from(s.covered80) / n),
+                        }
                     })
                     .collect(),
             })
@@ -759,6 +854,6 @@ pub fn routes(forecasts: Arc<Forecasts>) -> Router {
 
 #[derive(utoipa::OpenApi)]
 #[openapi(paths(get_forecast, submit, ladder),
-    components(schemas(ForecastView, IntervalView, SubmitRequest, LadderView, LadderRowView, DayScoreView)),
-    tags((name = "forecast", description = "Probabilistic day-ahead price forecasts: built-in conformalized baselines, external submissions and the benchmark ladder. Never ahead of the clock.")))]
+    components(schemas(ForecastView, IntervalView, SubmitRequest, LadderView, LadderRowView, DayScoreView, EloView)),
+    tags((name = "forecast", description = "Probabilistic day-ahead price forecasts (nine deciles): built-in baselines, the median ensemble, submitted models, and the board on EnergyBench's terms, run offline. Never ahead of the clock.")))]
 pub(crate) struct ForecastDoc;

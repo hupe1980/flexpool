@@ -47,10 +47,14 @@ pub enum MarketSource {
         /// Earlier days generated as history (forecasting), each known from its own publication.
         history_days: u16,
     },
-    /// A CSV data file, relative to the scenario file.
+    /// A data file, relative to the scenario file: the strict CSV, or an ENTSO-E A44 document
+    /// (`.xml`) as downloaded from the Transparency Platform.
     File {
         /// Path as written in the scenario.
         path: PathBuf,
+        /// The auction taken from an A44 document: 1 the SDAC coupling, 2 the second auction
+        /// (EXAA for DE-LU and AT). Never merged.
+        sequence: u32,
     },
 }
 
@@ -161,6 +165,7 @@ struct RawMarket {
     seed: Option<u64>,
     file: Option<String>,
     history_days: Option<i64>,
+    sequence: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -174,7 +179,10 @@ const KNOWN: &[(&str, &[&str])] = &[
         "",
         &["name", "day", "market", "clock", "fault", "dso", "tso_gap"],
     ),
-    ("market", &["source", "seed", "file", "history_days"]),
+    (
+        "market",
+        &["source", "seed", "file", "history_days", "sequence"],
+    ),
     ("clock", &["start", "end"]),
     (
         "dso",
@@ -478,6 +486,13 @@ impl Scenario {
                 None
             }
             Some(m) => match (m.source.as_deref(), m.seed, m.file) {
+                (Some("synthetic"), _, _) if m.sequence.is_some() => {
+                    problems.push(problem(
+                        "market.sequence",
+                        "applies to an ENTSO-E A44 file (source = \"file\", file = \"….xml\") only",
+                    ));
+                    None
+                }
                 (Some("synthetic"), Some(seed), None) => match m.history_days {
                     None => Some(MarketSource::Synthetic {
                         seed,
@@ -508,9 +523,37 @@ impl Scenario {
                     ));
                     None
                 }
-                (Some("file"), None, Some(file)) => Some(MarketSource::File {
-                    path: PathBuf::from(file),
-                }),
+                (Some("file"), None, Some(file)) => {
+                    let a44 = std::path::Path::new(&file)
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("xml"));
+                    match m.sequence {
+                        None => Some(MarketSource::File {
+                            path: PathBuf::from(file),
+                            sequence: crate::import::SDAC,
+                        }),
+                        Some(_) if !a44 => {
+                            problems.push(problem(
+                                "market.sequence",
+                                "applies to an ENTSO-E A44 file (.xml) only; a CSV holds one series",
+                            ));
+                            None
+                        }
+                        Some(n) => match u32::try_from(n).ok().filter(|n| *n >= 1) {
+                            Some(sequence) => Some(MarketSource::File {
+                                path: PathBuf::from(file),
+                                sequence,
+                            }),
+                            None => {
+                                problems.push(problem(
+                                    "market.sequence",
+                                    format!("{n} must be 1 (SDAC, the default) or 2 (the second auction, EXAA)"),
+                                ));
+                                None
+                            }
+                        },
+                    }
+                }
                 (Some("file"), None, None) => {
                     problems.push(problem("market.file", "required for source = \"file\""));
                     None

@@ -152,9 +152,17 @@ export const api = {
     call<WhyView>(
       `/api/v1/plan/day-ahead/why?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}&risk=${encodeURIComponent(risk)}&pool=${encodeURIComponent(pool)}&start=${encodeURIComponent(start)}`,
     ),
-  whatIf: (day: string, model: string, risk: string, pool: string, start: string, change: string) =>
+  /** Without `start` the answer names the unit that changes most (042). */
+  whatIf: (
+    day: string,
+    model: string,
+    risk: string,
+    pool: string,
+    start: string | undefined,
+    change: string,
+  ) =>
     call<WhatIfView>(
-      `/api/v1/plan/day-ahead/what-if?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}&risk=${encodeURIComponent(risk)}&pool=${encodeURIComponent(pool)}&start=${encodeURIComponent(start)}&change=${encodeURIComponent(change)}`,
+      `/api/v1/plan/day-ahead/what-if?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}&risk=${encodeURIComponent(risk)}&pool=${encodeURIComponent(pool)}${start ? `&start=${encodeURIComponent(start)}` : ""}&change=${encodeURIComponent(change)}`,
     ),
   delivery: (day: string) =>
     call<DeliveryView>(`/api/v1/book/day-ahead/delivery?day=${encodeURIComponent(day)}`),

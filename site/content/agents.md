@@ -1,6 +1,6 @@
 +++
 title = "Agents and MCP"
-description = "flexpool's Model Context Protocol endpoint: twenty-one read-only tools, declared in the API description, that answer the desk's questions and never trade, offer or control a device."
+description = "flexpool's Model Context Protocol endpoint: twenty-three read-only tools, declared in the API description, that answer the desk's questions and never trade, offer or control a device."
 +++
 
 An AI assistant can answer an operator's questions about flexpool, such as "which
@@ -32,7 +32,7 @@ second implementation that could drift.
 |---|---|
 | Portfolio | `get_portfolio`, `list_assets`, `get_asset`, `get_live_totals` |
 | Alarms | `list_alarms`, `get_handover` |
-| Plan | `get_day_ahead_plan`, `explain_plan_step`, `what_if_plan_step`, `get_price_forecast` |
+| Plan | `get_day_ahead_plan`, `explain_plan_step`, `what_if_plan_step`, `get_plan_backtest`, `get_price_forecast`, `get_forecast_board` |
 | Book | `get_book`, `get_delivery`, `get_trading_controls` |
 | Prequalification | `list_pq_rehearsals` |
 | Real-time reserve | `get_realtime` |
@@ -48,6 +48,9 @@ Stack's autonomy rules:
   halting and resuming trading move money or commit a price. They have no tool.
 - **No agent on the control path.** Plans, orders, offers, limits and settlements are
   computed by deterministic code. An agent may read and explain them; it never produces one.
+- **Evidence, not proposals.** The plan is already the bid proposal, made by code, with a
+  *Why?* for every order. What an agent reads to back it up is the evidence: the forecast board
+  (`get_forecast_board`) and each forecast's effect on the bid (`get_plan_backtest`).
 - **The runtime enforces it.** flexpoold exposes `read` operations only, and an operation
   that declares any other level is left out. A wrong annotation cannot widen what an agent
   may do.

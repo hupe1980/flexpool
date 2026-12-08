@@ -47,6 +47,10 @@ has one bar per unit of the day: the variant minus the plan, above the line sell
 less, with the asked unit outlined. The answer is in the URL (`why=` and `wi=`), so it can be sent to
 a colleague.
 
+On the *Zeitstrahl* the same what-ifs run on the real timeline: without a unit, the answer names
+the quarter hour whose position changes most (`start` is optional; each pool's offered changes are
+`what_ifs` in the plan).
+
 A what-if releases, stores and journals nothing. *without balancing reserve* is the day's energy
 revenue the held reserve costs, not the reserve's bid price.
 
@@ -70,6 +74,7 @@ it says what: the rule pack changed since (`rules`), the forecast version is no 
 ```sh
 curl -s 'localhost:8380/api/v1/plan/day-ahead/why?pool=nord&start=2025-10-02T16:30:00Z' | jq .what_ifs
 curl -s 'localhost:8380/api/v1/plan/day-ahead/what-if?pool=nord&start=2025-10-02T16:30:00Z&change=risk:neutral'
+curl -s 'localhost:8380/api/v1/plan/day-ahead/what-if?pool=nord&change=risk:neutral' | jq .at   # the largest change
 curl -s 'localhost:8380/api/v1/book/day-ahead/replay?day=2025-10-02'     # ?seq= for an older record
 ```
 

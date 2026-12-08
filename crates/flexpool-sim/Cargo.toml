@@ -1,6 +1,6 @@
 [package]
 name        = "flexpool-sim"
-description = "flexpool replay: bitemporal series with decision-time views, synthetic and imported market days, scenarios and a forward-only test clock. No I/O, no real clock."
+description = "flexpool replay: bitemporal series with decision-time views, synthetic market days and ENTSO-E A44 day-ahead prices, scenarios and a forward-only test clock. No I/O, no real clock."
 version.workspace      = true
 edition.workspace      = true
 rust-version.workspace = true
@@ -15,6 +15,7 @@ categories  = ["science", "simulation"]
 [dependencies]
 flexpool-core = { workspace = true }
 flexpool-telemetry = { workspace = true }
+entsoe        = { workspace = true }
 rust_decimal  = { workspace = true }
 serde         = { workspace = true }
 thiserror     = { workspace = true }

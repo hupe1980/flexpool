@@ -287,25 +287,32 @@ export const en: Catalogue = {
   "fc.late": "late — not scored",
   "fc.pending": (at: string) =>
     `Prices are published at ${at}. Until then the fan shows what the model expects.`,
-  "fc.quality": (cov: string, qs: string, skill: string) =>
-    `80 % band held ${cov} of prices · quantile score ${qs} · ${skill}`,
-  "fc.skill": (pct: string, reference: string) => `skill ${pct} vs ${reference}`,
+  "fc.quality": (cov: string, mae: string, rel: string) =>
+    `80 % interval held ${cov} of prices · MAE ${mae}${rel ? ` · ${rel}` : ""}`,
+  "fc.rel": (pct: string, better: boolean, reference: string) =>
+    better ? `${pct} better than ${reference}` : `${pct} worse than ${reference}`,
   "fc.none": "No forecast: no price history known.",
   "fc.legend.price": "Price",
   "fc.legend.median": "Median",
-  "fc.legend.band50": "50 % band",
-  "fc.legend.band80": "80 % band",
+  "fc.legend.band80": "80 % interval",
+  "fc.legend.inner": "60, 40 and 20 % intervals",
   "fc.chart": (day: string) => `Day-ahead prices and forecast fan for ${day} in €/MWh, Berlin time`,
-  "fc.ladder": (days: number) => `Forecast quality over the last ${days} days`,
-  "fc.ladder.hint":
-    "Quantile score: mean pinball loss, lower is better. Skill: improvement over the reference. Each day is forecast as it could have been before its gate.",
+  "fc.ladder": (days: number) => `Forecast board, last ${days} days`,
+  "fc.ladder.hint": (minutes: number, reference: string) =>
+    `EnergyBench's protocol, run offline on this installation's prices: each day forecast ${minutes} minutes before its gate, scored once prices are published. rel. values divide by ${reference}; below 1 is better. Elo: each day a race, won by the lower MAE.`,
   "fc.col.model": "Model",
+  "fc.col.elo": "Elo",
+  "fc.col.relmae": "rel. MAE",
+  "fc.col.relrmse": "rel. RMSE",
+  "fc.col.relwis": "rel. WIS",
+  "fc.col.mae": "MAE",
+  "fc.col.bias": "Bias",
+  "fc.col.c80": "80 % cov.",
+  "fc.col.winkler": "Winkler",
   "fc.col.days": "Days",
-  "fc.col.qs": "Quantile score",
-  "fc.col.skill": "Skill",
-  "fc.col.c80": "80 %",
-  "fc.col.c50": "50 %",
-  "fc.col.mae": "Median error",
+  "fc.elo.range": (lo: string, hi: string) => `95 % interval ${lo}–${hi}`,
+  "fc.provisional": "provisional",
+  "fc.reference": "reference",
   "fc.best": "best model",
   "fc.external": "external",
   "zeit.col.q10": "10 %",
@@ -370,7 +377,7 @@ export const en: Catalogue = {
   "why.binding.power": "The pool's full power is used.",
   "why.binding.end-level": "The day ends as full as it began: this energy belongs to the next day.",
   "why.facts": "Facts",
-  "why.fact.quantiles": "Forecast 10 · 25 · 50 · 75 · 90 %",
+  "why.fact.quantiles": "Forecast deciles 10 … 90 %",
   "why.fact.range": "Scenarios from – to",
   "why.fact.water": "Water value",
   "why.fact.eff": "Efficiency per direction",
@@ -409,6 +416,28 @@ export const en: Catalogue = {
   "whatif.strip.none": "No unit differs.",
   "whatif.legend":
     "Above the line: sells more or buys less; below: the opposite. The asked unit is outlined.",
+  "lanes.title": (pool: string) => `Position of ${pool}`,
+  "lanes.pool": "Pool",
+  "lanes.plan": "Plan",
+  "lanes.variant": "Variant",
+  "lanes.soc": (v: string) => `state of charge ${v}`,
+  "lanes.summary": (pool: string, sells: number, maxSell: string, buys: number, maxBuy: string) =>
+    `Planned position of ${pool}: sells in ${sells} quarter hours (up to ${maxSell}), buys in ${buys} (up to ${maxBuy}).`,
+  "lanes.legend.plan": "Plan, net (sell positive)",
+  "lanes.legend.variant": (change: string) => `Variant: ${change}`,
+  "lanes.delta": "Δ MW",
+  "lanes.delta.label": (change: string) =>
+    `Change per quarter hour with “${change}”, variant minus plan`,
+  "lanes.delta.legend": "Bars: variant minus plan; up sells more or buys less, down the opposite.",
+  "lanes.reserve.held": (mw: string, from: string, to: string) => `${mw} ${from}–${to}`,
+  "lanes.reserve.summary": (up: string, down: string) =>
+    `Held for balancing: ${[up && `top ${up}`, down && `bottom ${down}`].filter(Boolean).join("; ")}.`,
+  "lanes.reserve.hover": (up: string, down: string) => `reserve ↑ ${up} ↓ ${down}`,
+  "lanes.legend.power": (mw: string) => `Rated power ±${mw}`,
+  "lanes.legend.reserve": "Held for balancing",
+  "lanes.soc.title": "State of charge",
+  "lanes.soc.summary": (min: string, minAt: string, max: string, maxAt: string) =>
+    `Planned state of charge between ${min} (${minAt}) and ${max} (${maxAt}); usable 10 to 90 %.`,
   "replay.button": "Recompute",
   "replay.hint":
     "Recomputes the orders from the journal record alone: the forecast, settings and rules of the time.",
@@ -692,6 +721,14 @@ export const en: Catalogue = {
   "plan.backtest": (pct: string, days: number) =>
     `Last ${days} days: ${pct} of perfect foresight earned`,
   "plan.backtest.hint": "Each day planned as it could have been at its gate, executed on paper.",
+  "plan.bids": (n: number) => `Compare the bids of all ${n} forecasts`,
+  "plan.bids.hint":
+    "Each forecast planned the same days with the same scenarios, optimiser and risk; its orders executed on paper against the published prices. Capture is paper ÷ perfect foresight: the forecast's effect on the bid, not its error.",
+  "plan.bids.capture": "Capture",
+  "plan.bids.paper": "Paper",
+  "plan.bids.perfect": "Perfect",
+  "plan.bids.current": "plan's model",
+  "plan.bids.best": "best bids",
   "plan.skipped": (pool: string) => `${pool}: no batteries — nothing to plan.`,
   "plan.settings": (eff: string, cost: string, n: number, rho: string) =>
     `Efficiency ${eff} · cycle cost ${cost} · ${n} scenarios · error correlation ${rho}`,

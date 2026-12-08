@@ -72,11 +72,39 @@ history_days = 28
 
 ## Real data
 
-A data file has a header `start_utc,price_eur_mwh` and one row per market time unit of the day,
-the start in RFC 3339 UTC. Gaps, duplicates, misaligned starts and prices outside the harmonised
-limits are refused with their line number — nothing is interpolated. Files must sit inside the
-scenario's directory and be at most 16 MiB. flexpool does not bundle real market data; check the
-licence of the platform you export from.
+Replay a real day from the [ENTSO-E Transparency Platform](https://transparency.entsoe.eu). flexpool
+holds no platform token and sends no request: it prints the request, you send it with your token in
+a header, and the document you get back is the scenario's data file.
+
+```sh
+flexpool prices url 2025-10-02              # the A44 request for DE-LU, and the curl line to send it
+curl -sS -H "SECURITY_TOKEN: $ENTSOE_TOKEN" '…' -o 2025-10-02.xml
+flexpool prices import 2025-10-02.xml --day 2025-10-02 -o 2025-10-02.csv
+# ✓ 96 prices of 2025-10-02 (SDAC, 15 minutes), … → 2025-10-02.csv
+```
+
+```toml
+[market]
+source   = "file"
+file     = "2025-10-02.xml"   # the document as downloaded, or the CSV import wrote
+sequence = 1                  # 1 the SDAC coupling (default), 2 the second auction (EXAA)
+```
+
+- **One auction, never merged.** DE-LU and AT publish the day-ahead coupling (sequence 1) and a
+  second auction (sequence 2) for the same quarter-hours. A scenario replays one of them; a document
+  with two series for the same interval of the chosen auction is refused as a duplicate.
+- **The day's rules decide.** The series must be at the day's market time unit (15 minutes from
+  delivery day 2025-10-01, hourly before) and within the harmonised price limits in force; anything
+  else is refused, naming what the document holds instead. Nothing is interpolated; a repeated
+  price the platform leaves out (curve A03) is carried, as the standard says.
+- **Bounded and strict.** The document is read by the [entsoe](https://docs.rs/entsoe) crate's
+  bounded reader, which refuses a `DOCTYPE` and entities; an acknowledgement (no data, a refused
+  query) is reported with the platform's text.
+
+`import` writes the strict CSV, which you can read and diff: a header `start_utc,price_eur_mwh` and one
+row per market time unit of the day, the start in RFC 3339 UTC. A hand-made CSV is checked the same
+way, with line numbers. Files must sit inside the scenario's directory and be at most 16 MiB.
+flexpool does not bundle real market data; the platform's terms ask you to name it as the source.
 
 ## Faults
 

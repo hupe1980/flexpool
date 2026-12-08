@@ -1,11 +1,17 @@
-//! Strict import of a day's day-ahead prices from CSV (market-replay/SR-002).
+//! Strict import of a day's day-ahead prices (market-replay/SR-002).
 //!
-//! Format: a header `start_utc,price_eur_mwh`, then one row per market time unit of the day, the
-//! start as RFC 3339 UTC and the price with a decimal point. Gaps, duplicates, misaligned starts,
-//! non-numeric values and prices outside the limits in force are refused with their line number.
-//! Nothing is interpolated.
+//! Two formats. **CSV**: a header `start_utc,price_eur_mwh`, then one row per market time unit of
+//! the day, the start as RFC 3339 UTC and the price with a decimal point. **ENTSO-E A44**: the
+//! Transparency Platform's day-ahead price document (12.1.D) as downloaded, read by `entsoe`'s
+//! bounded reader; one auction is taken by its classification sequence (1 the SDAC coupling, 2 the
+//! second auction, EXAA for DE-LU and AT) and the series at the day's market time unit. Series are
+//! never merged: two of them for the same interval are a duplicate.
+//!
+//! Gaps, duplicates, misaligned starts, non-numeric values and prices outside the limits in force
+//! are refused. Nothing is interpolated.
 
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 
 use flexpool_core::{BusinessDay, EurPerMwh};
 use time::format_description::well_known::Rfc3339;
@@ -120,4 +126,95 @@ pub fn day_ahead_csv(
     } else {
         Err(problems)
     }
+}
+
+/// The day-ahead coupling (SDAC): classification sequence 1.
+pub const SDAC: u32 = 1;
+
+/// Converts an ENTSO-E A44 document to the strict CSV of [`day_ahead_csv`]: the series of auction
+/// `sequence` at `minutes` resolution, the points of `day` only, as published (exact decimals, no
+/// interpolation, nothing merged). A series without a classification sequence counts as
+/// [`SDAC`].
+///
+/// # Errors
+/// The platform's acknowledgement (no data, refused), a document the reader refuses (with series,
+/// Period and position), or no series of the auction at the resolution, naming what the document
+/// holds instead.
+pub fn a44_to_csv(
+    text: &str,
+    day: &BusinessDay,
+    minutes: u16,
+    sequence: u32,
+) -> Result<String, Vec<ImportProblem>> {
+    let whole = |message: String| vec![ImportProblem { line: 0, message }];
+    let reader = match entsoe::xml::read(text.as_bytes()) {
+        Ok(entsoe::xml::Response::Series(r)) => r,
+        Ok(entsoe::xml::Response::NoData(a)) => {
+            return Err(whole(format!("the platform has no data: {}", a.text)));
+        }
+        Ok(entsoe::xml::Response::Refused(a)) => {
+            return Err(whole(format!("the platform refused the query: {}", a.text)));
+        }
+        Err(e) => return Err(whole(format!("not an A44 price document: {e}"))),
+    };
+    let (start, end) = (day.start().unix_timestamp(), day.end().unix_timestamp());
+    let want = entsoe::Resolution::Minutes(u32::from(minutes));
+    let mut held = BTreeSet::new();
+    let mut csv = String::from("start_utc,price_eur_mwh\n");
+    let mut taken = 0usize;
+    for series in reader {
+        let series = series.map_err(|e| whole(format!("not an A44 price document: {e}")))?;
+        let seq = series.sequence.unwrap_or(SDAC);
+        let resolution = series.resolution();
+        held.insert(format!(
+            "sequence {seq} at {}",
+            resolution.map_or_else(|| "mixed resolutions".to_owned(), |r| r.to_string())
+        ));
+        if seq != sequence || resolution != Some(want) {
+            continue;
+        }
+        taken += 1;
+        for p in series.points() {
+            let at = p.start.as_second();
+            if at < start || at >= end {
+                continue;
+            }
+            let _ = writeln!(csv, "{},{}", p.start, p.value);
+        }
+    }
+    if taken == 0 {
+        let held: Vec<_> = held.into_iter().collect();
+        return Err(whole(format!(
+            "no series of sequence {sequence} at {minutes} minutes; the document holds {}",
+            if held.is_empty() {
+                "no series".to_owned()
+            } else {
+                held.join(", ")
+            }
+        )));
+    }
+    Ok(csv)
+}
+
+/// Parses an ENTSO-E A44 document as the prices of `day`: [`a44_to_csv`], then every check of
+/// [`day_ahead_csv`]. A problem names its interval, never a line of the intermediate CSV.
+///
+/// # Errors
+/// Every problem found.
+pub fn day_ahead_a44(
+    text: &str,
+    day: &BusinessDay,
+    minutes: u16,
+    limits: (EurPerMwh, EurPerMwh),
+    sequence: u32,
+) -> Result<Vec<(OffsetDateTime, EurPerMwh)>, Vec<ImportProblem>> {
+    let csv = a44_to_csv(text, day, minutes, sequence)?;
+    day_ahead_csv(&csv, day, minutes, limits).map_err(|ps| {
+        ps.into_iter()
+            .map(|p| ImportProblem {
+                line: 0,
+                message: p.message,
+            })
+            .collect()
+    })
 }

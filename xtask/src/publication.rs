@@ -2,6 +2,10 @@
 //! specifications (`specs/`), which readers of the repository do not have, nor cite them by
 //! the names they go by there ("constitution IV", "research R4", "spec 006", the local
 //! `FEEDBACK_*.md` reports). A reader should find the rule itself, not a pointer to it.
+//!
+//! A crate published to crates.io also knows no stack: its sources and README never name the Open
+//! Utility Stack, its profiles or URNs, so it stays usable outside it. Profile names and URNs live
+//! only in the daemons.
 
 use std::path::{Path, PathBuf};
 
@@ -67,10 +71,63 @@ fn published(root: &Path) -> Vec<(PathBuf, bool)> {
     out
 }
 
-/// Every reference to an internal path in a published file (Rust: doc comments only).
+/// What names the stack.
+const STACK: &[&str] = &[
+    "open-utility-stack",
+    "Open Utility Stack",
+    "urn:open-utility-stack",
+];
+
+/// The directories of the crates that go to crates.io (`publish = true` in their manifest).
+fn published_crates(root: &Path) -> Vec<PathBuf> {
+    let Ok(dirs) = std::fs::read_dir(root.join("crates")) else {
+        return Vec::new();
+    };
+    let mut out: Vec<PathBuf> = dirs
+        .filter_map(Result::ok)
+        .map(|d| d.path())
+        .filter(|d| {
+            std::fs::read_to_string(d.join("Cargo.toml"))
+                .is_ok_and(|m| m.lines().any(|l| l.replace(' ', "") == "publish=true"))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// Every place a published crate names the stack.
+fn stack_names(root: &Path) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for dir in published_crates(root) {
+        let mut paths = files(&dir, &|p: &Path| {
+            is_rust(p) || p.extension().is_some_and(|e| e == "md")
+        });
+        paths.sort();
+        for file in paths {
+            let Ok(text) = std::fs::read_to_string(&file) else {
+                continue;
+            };
+            for (i, line) in text.lines().enumerate() {
+                if let Some(name) = STACK.iter().find(|n| line.contains(*n)) {
+                    findings.push(Finding {
+                        path: relative(root, &file),
+                        line: i + 1,
+                        message: format!(
+                            "a published crate names the stack (`{name}`); profiles and URNs live in the daemons"
+                        ),
+                    });
+                }
+            }
+        }
+    }
+    findings
+}
+
+/// Every reference to an internal path in a published file (Rust: doc comments only), and every
+/// place a published crate names the stack.
 #[must_use]
 pub fn check(root: &Path) -> Vec<Finding> {
-    let mut findings = Vec::new();
+    let mut findings = stack_names(root);
     for (file, docs_only) in published(root) {
         let Ok(text) = std::fs::read_to_string(&file) else {
             continue;

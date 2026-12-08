@@ -93,9 +93,17 @@ impl Replay {
             MarketSource::Synthetic { seed, .. } => {
                 synthetic::day_ahead(&day, mtu, *seed, step, (min, max))
             }
-            MarketSource::File { .. } => {
+            MarketSource::File { path, sequence } => {
                 let text = data.ok_or(ReplayError::NoData)?;
-                import::day_ahead_csv(text, &day, mtu, (min, max)).map_err(ReplayError::Data)?
+                let a44 = path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("xml"));
+                if a44 {
+                    import::day_ahead_a44(text, &day, mtu, (min, max), *sequence)
+                } else {
+                    import::day_ahead_csv(text, &day, mtu, (min, max))
+                }
+                .map_err(ReplayError::Data)?
             }
         };
         let mut prices = Series::new();

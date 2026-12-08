@@ -1,6 +1,18 @@
 # flexpool
 
-The flexpool command line: check portfolios, scenarios and alarm journals, make secrets and tokens, probe a daemon.
+The flexpool command line: check portfolios, scenarios and alarm journals, import ENTSO-E prices,
+make secrets and tokens, probe a daemon. It works on files and never links the daemon.
+
+```sh
+flexpool portfolio check examples/portfolios/demo     # every problem, with file and line
+flexpool scenario run examples/scenarios/demo.toml    # replay a day, deterministically
+flexpool prices url 2025-10-02                        # the ENTSO-E request; you send it with your token
+flexpool prices import 2025-10-02.xml --day 2025-10-02 -o 2025-10-02.csv
+flexpool alarms verify alarms.jsonl                   # the journal's hash chain
+flexpool token new                                    # a token for the client, its hash for the config
+```
+
+Exit codes: 0 success, 1 unhealthy or no randomness, 2 a file has problems.
 
 Part of [flexpool](https://github.com/hupe1980/flexpool): [documentation](https://hupe1980.github.io/flexpool/) ·
 [API reference](https://docs.rs/flexpool).

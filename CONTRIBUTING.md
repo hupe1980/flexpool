@@ -55,3 +55,28 @@ The OpenAPI document is generated from the code and committed. After changing a 
 ## Changelog
 
 Every user-visible change adds a line to `CHANGELOG.md` under *Unreleased*.
+
+## Releasing
+
+A person releases. Set `version` in `[workspace.package]`, turn *Unreleased* into
+`## [X.Y.Z] - date`, commit, and push the tag `vX.Y.Z`. `.github/workflows/release.yml` then
+publishes:
+
+- every crate with `publish = true` to crates.io, through Trusted Publishing (no stored token);
+- the binaries, the OpenAPI document and the checksums as a GitHub release;
+- the `flexpoold` image to GHCR.
+
+A manual run of the workflow rehearses every step without publishing anything.
+
+**A new published crate** has to exist on crates.io before crates.io can trust the workflow
+for it, so its first version goes up once by hand:
+
+1. `cargo publish -p <crate> --locked`, with a short-lived token scoped to `publish-new`.
+2. On crates.io, under the crate's *Settings → Trusted Publishing*, add GitHub:
+   - owner `hupe1980`, repository `flexpool`;
+   - workflow `release.yml`, environment `crates-io`.
+3. In the same settings, turn on *Require Trusted Publishing*, so no token can publish the
+   crate again.
+4. Revoke the token.
+
+From then on, the tag publishes the crate like every other one.

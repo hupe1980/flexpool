@@ -8,6 +8,10 @@ flexpool spricht mit anderen Systemen über CloudEvents 1.0 im Structured Mode
 [Konventionen des Open Utility Stack](https://hupe1980.github.io/open-utility-stack/docs/conventions/),
 sodass jedes System, das ihnen folgt, die Gegenseite übernehmen kann.
 
+Empfänger in Rust nehmen den Katalog, den typisierten Alarm und den Umschlag aus
+[`flexpool-events`](https://docs.rs/flexpool-events): `envelope::open_as::<Alarm>(&body)` öffnet einen
+zugestellten Alarm oder nennt, was daran falsch ist ([Eigenen Dienst bauen](@/custom-service.de.md)).
+
 ## Was flexpool sendet
 
 Jeder Typ ist einmal deklariert, mit Schema und Einstufung, und jeder Umschlag wird aus
@@ -19,7 +23,7 @@ dieser Deklaration gebaut: Ein nicht deklarierter Typ kann flexpool nicht verlas
 | `de.flexpool.alarm.cleared` | [`…/events/v1/de.flexpool.alarm.cleared.json`](https://hupe1980.github.io/flexpool/schemas/events/v1/de.flexpool.alarm.cleared.json) | wie oben | die Meldungs-ID |
 | `de.flexpool.flex.prognosis.sent` | `urn:open-utility-stack:flex-prognosis:1` | `confidential` | der Engpasspunkt |
 | `de.flexpool.flex.offer.sent` | `urn:open-utility-stack:flex-offer:1` | `confidential` (Preise) | der Engpasspunkt |
-| `de.flexpool.erasure.confirmed` | `urn:open-utility-stack:erasure:1#/$defs/Confirmation` | `confidential`, GDPR, `standard` | die Referenz der gelöschten Person |
+| `de.flexpool.erasure.confirmed` | `urn:open-utility-stack:erasure:1:confirmation` | `confidential`, GDPR, `standard` | die Referenz der gelöschten Person |
 
 flexpools eigene Schemas sind geschlossene JSON-Schemas (`additionalProperties: false`)
 mit der Hauptversion im Pfad: Eine additive Änderung behält die URI, eine brechende bekommt
@@ -32,6 +36,13 @@ Jedes Ereignis trägt:
 - **`partitionkey`**: gleich `subject`. Ereignisse mit gleichem Schlüssel sind geordnet.
 - **`time`**: RFC 3339 in UTC, endend auf `Z`.
 - **`correlationid` und `causationid`**: an jedem Ereignis, das ein anderes ausgelöst hat.
+- **`authtype` und `authid`**: wer es ausgelöst hat: `service_account` und die `source` des
+  anfragenden Netzbetreibers bei einem Angebot oder einer Löschbestätigung; bei einer Prognose, die
+  eine Person gesendet hat, `api_key` und der Fingerabdruck des Tokens (`token:1a2b3c4d`) oder
+  `user` und ein Pseudonym (`user:` und 16 Hex-Ziffern des SHA-256 der Identität) für einen
+  Proxy-Benutzer. Ein Name, eine E-Mail-Adresse oder ein Geheimnis verlässt die Installation nie;
+  das Angebot hält die Identität (`sent_by`), sodass sich das Pseudonym auflösen lässt. Ein Alarm, den die
+  Alarmlogik auslöst, trägt keines von beiden.
 - **`traceparent`**: die W3C-Spur, mit der die Kette begann. Sie wird nie je Hop
   umgeschrieben; jede HTTP-Zustellung sendet ihren eigenen Span dieser Spur im
   `traceparent`-Header.

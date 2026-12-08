@@ -1,7 +1,9 @@
 //! `flexpool`, the command line.
 //!
-//! Offline tools for the files an operator keeps (portfolio, scenarios, the alarm journal), the
-//! secrets and tokens the configuration needs, and a health probe. It reads files through
+//! Offline tools for the files an operator keeps (portfolio, scenarios, the alarm journal, real
+//! prices from the ENTSO-E Transparency Platform), the secrets and tokens the configuration needs,
+//! and a health probe. It holds no platform token and makes no request to the platform: `prices
+//! url` prints the request, the operator sends it. It reads files through
 //! `flexpool-files` and never links the daemon: `flexpoold` serves, `flexpoold check-config`
 //! checks its configuration.
 //!
@@ -51,6 +53,11 @@ enum Command {
         #[command(subcommand)]
         action: PortfolioAction,
     },
+    /// Real day-ahead prices from the ENTSO-E Transparency Platform, for a scenario.
+    Prices {
+        #[command(subcommand)]
+        action: PricesAction,
+    },
     /// API tokens for remote clients.
     Token {
         #[command(subcommand)]
@@ -82,6 +89,35 @@ enum PortfolioAction {
         /// Seed.
         #[arg(long, default_value_t = 2025)]
         seed: u64,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum PricesAction {
+    /// Print the Transparency Platform request for a day's prices, and how to send it.
+    Url {
+        /// Delivery day (YYYY-MM-DD), Berlin.
+        day: String,
+        /// Auction: 1 the SDAC coupling, 2 the second auction (EXAA for DE-LU and AT).
+        #[arg(long, default_value_t = flexpool_sim::import::SDAC)]
+        sequence: u32,
+        /// Bidding zone EIC.
+        #[arg(long, default_value = "10Y1001A1001A82H")]
+        area: String,
+    },
+    /// Check an A44 document against the day's rules and write the scenario's strict CSV.
+    Import {
+        /// The A44 document as downloaded.
+        file: PathBuf,
+        /// Delivery day (YYYY-MM-DD), Berlin.
+        #[arg(long)]
+        day: String,
+        /// Auction: 1 the SDAC coupling, 2 the second auction (EXAA). Never merged.
+        #[arg(long, default_value_t = flexpool_sim::import::SDAC)]
+        sequence: u32,
+        /// Write the CSV here instead of to standard output.
+        #[arg(long, short)]
+        out: Option<PathBuf>,
     },
 }
 
@@ -143,6 +179,23 @@ fn main() -> ExitCode {
         Command::Portfolio {
             action: PortfolioAction::Demo { dir, assets, seed },
         } => portfolio_demo(&dir, assets, seed),
+        Command::Prices {
+            action:
+                PricesAction::Url {
+                    day,
+                    sequence,
+                    area,
+                },
+        } => prices_url(&day, sequence, &area),
+        Command::Prices {
+            action:
+                PricesAction::Import {
+                    file,
+                    day,
+                    sequence,
+                    out,
+                },
+        } => prices_import(&file, &day, sequence, out.as_deref()),
         Command::Token {
             action: TokenAction::New,
         } => token_new(),
@@ -156,6 +209,120 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
     }
+}
+
+/// `prices url`: the request for one market day, built by entsoe; the token goes in a header the
+/// operator adds, never in the URL and never through flexpool.
+fn prices_url(day: &str, sequence: u32, area: &str) -> ExitCode {
+    let date = match day.parse::<entsoe::jiff::civil::Date>() {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("✗ {day:?} is not a day (YYYY-MM-DD): {e}");
+            return ExitCode::from(EXIT_PROBLEMS);
+        }
+    };
+    let area = match area.parse::<entsoe::Eic>() {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("✗ {area:?} is not an EIC: {e}");
+            return ExitCode::from(EXIT_PROBLEMS);
+        }
+    };
+    let query = entsoe::Query::day_ahead_prices(area, entsoe::TimeRange::market_day(date))
+        .sequence(sequence);
+    for request in query.requests() {
+        println!("{}", request.url());
+        println!();
+        println!("# With your Transparency Platform token in a header, never in the URL:");
+        println!(
+            "curl -sS -H \"{}: $ENTSOE_TOKEN\" '{}' -o {day}.xml",
+            entsoe::TOKEN_HEADER,
+            request.url()
+        );
+        println!(
+            "flexpool prices import {day}.xml --day {day}{}",
+            if sequence == flexpool_sim::import::SDAC {
+                String::new()
+            } else {
+                format!(" --sequence {sequence}")
+            }
+        );
+    }
+    println!();
+    println!("{}", entsoe::ATTRIBUTION);
+    ExitCode::SUCCESS
+}
+
+/// `prices import`: the A44 document checked against the day's dated rules (market time unit,
+/// price limits), written as the strict CSV a scenario replays.
+fn prices_import(file: &Path, day: &str, sequence: u32, out: Option<&Path>) -> ExitCode {
+    let fail = |ps: Vec<String>| problems(file, &ps);
+    let date = match time::Date::parse(
+        day,
+        time::macros::format_description!("[year]-[month]-[day]"),
+    ) {
+        Ok(d) => d,
+        Err(e) => {
+            return fail(vec![format!(
+                "--day {day:?} is not a day (YYYY-MM-DD): {e}"
+            )]);
+        }
+    };
+    let text = match flexpool_files::read_capped_utf8(file, flexpool_files::MAX_SCENARIO_BYTES) {
+        Ok(t) => t,
+        Err(e) => return fail(vec![e]),
+    };
+    let rules = match flexpool_rules::RuleBook::bundled() {
+        Ok(r) => r,
+        Err(ps) => return fail(ps.iter().map(ToString::to_string).collect()),
+    };
+    let checked = flexpool_core::BusinessDay::new(date)
+        .map_err(|e| vec![e.to_string()])
+        .and_then(|d| {
+            let (mtu, _) = rules.da_mtu(date).map_err(|e| vec![e.to_string()])?;
+            let (lo, hi, _) = rules
+                .da_price_limits(date)
+                .map_err(|e| vec![e.to_string()])?;
+            let csv = flexpool_sim::import::a44_to_csv(&text, &d, mtu, sequence)
+                .map_err(|ps| ps.iter().map(|p| p.message.clone()).collect::<Vec<_>>())?;
+            let rows = flexpool_sim::import::day_ahead_csv(&csv, &d, mtu, (lo, hi))
+                .map_err(|ps| ps.iter().map(|p| p.message.clone()).collect::<Vec<_>>())?;
+            Ok((csv, rows, mtu))
+        });
+    let (csv, rows, mtu) = match checked {
+        Ok(c) => c,
+        Err(ps) => return fail(ps),
+    };
+    match out {
+        Some(path) => {
+            if let Err(e) = std::fs::write(path, &csv) {
+                return fail(vec![format!("cannot write {}: {e}", path.display())]);
+            }
+        }
+        None => print!("{csv}"),
+    }
+    let (min, max) = rows.iter().fold((rows[0].1, rows[0].1), |(a, b), (_, p)| {
+        (a.min(*p), b.max(*p))
+    });
+    let auction = if sequence == flexpool_sim::import::SDAC {
+        "SDAC".to_owned()
+    } else {
+        format!("sequence {sequence}")
+    };
+    eprintln!(
+        "✓ {} prices of {day} ({auction}, {mtu} minutes), {min} … {max}{}",
+        rows.len(),
+        out.map_or_else(String::new, |p| format!(" → {}", p.display()))
+    );
+    eprintln!(
+        "  In a scenario: [market] source = \"file\", file = \"<the CSV or the .xml>\"{}",
+        if sequence == flexpool_sim::import::SDAC {
+            String::new()
+        } else {
+            format!(", sequence = {sequence}")
+        }
+    );
+    ExitCode::SUCCESS
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -243,7 +410,16 @@ fn scenario_check(path: &Path, portfolio_dir: Option<&Path>) -> ExitCode {
         flexpool_sim::MarketSource::Synthetic { seed, history_days } => {
             format!("synthetic, seed {seed}, {history_days} days of history")
         }
-        flexpool_sim::MarketSource::File { path } => format!("file {}", path.display()),
+        flexpool_sim::MarketSource::File { path, sequence } => {
+            if path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("xml"))
+            {
+                format!("ENTSO-E A44 {}, sequence {sequence}", path.display())
+            } else {
+                format!("file {}", path.display())
+            }
+        }
     };
     println!(
         "✓ {} — day {}, {source}, clock {} → {}",

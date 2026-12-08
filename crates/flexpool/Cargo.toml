@@ -1,6 +1,6 @@
 [package]
 name        = "flexpool"
-description = "The flexpool command line: check portfolios, scenarios and alarm journals, make secrets and tokens, probe a daemon."
+description = "The flexpool command line: check portfolios, scenarios and alarm journals, import ENTSO-E prices, make secrets and tokens, probe a daemon."
 version.workspace      = true
 edition.workspace      = true
 rust-version.workspace = true
@@ -19,9 +19,12 @@ flexpool-core      = { workspace = true }
 flexpool-files     = { workspace = true }
 flexpool-portfolio = { workspace = true }
 flexpool-sim       = { workspace = true }
+flexpool-rules     = { workspace = true }
+entsoe             = { workspace = true }
 base64             = { workspace = true }
 clap               = { workspace = true }
 getrandom          = { workspace = true }
+time               = { workspace = true, features = ["macros", "parsing"] }
 sha2               = { workspace = true }
 
 [dev-dependencies]

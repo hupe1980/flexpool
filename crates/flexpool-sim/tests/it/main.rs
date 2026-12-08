@@ -521,3 +521,224 @@ fn capacity_results_are_known_only_from_their_publication() {
     assert!(events.iter().any(|e| e.contains("fcr.results")));
     assert!(events.iter().any(|e| e.contains("afrr.gate")));
 }
+
+// ── 041: ENTSO-E A44 documents ─────────────────────────────────────────────
+
+/// An A44 document for delivery day 2025-10-02 (Berlin), as the platform writes it: the SDAC
+/// series (sequence 1) and the second auction (sequence 2), both quarter-hourly, curve A03 (a
+/// repeated price is omitted and carried). `gap` leaves out a position of the SDAC series and
+/// ends its Period early, so the last quarter has no price.
+fn a44(gap: bool) -> String {
+    let series = |seq: u32, base: i32| {
+        let mut points = String::new();
+        for pos in 1..=96u32 {
+            // Positions 11 and 12 repeat position 10's price: A03 omits them.
+            if pos == 11 || pos == 12 || (gap && pos == 96) {
+                continue;
+            }
+            let p = i64::from(base) + i64::from(pos.min(10)) + i64::from(pos / 13);
+            points.push_str(&format!(
+                "<Point><position>{pos}</position><price.amount>{p}.25</price.amount></Point>"
+            ));
+        }
+        let end = if gap {
+            "2025-10-02T21:45Z"
+        } else {
+            "2025-10-02T22:00Z"
+        };
+        format!(
+            "<TimeSeries><mRID>{seq}</mRID><auction.type>A01</auction.type>\
+             <businessType>A62</businessType>\
+             <in_Domain.mRID codingScheme=\"A01\">10Y1001A1001A82H</in_Domain.mRID>\
+             <out_Domain.mRID codingScheme=\"A01\">10Y1001A1001A82H</out_Domain.mRID>\
+             <contract_MarketAgreement.type>A01</contract_MarketAgreement.type>\
+             <classificationSequence_AttributeInstanceComponent.position>{seq}</classificationSequence_AttributeInstanceComponent.position>\
+             <currency_Unit.name>EUR</currency_Unit.name><price_Measure_Unit.name>MWH</price_Measure_Unit.name>\
+             <curveType>A03</curveType>\
+             <Period><timeInterval><start>2025-10-01T22:00Z</start><end>{end}</end></timeInterval>\
+             <resolution>PT15M</resolution>{points}</Period></TimeSeries>"
+        )
+    };
+    format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
+         <Publication_MarketDocument xmlns=\"urn:iec62325.351:tc57wg16:451-3:publicationdocument:7:3\">\
+         <mRID>a44-test</mRID><revisionNumber>1</revisionNumber><type>A44</type>\
+         <sender_MarketParticipant.mRID codingScheme=\"A01\">10X1001A1001A450</sender_MarketParticipant.mRID>\
+         <sender_MarketParticipant.marketRole.type>A32</sender_MarketParticipant.marketRole.type>\
+         <receiver_MarketParticipant.mRID codingScheme=\"A01\">10X1001A1001A450</receiver_MarketParticipant.mRID>\
+         <receiver_MarketParticipant.marketRole.type>A33</receiver_MarketParticipant.marketRole.type>\
+         <createdDateTime>2025-10-01T11:00:00Z</createdDateTime>\
+         <period.timeInterval><start>2025-10-01T22:00Z</start><end>2025-10-02T22:00Z</end></period.timeInterval>\
+         {}{}</Publication_MarketDocument>",
+        series(1, 80),
+        series(2, 90)
+    )
+}
+
+/// 041-entsoe-prices/SR-003: SDAC (sequence 1) is taken by default, alone.
+#[test]
+fn a44_sdac_is_the_default_and_carries_a03_repeats() {
+    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
+    let rows = flexpool_sim::import::day_ahead_a44(
+        &a44(false),
+        &day,
+        15,
+        (eur("-500"), eur("4000")),
+        flexpool_sim::import::SDAC,
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 96);
+    assert_eq!(rows[0], (datetime!(2025-10-01 22:00 UTC), eur("81.25")));
+    // Positions 11 and 12 were omitted: A03 carries position 10's price, exactly.
+    assert_eq!(rows[10].1, eur("90.25"));
+    assert_eq!(rows[11].1, eur("90.25"));
+}
+
+/// 041-entsoe-prices/SR-003: the second auction alone; a missing auction names what the document holds.
+#[test]
+fn a44_sequence_two_is_the_second_auction_never_merged() {
+    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
+    let rows =
+        flexpool_sim::import::day_ahead_a44(&a44(false), &day, 15, (eur("-500"), eur("4000")), 2)
+            .unwrap();
+    assert_eq!(rows.len(), 96);
+    assert_eq!(rows[0].1, eur("91.25"));
+    // An auction the document does not hold names what it does hold.
+    let problems =
+        flexpool_sim::import::day_ahead_a44(&a44(false), &day, 15, (eur("-500"), eur("4000")), 3)
+            .unwrap_err();
+    assert!(
+        problems[0]
+            .message
+            .contains("no series of sequence 3 at 15 minutes; the document holds sequence 1 at PT15M, sequence 2 at PT15M"),
+        "{problems:?}"
+    );
+    // At the wrong market time unit (an hourly day) nothing is taken either.
+    let problems =
+        flexpool_sim::import::day_ahead_a44(&a44(false), &day, 60, (eur("-500"), eur("4000")), 1)
+            .unwrap_err();
+    assert!(
+        problems[0].message.contains("at 60 minutes"),
+        "{problems:?}"
+    );
+}
+
+/// 041-entsoe-prices/SR-002: every check of the strict CSV, problems named by interval.
+#[test]
+fn a44_a_missing_quarter_and_a_price_over_the_limit_are_refused() {
+    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
+    let problems = flexpool_sim::import::day_ahead_a44(
+        &a44(true),
+        &day,
+        15,
+        (eur("-500"), eur("95")),
+        flexpool_sim::import::SDAC,
+    )
+    .unwrap_err();
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.message.contains("missing interval 2025-10-02 21:45")),
+        "{problems:?}"
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.message.contains("outside the limits")),
+        "{problems:?}"
+    );
+    assert!(
+        problems.iter().all(|p| p.line == 0),
+        "no line of an intermediate CSV: {problems:?}"
+    );
+}
+
+/// 041-entsoe-prices/SR-001, 041-entsoe-prices/SR-002: a DOCTYPE, a CSV and an acknowledgement are refused with the reason.
+#[test]
+fn a44_acknowledgements_and_garbage_are_refused_with_the_reason() {
+    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
+    let limits = (eur("-500"), eur("4000"));
+    let ack = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
+        <Acknowledgement_MarketDocument xmlns=\"urn:iec62325.351:tc57wg16:451-1:acknowledgementdocument:7:0\">\
+        <mRID>x</mRID><createdDateTime>2025-10-01T11:00:00Z</createdDateTime>\
+        <sender_MarketParticipant.mRID codingScheme=\"A01\">10X1001A1001A450</sender_MarketParticipant.mRID>\
+        <sender_MarketParticipant.marketRole.type>A32</sender_MarketParticipant.marketRole.type>\
+        <receiver_MarketParticipant.mRID codingScheme=\"A01\">10X1001A1001A450</receiver_MarketParticipant.mRID>\
+        <receiver_MarketParticipant.marketRole.type>A39</receiver_MarketParticipant.marketRole.type>\
+        <received_MarketDocument.createdDateTime>2025-10-01T11:00:00Z</received_MarketDocument.createdDateTime>\
+        <Reason><code>999</code><text>No matching data found for Data item Day-ahead Prices [12.1.D]</text></Reason>\
+        </Acknowledgement_MarketDocument>";
+    let problems = flexpool_sim::import::day_ahead_a44(ack, &day, 15, limits, 1).unwrap_err();
+    assert!(
+        problems[0].message.contains("No matching data"),
+        "{problems:?}"
+    );
+    let problems =
+        flexpool_sim::import::day_ahead_a44("start_utc,price_eur_mwh\n", &day, 15, limits, 1)
+            .unwrap_err();
+    assert!(
+        problems[0].message.starts_with("not an A44 price document"),
+        "{problems:?}"
+    );
+    // A DOCTYPE (and with it any entity expansion) is refused by the reader.
+    let bomb = "<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY a \"aaaa\">]><x>&a;</x>";
+    let problems = flexpool_sim::import::day_ahead_a44(bomb, &day, 15, limits, 1).unwrap_err();
+    assert!(
+        problems[0].message.starts_with("not an A44 price document"),
+        "{problems:?}"
+    );
+}
+
+/// 041-entsoe-prices/SR-003: `sequence` only on an A44 file, at least 1.
+#[test]
+fn a_scenario_takes_an_a44_file_and_its_sequence() {
+    let parse = |market: &str| {
+        Scenario::parse(&format!(
+            "name = \"t\"\nday = \"2025-10-02\"\n[market]\n{market}\n"
+        ))
+    };
+    let s = parse("source = \"file\"\nfile = \"da.xml\"\nsequence = 2").unwrap();
+    assert_eq!(
+        s.market,
+        flexpool_sim::MarketSource::File {
+            path: "da.xml".into(),
+            sequence: 2
+        }
+    );
+    let s = parse("source = \"file\"\nfile = \"da.XML\"").unwrap();
+    assert!(matches!(
+        s.market,
+        flexpool_sim::MarketSource::File { sequence: 1, .. }
+    ));
+    for (market, key) in [
+        (
+            "source = \"file\"\nfile = \"da.csv\"\nsequence = 2",
+            "market.sequence",
+        ),
+        (
+            "source = \"file\"\nfile = \"da.xml\"\nsequence = 0",
+            "market.sequence",
+        ),
+        (
+            "source = \"synthetic\"\nseed = 7\nsequence = 2",
+            "market.sequence",
+        ),
+    ] {
+        let problems = parse(market).unwrap_err();
+        assert!(
+            problems.iter().any(|p| p.location == key),
+            "{market}: {problems:?}"
+        );
+    }
+    // The replay reads the document for the day.
+    let s = parse("source = \"file\"\nfile = \"da.xml\"\nsequence = 2").unwrap();
+    let mut r = Replay::new(s, RuleBook::bundled().unwrap(), Some(&a44(false))).unwrap();
+    // Real prices are bitemporal like synthetic ones: unknown until da.publication.
+    assert!(r.day_ahead().is_none());
+    r.clock_mut().advance_next(); // the day-ahead gate
+    assert!(r.day_ahead().is_none());
+    r.clock_mut().advance_next(); // the publication
+    let da = r.day_ahead().unwrap();
+    assert_eq!(da.prices.len(), 96);
+    assert_eq!(da.prices[0].value, eur("91.25"), "the second auction's");
+}

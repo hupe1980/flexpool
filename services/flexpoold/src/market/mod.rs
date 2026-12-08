@@ -703,7 +703,7 @@ impl Market {
             offer: None,
             nothing: None,
         };
-        let detail = match self.draft(&id, &doc, cause, inbound.trace, at)? {
+        let detail = match self.draft(&id, &doc, cause, &inbound.source, inbound.trace, at)? {
             Ok((offer_id, units)) => {
                 record.offer = Some(offer_id.clone());
                 format!("offer {offer_id} drafted from {units} batteries; a person sends it")
@@ -738,6 +738,7 @@ impl Market {
         id: &str,
         doc: &FlexRequest,
         cause: events::Cause<'_>,
+        requester: &str,
         trace: Option<Trace>,
         at: Timestamp,
     ) -> Result<Result<(String, usize), String>, String> {
@@ -769,6 +770,7 @@ impl Market {
             time: &built.offer.header.meta.timestamp.to_string(),
             data: serde_json::to_value(&offer_doc).map_err(|e| e.to_string())?,
             cause: Some(cause),
+            actor: Some(events::Actor::ServiceAccount(requester)),
             trace: Some(trace.unwrap_or_default()),
             in_home: false,
         })?;
@@ -838,7 +840,7 @@ impl Market {
                 causation_id: &r.event_id,
             };
             let at = self.now();
-            let outcome = self.draft(&request_id, &r.doc, cause, r.trace, at);
+            let outcome = self.draft(&request_id, &r.doc, cause, &r.source, r.trace, at);
             let mut st = lock(&self.state);
             // The id covers the offer's content, not its split: an equal offer from the
             // remaining batteries replaced the record and stays a draft.
@@ -1040,7 +1042,7 @@ impl Market {
             .requests
             .get(&request)
             .map(|r| (r.correlation_id.clone(), r.event_id.clone()));
-        let sent = self.prognosis(&mut st, &doc, &plan, cause, trace, now)?;
+        let sent = self.prognosis(&mut st, &doc, &plan, Origin { cause, by, trace }, now)?;
         let Some(o) = st.offers.get_mut(id) else {
             return Err(ClientError::new(
                 ErrorCode::NotFound,
@@ -1074,10 +1076,10 @@ impl Market {
         st: &mut MarketState,
         offer: &FlexOffer,
         plan: &[(u32, i64)],
-        cause: Option<(String, String)>,
-        trace: Option<Trace>,
+        origin: Origin<'_>,
         now: Timestamp,
     ) -> Result<(String, u64), ClientError> {
+        let Origin { cause, by, trace } = origin;
         let bad =
             |e: String| ClientError::new(ErrorCode::Conflict, format!("flex-prognosis@1 {e}"));
         let m = &offer.market;
@@ -1119,6 +1121,7 @@ impl Market {
             };
             let doc = flex::prognosis_document(market, revision, &per_isp)
                 .map_err(|e| bad(e.to_string()))?;
+            let principal = events::Principal::of(by);
             let event = events::envelope(events::Event {
                 name: events::FLEX_PROGNOSIS_SENT,
                 id: &id,
@@ -1130,6 +1133,7 @@ impl Market {
                     correlation_id: c,
                     causation_id: e,
                 }),
+                actor: Some(principal.actor()),
                 trace: Some(trace.unwrap_or_default()),
                 in_home: false,
             })
@@ -1595,6 +1599,14 @@ pub fn routes(market: Arc<Market>) -> Router {
          (name = "flex", description = "The local flexibility market, aggregator side (UFTP 3.1 profiles)"))
 )]
 pub struct MarketDoc;
+
+/// Where a sent prognosis comes from: the request it answers (correlation, causation), the
+/// person who sent the offer, and the trace of that request.
+struct Origin<'a> {
+    cause: Option<(String, String)>,
+    by: &'a str,
+    trace: Option<Trace>,
+}
 
 #[cfg(test)]
 mod tests {

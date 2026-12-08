@@ -3,7 +3,7 @@ resolver = "3"
 members  = ["crates/*", "services/*", "xtask"]
 
 [workspace.package]
-version      = "0.8.0"
+version      = "0.9.0"
 edition      = "2024"
 rust-version = "1.100"
 license      = "MIT OR Apache-2.0"
@@ -14,23 +14,24 @@ publish      = false
 [workspace.dependencies]
 clarabel = "0.11.1"
 # ── internal ───────────────────────────────────────────────────────────────
-flexpool-core    = { path = "crates/flexpool-core", version = "0.8.0" }
-flexpool-portfolio = { path = "crates/flexpool-portfolio", version = "0.8.0" }
-flexpool-rules   = { path = "crates/flexpool-rules", version = "0.8.0" }
-flexpool-service = { path = "crates/flexpool-service", version = "0.8.0" }
-flexpool-sim     = { path = "crates/flexpool-sim", version = "0.8.0" }
-flexpool-telemetry = { path = "crates/flexpool-telemetry", version = "0.8.0" }
-flexpool-alarms    = { path = "crates/flexpool-alarms", version = "0.8.0" }
-flexpool-forecast  = { path = "crates/flexpool-forecast", version = "0.8.0" }
-flexpool-plan      = { path = "crates/flexpool-plan", version = "0.8.0" }
-flexpool-pq        = { path = "crates/flexpool-pq", version = "0.8.0" }
-flexpool-rt        = { path = "crates/flexpool-rt", version = "0.8.0" }
-flexpool-adapters  = { path = "crates/flexpool-adapters", version = "0.8.0" }
-flexpool-files     = { path = "crates/flexpool-files", version = "0.8.0" }
+flexpool-core    = { path = "crates/flexpool-core", version = "0.9.0" }
+flexpool-portfolio = { path = "crates/flexpool-portfolio", version = "0.9.0" }
+flexpool-rules   = { path = "crates/flexpool-rules", version = "0.9.0" }
+flexpool-service = { path = "crates/flexpool-service", version = "0.9.0" }
+flexpool-sim     = { path = "crates/flexpool-sim", version = "0.9.0" }
+flexpool-telemetry = { path = "crates/flexpool-telemetry", version = "0.9.0" }
+flexpool-alarms    = { path = "crates/flexpool-alarms", version = "0.9.0" }
+flexpool-forecast  = { path = "crates/flexpool-forecast", version = "0.9.0" }
+flexpool-plan      = { path = "crates/flexpool-plan", version = "0.9.0" }
+flexpool-pq        = { path = "crates/flexpool-pq", version = "0.9.0" }
+flexpool-rt        = { path = "crates/flexpool-rt", version = "0.9.0" }
+flexpool-adapters  = { path = "crates/flexpool-adapters", version = "0.9.0" }
+flexpool-files     = { path = "crates/flexpool-files", version = "0.9.0" }
+flexpool-events    = { path = "crates/flexpool-events", version = "0.9.0" }
 
 # ── domain ─────────────────────────────────────────────────────────────────
 # The stack's DST-correct Europe/Berlin calendar (92/96/100 quarter-hours); reused, not re-implemented.
-metering     = { version = "0.29", default-features = false }
+metering     = { version = "0.34", default-features = false }
 # Exact money and energy; never f64 outside the quantisation boundary.
 rust_decimal = { version = "1.43", default-features = false, features = ["std", "serde-with-str"] }
 # Instants and dates; chrono is banned in clippy.toml.
@@ -47,16 +48,20 @@ serde_json   = "1"
 # IEC 60870-5-104 controlling station from the stack's kit; plain TCP (TLS with the first production site).
 iec60870 = { version = "0.6", default-features = false, features = ["std", "cs104", "tokio"] }
 # SunSpec over Modbus TCP: ems's sans-I/O driver; only FC03 reads in listening-only mode.
-ems-drv  = { version = "0.14", default-features = false, features = ["modbus"] }
+ems-drv  = { version = "0.15", default-features = false, features = ["modbus"] }
 
 # ── flexibility market (FX3): UFTP 3.1 wire and § 2.6 settlement ─────────
 # Both are standalone and know no stack profile (D-018): flexpoold maps them (`profiles`).
-uftp        = { version = "0.3", default-features = false }
-flexibility = { version = "0.5", features = ["uftp"] }
+uftp        = { version = "0.4", default-features = false }
+flexibility = { version = "0.6", features = ["uftp"] }
 # Their date-time crate, for the profiles' instants and civil dates (serde); flexpool itself speaks `time`.
 jiff        = { version = "1", default-features = false, features = ["std", "serde", "tzdb-bundle-always"] }
 
+# ENTSO-E Transparency Platform documents (A44 day-ahead prices), read offline by flexpool-sim.
+entsoe             = { version = "0.1", default-features = false, features = ["transparency"] }
 # ── alarms: paging ─────────────────────────────────────────
+# The stack's strict CloudEvents 1.0 (JSON format, typed extensions); flexpool-events' envelope.
+cloudevents-kit    = { version = "0.2", default-features = false, features = ["json", "time"] }
 # Standard Webhooks signing — the spec's reference library.
 standardwebhooks = "1.3"
 # Standard Webhooks secrets are base64 (`whsec_…`).

@@ -31,6 +31,9 @@ pub(crate) use reserve::{BalancingPlanned, BalancingPool, Held, held_line, parse
 
 /// Plans kept in the cache (plan/SR-002).
 pub const CACHE: usize = 64;
+/// One model's backtest so far: per pool (paper, perfect), and the days covered.
+type Totals = (Vec<(f64, f64)>, Vec<String>);
+
 /// Days the backtest looks back.
 pub const BACKTEST_DAYS: i64 = 14;
 
@@ -67,7 +70,8 @@ impl Default for Settings {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Key {
     Plan(Date, String, Risk, i64, bool, String),
-    Backtest(Date, String, Risk, i64),
+    /// Model-independent: the chosen model is marked on the cached answer.
+    Backtest(Date, Risk, i64),
 }
 
 /// The plan service.
@@ -132,7 +136,7 @@ pub(crate) struct Planned {
     /// The scenario draws the plan was solved on, shared: a what-if solves on the same (036).
     pub draws: Arc<Vec<Vec<f64>>>,
     /// The forecast's quantiles per unit (011: why).
-    pub quantiles: Vec<[f64; 5]>,
+    pub quantiles: Vec<[f64; 9]>,
     /// The settings the plan was made with (011: the decision record).
     pub settings: Settings,
     pub market: Market,
@@ -526,6 +530,7 @@ impl Plans {
                 published.as_deref(),
             );
             view.reserve = reserve::views(day, planned.held.get(&p.id));
+            view.what_ifs = offered(&planned, p).into_iter().map(Change::name).collect();
             pools.push(view);
         }
         let (forecast_model, issued, gate, minutes, n, rho, skipped) = (
@@ -559,8 +564,11 @@ impl Plans {
         })
     }
 
-    /// The last 14 days with published prices before `day`, each planned at its own gate.
-    fn backtest(&self, day: Date, model: &str, risk: Risk) -> Result<BacktestView, Problem> {
+    /// The forecast's effect on the bid (040): for every model, the last 14 days with published
+    /// prices before `day`, each planned at its own gate on that model's forecast, its orders
+    /// executed on paper and compared with perfect foresight. A model without a forecast on a day
+    /// is left out of that day; its row names the days it covers. Best capture first.
+    fn backtest(&self, day: Date, risk: Risk) -> Result<BacktestView, Problem> {
         let now = self.forecasts.now();
         let rules = self.forecasts.rules();
         let pools: Vec<PoolStorage> = self
@@ -568,7 +576,10 @@ impl Plans {
             .into_iter()
             .filter(|p| p.storage.is_some())
             .collect();
-        let mut totals: Vec<(f64, f64)> = vec![(0.0, 0.0); pools.len()];
+        let names = self.forecasts.model_names();
+        // Per model: per pool (paper, perfect), and the days covered.
+        let mut totals: Vec<Totals> =
+            vec![(vec![(0.0, 0.0); pools.len()], Vec::new()); names.len()];
         let mut days = Vec::new();
         for back in 1..=BACKTEST_DAYS {
             let Some(d) = day.checked_sub(time::Duration::days(back)) else {
@@ -579,42 +590,79 @@ impl Plans {
             else {
                 continue;
             };
-            let Ok((forecast, rho)) = self.forecasts.as_of(d, model, gate) else {
-                continue;
-            };
             let market =
                 Market::from_rules(rules, d).map_err(|e| Problem::NotFound(e.to_string()))?;
             let seed = u64::try_from(d.to_julian_day()).unwrap_or(0);
-            let scenarios = draw(&forecast, rho, seed, market.lo, market.hi);
-            let starts: Vec<OffsetDateTime> = forecast.intervals.iter().map(|i| i.start).collect();
-            let hours = f64::from(forecast.minutes) / 60.0;
-            for (k, p) in pools.iter().enumerate() {
-                let Some(storage) = p.storage else { continue };
-                let planned = plan(&storage, &scenarios, &starts, hours, risk, &market, None)
-                    .map_err(Problem::Plan)?;
-                let o = evaluate(&planned, &storage, &starts, &prices, hours, None)
-                    .map_err(Problem::Plan)?;
-                totals[k].0 += o.paper;
-                totals[k].1 += o.perfect;
+            let mut any = false;
+            for (m, name) in names.iter().enumerate() {
+                let Ok((forecast, rho)) = self.forecasts.as_of(d, name, gate) else {
+                    continue;
+                };
+                let scenarios = draw(&forecast, rho, seed, market.lo, market.hi);
+                let starts: Vec<OffsetDateTime> =
+                    forecast.intervals.iter().map(|i| i.start).collect();
+                let hours = f64::from(forecast.minutes) / 60.0;
+                for (k, p) in pools.iter().enumerate() {
+                    let Some(storage) = p.storage else { continue };
+                    let planned = plan(&storage, &scenarios, &starts, hours, risk, &market, None)
+                        .map_err(Problem::Plan)?;
+                    let o = evaluate(&planned, &storage, &starts, &prices, hours, None)
+                        .map_err(Problem::Plan)?;
+                    totals[m].0[k].0 += o.paper;
+                    totals[m].0[k].1 += o.perfect;
+                }
+                totals[m].1.push(d.to_string());
+                any = true;
             }
-            days.push(d.to_string());
+            if any {
+                days.push(d.to_string());
+            }
         }
         days.reverse();
-        Ok(BacktestView {
-            model: model.to_owned(),
-            risk,
-            days,
-            pools: pools
-                .into_iter()
-                .zip(totals)
-                .map(|(p, (paper, perfect))| BacktestPoolView {
-                    pool: p.id,
-                    name: p.name,
+        let capture = |paper: f64, perfect: f64| {
+            (perfect > 1e-6).then(|| r2(paper / perfect * 100.0) / 100.0)
+        };
+        let mut models: Vec<BacktestModelView> = names
+            .into_iter()
+            .zip(totals)
+            .filter(|(_, (_, covered))| !covered.is_empty())
+            .map(|(name, (per_pool, mut covered))| {
+                covered.reverse();
+                let paper: f64 = per_pool.iter().map(|x| x.0).sum();
+                let perfect: f64 = per_pool.iter().map(|x| x.1).sum();
+                BacktestModelView {
+                    builtin: Forecasts::is_builtin(&name),
+                    current: false, // marked per request (get_backtest)
+                    model: name,
+                    days: covered,
                     paper: r2(paper),
                     perfect: r2(perfect),
-                    capture: (perfect > 1e-6).then(|| r2(paper / perfect * 100.0) / 100.0),
-                })
-                .collect(),
+                    capture: capture(paper, perfect),
+                    pools: pools
+                        .iter()
+                        .zip(per_pool)
+                        .map(|(p, (paper, perfect))| BacktestPoolView {
+                            pool: p.id.clone(),
+                            name: p.name.clone(),
+                            paper: r2(paper),
+                            perfect: r2(perfect),
+                            capture: capture(paper, perfect),
+                        })
+                        .collect(),
+                }
+            })
+            .collect();
+        models.sort_by(|a, b| {
+            b.capture
+                .unwrap_or(f64::NEG_INFINITY)
+                .total_cmp(&a.capture.unwrap_or(f64::NEG_INFINITY))
+                .then(a.model.cmp(&b.model))
+        });
+        Ok(BacktestView {
+            model: String::new(), // set per request (get_backtest)
+            risk,
+            days,
+            models,
         })
     }
 }
@@ -624,13 +672,19 @@ pub(crate) enum Problem {
     Plan(PlanError),
 }
 
+impl From<Problem> for ClientError {
+    fn from(p: Problem) -> Self {
+        match p {
+            Problem::NotFound(d) => ClientError::new(ErrorCode::NotFound, d),
+            // A failed or out-of-limits solution is never shown (plan/SR-004).
+            Problem::Plan(e) => ClientError::new(ErrorCode::Internal, e.to_string()),
+        }
+    }
+}
+
 impl IntoResponse for Problem {
     fn into_response(self) -> Response {
-        match self {
-            Self::NotFound(d) => ClientError::new(ErrorCode::NotFound, d).into_response(),
-            // A failed or out-of-limits solution is never shown (plan/SR-004).
-            Self::Plan(e) => ClientError::new(ErrorCode::Internal, e.to_string()).into_response(),
-        }
+        ClientError::from(self).into_response()
     }
 }
 
@@ -695,6 +749,7 @@ fn pool_view(
             capture: o.capture.map(|c| r2(c * 100.0) / 100.0),
         }),
         reserve: Vec::new(),
+        what_ifs: Vec::new(),
     }
 }
 
@@ -798,6 +853,8 @@ pub struct PoolPlanView {
     pub result: Option<ResultView>,
     /// The balancing reserve the schedule keeps, per block with any (031).
     pub reserve: Vec<reserve::ReserveView>,
+    /// The what-ifs offered for this pool (036's template), for `/api/v1/plan/day-ahead/what-if`.
+    pub what_ifs: Vec<String>,
 }
 
 /// A pool that is not planned.
@@ -862,18 +919,39 @@ pub struct BacktestPoolView {
     pub capture: Option<f64>,
 }
 
-/// The backtest.
+/// One forecast model's bids over the backtest.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BacktestModelView {
+    /// Forecast model.
+    pub model: String,
+    /// A baseline or the ensemble.
+    pub builtin: bool,
+    /// The model the request named (the plan's).
+    pub current: bool,
+    /// Days this model had a forecast for, oldest first.
+    pub days: Vec<String>,
+    /// Paper revenue of its bids over those days, all pools, €.
+    pub paper: f64,
+    /// Perfect-foresight revenue over the same days, €.
+    pub perfect: f64,
+    /// paper ÷ perfect: the forecast's effect on the bid.
+    pub capture: Option<f64>,
+    /// Per pool.
+    pub pools: Vec<BacktestPoolView>,
+}
+
+/// Every forecast model's bids over the last 14 days with published prices, best capture first.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct BacktestView {
-    /// Forecast model.
+    /// The model the request named (the plan's).
     pub model: String,
     /// Risk setting.
     #[schema(value_type = String)]
     pub risk: Risk,
-    /// Days planned, oldest first.
+    /// Days planned for at least one model, oldest first.
     pub days: Vec<String>,
-    /// Per pool.
-    pub pools: Vec<BacktestPoolView>,
+    /// One row per model with a forecast on at least one day, best capture first.
+    pub models: Vec<BacktestModelView>,
 }
 
 // ── handlers ───────────────────────────────────────────────────────────────────────────────────
@@ -936,32 +1014,45 @@ fn answer(v: &serde_json::Value, hit: bool) -> Response {
     r
 }
 
-/// Solves once per key, one solve at a time (plan/SR-002).
-async fn serve(
+/// Solves once per key, one solve at a time (plan/SR-002): the answer and whether it was cached.
+async fn solve(
     p: Arc<Plans>,
     key: Key,
     work: impl FnOnce(&Plans) -> Result<serde_json::Value, Problem> + Send + 'static,
-) -> Response {
+) -> Result<(Arc<serde_json::Value>, bool), ClientError> {
     if let Some(v) = p.cached(&key) {
-        return answer(&v, true);
+        return Ok((v, true));
     }
     let Ok(_permit) = p.solving.acquire().await else {
-        return ClientError::new(ErrorCode::Overloaded, "the planner is shutting down")
-            .into_response();
+        return Err(ClientError::new(
+            ErrorCode::Overloaded,
+            "the planner is shutting down",
+        ));
     };
     // Another request may have solved it while this one waited.
     if let Some(v) = p.cached(&key) {
-        return answer(&v, true);
+        return Ok((v, true));
     }
     let p2 = Arc::clone(&p);
     match tokio::task::spawn_blocking(move || work(&p2)).await {
         Ok(Ok(v)) => {
             let v = Arc::new(v);
             p.remember(key, Arc::clone(&v));
-            answer(&v, false)
+            Ok((v, false))
         }
-        Ok(Err(e)) => e.into_response(),
-        Err(_) => ClientError::new(ErrorCode::Internal, "the planner failed").into_response(),
+        Ok(Err(e)) => Err(e.into()),
+        Err(_) => Err(ClientError::new(ErrorCode::Internal, "the planner failed")),
+    }
+}
+
+async fn serve(
+    p: Arc<Plans>,
+    key: Key,
+    work: impl FnOnce(&Plans) -> Result<serde_json::Value, Problem> + Send + 'static,
+) -> Response {
+    match solve(p, key, work).await {
+        Ok((v, hit)) => answer(&v, hit),
+        Err(e) => e.into_response(),
     }
 }
 
@@ -997,22 +1088,40 @@ async fn get_plan(State(p): State<Arc<Plans>>, Query(q): Query<PlanParams>) -> R
     .await
 }
 
-/// Each of the last 14 days with published prices, planned at its own gate and executed on paper.
+/// The forecast's effect on the bid: every model's bids over the last 14 days with published prices,
+/// each day planned at its own gate on that model's forecast and executed on paper.
 #[utoipa::path(get, path = "/api/v1/plan/day-ahead/backtest", tag = "plan", params(PlanParams),
-    responses((status = 200, description = "Paper revenue, perfect foresight and capture per pool", body = BacktestView),
+    responses((status = 200, description = "Paper revenue, perfect foresight and capture per model and pool", body = BacktestView),
               (status = 400, description = "Unknown risk or a bad day", body = crate::ProblemSchema),
-              (status = 404, description = "No such forecast model", body = crate::ProblemSchema)))]
+              (status = 404, description = "No such forecast model", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "get_plan_backtest", "level": "read"}))))]
 async fn get_backtest(State(p): State<Arc<Plans>>, Query(q): Query<PlanParams>) -> Response {
     let (day, model, risk) = match parse(&p.forecasts, &q) {
         Ok(v) => v,
         Err(e) => return e.into_response(),
     };
-    let key = Key::Backtest(day, model.clone(), risk, p.forecasts.now().unix_timestamp());
-    serve(p, key, move |p| {
-        p.backtest(day, &model, risk)
+    // Every model is planned once per day, risk and clock instant; choosing another model only
+    // moves the mark.
+    let key = Key::Backtest(day, risk, p.forecasts.now().unix_timestamp());
+    match solve(p, key, move |p| {
+        p.backtest(day, risk)
             .map(|v| serde_json::to_value(v).unwrap_or_default())
     })
     .await
+    {
+        Ok((v, hit)) => {
+            let mut v = (*v).clone();
+            v["model"] = serde_json::Value::from(model.as_str());
+            if let Some(rows) = v["models"].as_array_mut() {
+                for row in rows {
+                    let current = row["model"] == model.as_str();
+                    row["current"] = serde_json::Value::Bool(current);
+                }
+            }
+            answer(&v, hit)
+        }
+        Err(e) => e.into_response(),
+    }
 }
 
 /// One applied rule with its source.
@@ -1054,8 +1163,8 @@ pub struct WhyView {
     pub minutes: u16,
     /// The order, or none: idle.
     pub order: Option<WhyOrderView>,
-    /// The forecast's 10, 25, 50, 75 and 90 % quantiles, €/MWh.
-    pub quantiles: [f64; 5],
+    /// The forecast's deciles q10…q90, €/MWh.
+    pub quantiles: [f64; 9],
     /// Lowest and highest scenario price, €/MWh (the protective limits).
     pub low: f64,
     /// Highest scenario price, €/MWh.
@@ -1205,15 +1314,22 @@ impl Plans {
     }
 }
 
+/// The planned pool `pool`.
+fn pool_of<'a>(planned: &'a Planned, pool: &str) -> Result<&'a PlannedPool, ClientError> {
+    planned
+        .pools
+        .iter()
+        .find(|p| p.id == pool)
+        .ok_or_else(|| ClientError::new(ErrorCode::NotFound, format!("no planned pool {pool:?}")))
+}
+
 /// The pool and the index of the unit starting at `start` in `planned`.
 fn unit_of<'a>(
     planned: &'a Planned,
     pool: &str,
     start: OffsetDateTime,
 ) -> Result<(&'a PlannedPool, usize), ClientError> {
-    let p = planned.pools.iter().find(|p| p.id == pool).ok_or_else(|| {
-        ClientError::new(ErrorCode::NotFound, format!("no planned pool {pool:?}"))
-    })?;
+    let p = pool_of(planned, pool)?;
     let t = planned
         .starts
         .iter()
@@ -1320,7 +1436,7 @@ pub struct WhatIfView {
     /// The plan's risk setting.
     #[schema(value_type = String)]
     pub risk: Risk,
-    /// The asked unit.
+    /// The asked unit; without one, the unit whose position changes most (042).
     pub at: WhatIfUnitView,
     /// The plan's revenue.
     pub plan: WhatIfRevenueView,
@@ -1342,8 +1458,8 @@ pub struct WhatIfParams {
     pub risk: Option<String>,
     /// Pool id.
     pub pool: String,
-    /// Unit start (RFC 3339).
-    pub start: String,
+    /// Unit start (RFC 3339). Without it the answer names the unit that changes most (042).
+    pub start: Option<String>,
     /// `risk:<neutral|balanced|cautious>`, `no-reserve`, `no-order-limit` or `no-cycle-cost`, as
     /// offered by *Warum?*.
     pub change: String,
@@ -1357,10 +1473,18 @@ impl Plans {
         &self,
         planned: &Planned,
         pool: &str,
-        start: OffsetDateTime,
+        start: Option<OffsetDateTime>,
         change: &str,
     ) -> Result<WhatIfView, Box<Response>> {
-        let (p, t) = unit_of(planned, pool, start).map_err(|e| Box::new(e.into_response()))?;
+        let (p, asked) = match start {
+            Some(start) => unit_of(planned, pool, start)
+                .map(|(p, t)| (p, Some(t)))
+                .map_err(|e| Box::new(e.into_response()))?,
+            None => (
+                pool_of(planned, pool).map_err(|e| Box::new(e.into_response()))?,
+                None,
+            ),
+        };
         let offer = offered(planned, p);
         let Some(change) = Change::parse(change).filter(|c| offer.contains(c)) else {
             let names: Vec<String> = offer.iter().map(|c| c.name()).collect();
@@ -1400,6 +1524,13 @@ impl Plans {
             plan_mw: net(&p.plan.steps[i]),
             variant_mw: net(&variant.steps[i]),
         };
+        // Without a unit: the one whose position changes most, the first on a tie or none (042).
+        let t = asked.unwrap_or_else(|| {
+            (0..planned.starts.len()).fold(0, |best, i| {
+                let d = |k: usize| (net(&variant.steps[k]) - net(&p.plan.steps[k])).abs();
+                if d(i) > d(best) + 1e-9 { i } else { best }
+            })
+        });
         let revenue = |r: &flexpool_plan::Revenue| WhatIfRevenueView {
             expected: r2(r.expected),
             cvar10: r2(r.cvar10),
@@ -1436,12 +1567,20 @@ async fn get_what_if(State(p): State<Arc<Plans>>, Query(q): Query<WhatIfParams>)
         Ok(v) => v,
         Err(e) => return e.into_response(),
     };
-    let Ok(start) = OffsetDateTime::parse(&q.start, &Rfc3339) else {
-        return ClientError::new(
-            ErrorCode::InvalidRequest,
-            "start must be an RFC 3339 instant",
-        )
-        .into_response();
+    let start = match q
+        .start
+        .as_deref()
+        .map(|s| OffsetDateTime::parse(s, &Rfc3339))
+    {
+        None => None,
+        Some(Ok(t)) => Some(t),
+        Some(Err(_)) => {
+            return ClientError::new(
+                ErrorCode::InvalidRequest,
+                "start must be an RFC 3339 instant",
+            )
+            .into_response();
+        }
     };
     // The plan and the variant under one permit of the one-solve bound (036/SR-002).
     let Ok(_permit) = p.solving.acquire().await else {
@@ -1508,6 +1647,52 @@ pub fn routes(plans: Arc<Plans>) -> Router {
 
 #[derive(utoipa::OpenApi)]
 #[openapi(paths(get_plan, get_backtest, get_why, get_what_if),
-    components(schemas(WhyView, WhyOrderView, WhatIfView, WhatIfUnitView, WhatIfRevenueView, RuleView, PlanView, PoolPlanView, StepView, OrderView, RevenueView, ResultView, SettingsView, SkippedView, BacktestView, BacktestPoolView)),
+    components(schemas(BacktestModelView, WhyView, WhyOrderView, WhatIfView, WhatIfUnitView, WhatIfRevenueView, RuleView, PlanView, PoolPlanView, StepView, OrderView, RevenueView, ResultView, SettingsView, SkippedView, BacktestView, BacktestPoolView)),
     tags((name = "plan", description = "The day-ahead plan per battery pool: schedule, water values, protective limit orders and the paper result. Paper only.")))]
 pub(crate) struct PlanDoc;
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests fail loudly")]
+mod tests {
+    use super::*;
+
+    /// 042-zeitstrahl-lanes/SR-001: a what-if without a unit waits for the planner's one-solve
+    /// permit like any other solve, and answers once the permit is free.
+    #[tokio::test]
+    async fn zeitstrahl_sr_001_a_what_if_without_a_unit_holds_the_one_solve_permit() {
+        let examples = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
+        let portfolio = Arc::new(
+            crate::portfolio::load(std::path::Path::new(&format!("{examples}/portfolios/demo")))
+                .unwrap()
+                .0,
+        );
+        let sandbox = crate::sandbox::Sandbox::new(
+            crate::sandbox::load(std::path::Path::new(&format!(
+                "{examples}/scenarios/demo.toml"
+            )))
+            .unwrap(),
+        );
+        let forecasts = Forecasts::new(Some(sandbox)).unwrap();
+        let plans = Plans::new(forecasts, portfolio, Settings::default());
+        let ask = |plans: &Arc<Plans>| {
+            tokio::spawn(get_what_if(
+                State(Arc::clone(plans)),
+                Query(WhatIfParams {
+                    day: None,
+                    model: None,
+                    risk: None,
+                    pool: "nord".into(),
+                    start: None,
+                    change: "risk:neutral".into(),
+                }),
+            ))
+        };
+        let held = plans.solving.acquire().await.unwrap();
+        let waiting = ask(&plans);
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert!(!waiting.is_finished(), "solved beside another solve");
+        drop(held);
+        let answer = waiting.await.unwrap();
+        assert_eq!(answer.status(), axum::http::StatusCode::OK);
+    }
+}

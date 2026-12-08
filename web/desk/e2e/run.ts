@@ -177,10 +177,14 @@ try {
       await page.keyboard.press("n");
       await page.getByText(/Uhr gestellt: Day-Ahead-Gate/).waitFor();
       await page.keyboard.press("n");
-      await page.getByText(/80-%-Band hielt/).waitFor({ timeout: 5000 });
-      // The ladder lists every built-in model, the reference with a skill of zero.
-      await page.getByRole("heading", { name: /Prognosegüte der letzten/ }).waitFor();
-      for (const m of ["blend", "naive-day", "naive-week"])
+      await page.getByText(/80-%-Intervall hielt/).waitFor({ timeout: 5000 });
+      // The board lists every built-in model and says the protocol runs offline.
+      await page.getByRole("heading", { name: /Prognosetabelle, letzte/ }).waitFor();
+      await page
+        .getByText(/EnergyBench.*offline/)
+        .first()
+        .waitFor();
+      for (const m of ["blend", "naive-day", "naive-week", "climatology", "ensemble"])
         expect(
           await page.getByRole("button", { name: m, exact: true }).isVisible(),
           `no ladder row ${m}`,
@@ -192,6 +196,96 @@ try {
       await page.reload();
       await page.getByText(/Prognose naive-day, erstellt/).waitFor();
       await axe(page, "Zeitstrahl forecast scored");
+      expect(errors.length === 0, `console: ${errors.join(" | ")}`);
+      await page.close();
+    } finally {
+      own.proc.kill();
+    }
+  });
+
+  await test("Zeitstrahl: the position lane, a pool from the URL, a what-if on the real timeline (042 US1, US2)", async () => {
+    const own = await startDaemon(
+      resolve(repo, "examples/scenarios/demo.toml"),
+      resolve(repo, "examples/portfolios/demo"),
+    );
+    try {
+      await pastBalancing(own.url);
+      const { page, errors } = await openPage(browser, `${own.url}/?view=timeline`);
+      const whatIfs: string[] = [];
+      page.on("request", (r) => {
+        if (r.url().includes("/api/v1/plan/day-ahead/what-if")) whatIfs.push(r.url());
+      });
+      // US1: the first pool's position under the prices, in words for screen readers.
+      await page.getByRole("heading", { name: /^Position / }).waitFor({ timeout: 5000 });
+      await page.getByRole("img", { name: /Geplante Position von/ }).waitFor();
+      // A pool from the picker lands in the URL.
+      await page.getByLabel("Pool", { exact: true }).selectOption("sued");
+      await page.getByRole("img", { name: /Geplante Position von Pool Süd/ }).waitFor();
+      expect(page.url().includes("pool=sued"), `pool not in URL: ${page.url()}`);
+      // US2: a what-if draws the variant (dashed, named: 042-zeitstrahl-lanes/SR-002), the delta
+      // lane and one sentence; asked once, never per poll (042-zeitstrahl-lanes/SR-001).
+      await page.getByRole("button", { name: "Risiko neutral" }).click();
+      await page.getByText(/^Mit Risiko neutral würde/).waitFor({ timeout: 10000 });
+      await page
+        .getByRole("img", { name: /Änderung je Viertelstunde mit „Risiko neutral“/ })
+        .waitFor();
+      await page.getByText("Variante: Risiko neutral").waitFor();
+      expect(page.url().includes("wi=risk%3Aneutral"), `what-if not in URL: ${page.url()}`);
+      await page.waitForTimeout(2500);
+      expect(whatIfs.length === 1, `asked ${whatIfs.length} times: ${whatIfs.join(" ")}`);
+      expect(!whatIfs[0]?.includes("start="), "asked without a unit");
+      await axe(page, "Zeitstrahl with a what-if");
+      // Linkable: a reload shows the same question.
+      await page.reload();
+      await page.getByText(/^Mit Risiko neutral würde/).waitFor({ timeout: 10000 });
+      // Pressed again, it is gone, from the view and from the URL.
+      await page.getByRole("button", { name: "Risiko neutral" }).click();
+      await page.getByText(/^Mit Risiko neutral würde/).waitFor({ state: "detached" });
+      expect(!page.url().includes("wi="), `what-if still in URL: ${page.url()}`);
+      expect(errors.length === 0, `console: ${errors.join(" | ")}`);
+      await page.close();
+    } finally {
+      own.proc.kill();
+    }
+  });
+
+  await test("Zeitstrahl: the reserve's headroom in the position lane, the state of charge beneath (043 US1, US2)", async () => {
+    const own = await startDaemon(
+      resolve(repo, "examples/scenarios/demo.toml"),
+      resolve(repo, "examples/portfolios/demo"),
+    );
+    try {
+      // The balancing release comes before its gates; then the day-ahead forecast is issued.
+      const res = await fetch(`${own.url}/api/v1/book/balancing/release`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ day: "2025-10-02", model: "blend", risk: "balanced" }),
+      });
+      expect(res.ok, `balancing release: ${res.status}`);
+      await pastBalancing(own.url);
+      const { page, errors } = await openPage(browser, `${own.url}/?view=timeline`);
+      // Pool Nord holds reserve: drawn, in the legend, and named stretch by stretch.
+      await page
+        .getByText("Für Regelreserve vorgehalten", { exact: true })
+        .waitFor({ timeout: 5000 });
+      await page.getByText(/^Nennleistung ±45,8 MW$/).waitFor();
+      await page
+        .getByRole("img", {
+          name: /Für Regelreserve vorgehalten: oben 12 MW 12:00–16:00; unten 24 MW 08:00–12:00, 12 MW 12:00–16:00, 24 MW 20:00–00:00\./,
+        })
+        .waitFor();
+      // The state of charge beneath, in words.
+      await page
+        .getByRole("img", { name: /^Geplanter Ladestand zwischen \d+ % \(\d\d:\d\d\) und \d+ %/ })
+        .waitFor();
+      await axe(page, "Zeitstrahl with reserve and state of charge");
+      // Pool Süd holds none: the power lines only, no headroom in the legend.
+      await page.getByLabel("Pool", { exact: true }).selectOption("sued");
+      await page.getByRole("img", { name: /Geplante Position von Pool Süd/ }).waitFor();
+      expect(
+        (await page.getByText("Für Regelreserve vorgehalten", { exact: true }).count()) === 0,
+        "headroom shown for a pool without reserve",
+      );
       expect(errors.length === 0, `console: ${errors.join(" | ")}`);
       await page.close();
     } finally {
@@ -246,7 +340,7 @@ try {
         .getByText(/\d+\s% davon erreicht/)
         .first()
         .waitFor({ timeout: 8000 });
-      await page.getByText("Perfekte Voraussicht").first().waitFor();
+      await page.getByText("Perfekte Voraussicht", { exact: true }).first().waitFor();
       await axe(page, "Plan after publication");
       expect(errors.length === 0, `console: ${errors.join(" | ")}`);
       await page.close();
@@ -449,6 +543,27 @@ try {
       await page
         .getByText(/Pool Nord: Lieferung weicht vom Fahrplan ab/)
         .waitFor({ timeout: 8000 });
+      expect(errors.length === 0, `console: ${errors.join(" | ")}`);
+      await page.close();
+    } finally {
+      own.proc.kill();
+    }
+  });
+
+  await test("Plan compares every forecast by the bids it makes (040 US3)", async () => {
+    const own = await startDaemon(
+      resolve(repo, "examples/scenarios/demo.toml"),
+      resolve(repo, "examples/portfolios/demo"),
+    );
+    try {
+      const { page, errors } = await openPage(browser, `${own.url}/?view=plan`);
+      await page.getByText(/Die Gebote aller \d Prognosen vergleichen/).click({ timeout: 20000 });
+      await page.getByText(/Ausschöpfung ist Papier ÷ perfekte Voraussicht/).waitFor();
+      const current = page.getByRole("button", { name: "blend", exact: true });
+      expect((await current.getAttribute("aria-pressed")) === "true", "the plan's model is marked");
+      await axe(page, "Plan bid board");
+      await page.getByRole("button", { name: "climatology", exact: true }).click();
+      await page.waitForURL(/model=climatology/);
       expect(errors.length === 0, `console: ${errors.join(" | ")}`);
       await page.close();
     } finally {
@@ -735,6 +850,7 @@ try {
     for (const view of [
       "",
       "?view=timeline",
+      "?view=timeline&wi=risk%3Aneutral",
       "?view=plan",
       "?view=book",
       "?view=assets&asset=bess-kiel-1",

@@ -63,7 +63,7 @@ seine eigenen.
    Zeilen zu entfernen sind. Mit
    `erasure.pending_file` überdauert die Löschung diesen Neustart und wird beim nächsten
    Start beantwortet.
-3. **Ist die Einheit fort:** flexpool sendet die endgültige `erasure@1#/$defs/Confirmation`,
+3. **Ist die Einheit fort:** flexpool sendet die endgültige `erasure@1` confirmation (`urn:open-utility-stack:erasure:1:confirmation`),
    und sie stimmt:
 
 | flexpool hält noch | `outcome` |

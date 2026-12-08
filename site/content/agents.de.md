@@ -1,6 +1,6 @@
 +++
 title = "Agenten und MCP"
-description = "flexpools Model-Context-Protocol-Endpunkt: einundzwanzig nur lesende Werkzeuge, in der API-Beschreibung deklariert, die die Fragen der Leitwarte beantworten und nie handeln, anbieten oder ein Gerät steuern."
+description = "flexpools Model-Context-Protocol-Endpunkt: dreiundzwanzig nur lesende Werkzeuge, in der API-Beschreibung deklariert, die die Fragen der Leitwarte beantworten und nie handeln, anbieten oder ein Gerät steuern."
 +++
 
 Ein KI-Assistent kann die Fragen einer Bedienerin über flexpool beantworten, etwa „welche
@@ -32,7 +32,7 @@ Endpunkt antwortet. Eine zweite Implementierung, die davon abweichen könnte, gi
 |---|---|
 | Portfolio | `get_portfolio`, `list_assets`, `get_asset`, `get_live_totals` |
 | Meldungen | `list_alarms`, `get_handover` |
-| Plan | `get_day_ahead_plan`, `explain_plan_step`, `what_if_plan_step`, `get_price_forecast` |
+| Plan | `get_day_ahead_plan`, `explain_plan_step`, `what_if_plan_step`, `get_plan_backtest`, `get_price_forecast`, `get_forecast_board` |
 | Buch | `get_book`, `get_delivery`, `get_trading_controls` |
 | Präqualifikation | `list_pq_rehearsals` |
 | Echtzeit-Reserve | `get_realtime` |
@@ -49,6 +49,10 @@ Autonomieregeln des Open Utility Stack:
   einen Preis zu. Dafür gibt es kein Werkzeug.
 - **Kein Agent im Steuerpfad.** Pläne, Orders, Angebote, Grenzen und Abrechnungen berechnet
   deterministischer Code. Ein Agent darf sie lesen und erklären, erzeugt aber nie selbst eine.
+- **Belege statt Vorschläge.** Der Plan ist bereits der Gebotsvorschlag, berechnet von Code, mit
+  einem *Warum?* für jede Order. Was ein Agent zur Begründung liest, sind die Belege: die
+  Prognosetabelle (`get_forecast_board`) und die Wirkung jeder Prognose auf das Gebot
+  (`get_plan_backtest`).
 - **Die Laufzeit setzt es durch.** flexpoold stellt nur `read`-Operationen bereit; eine
   Operation mit einer anderen Stufe bleibt draußen. Eine falsche Annotation kann nicht
   erweitern, was ein Agent darf.

@@ -6,11 +6,12 @@ description = "flexpool ist ein quelloffenes virtuelles Kraftwerk für Aggregato
 seo_title = "flexpool · Quelloffenes virtuelles Kraftwerk für Aggregatoren"
 headline = "Flexibilität mit Begründung."
 lede = "flexpool bündelt Batteriespeicher, Haushalte und Depots, plant sie gegen Day-Ahead-Preise, bietet ihre Flexibilität Netzbetreibern an und weist nach, was geliefert wurde. Jede Zahl ist exakt, jede Entscheidung begründet, jeder Schritt nachrechenbar."
+reference = "Die Dienste sind die Referenzimplementierung: Betreibe sie, wie sie sind, oder baue eigene auf den veröffentlichten Crates (flexpool-service, flexpool-events) und bleibe austauschbar, indem du dieselben Verträge sprichst."
 demo_anchor = "mit-docker-drei-minuten"
 terminal_label = "Die Demo starten"
 terminal = """<span class="c">$</span> just demo
 <span class="c">$</span> curl -s localhost:8380/healthz
-{"status":"ok","version":"0.8.0","service":"flexpoold"}
+{"status":"ok","version":"0.9.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run examples/scenarios/demo.toml
 day       2025-10-02
 events
@@ -41,7 +42,7 @@ link = "@/telemetry.md"
 
 [[extra.features]]
 title = "Probabilistische Prognosen"
-text = "Day-Ahead-Preisquantile vor dem Gate, ehrlich bewertet, sobald die Preise feststehen. Eigene Modelle lassen sich einreichen und erscheinen in der Rangliste."
+text = "Neun Day-Ahead-Preisdezile vor dem Gate, bewertet nach dem Protokoll von EnergyBench und an den Geboten, die jede Prognose ergibt. Eigene Modelle erscheinen in der Rangliste."
 link = "@/forecast.md"
 
 [[extra.features]]
@@ -112,8 +113,8 @@ alt = "Die Buch-Ansicht während der Lieferung: 76 freigegebene Gebote mit Prüf
 [[extra.shots]]
 view = "timeline"
 title = "Zeitstrahl"
-text = "Day-Ahead-Preise auf einer Achse in Berliner Zeit, darunter der Prognosefächer, und jedes Modell über die letzten 14 Tage bewertet."
-alt = "Die Zeitstrahl-Ansicht: die Preise des Tages als Stufenlinie in den 50- und 80-%-Bändern der Prognose, die Gates als Marker und eine Tabelle, die drei Prognosemodelle bewertet."
+text = "Day-Ahead-Preise und ihr Prognosefächer auf einer Achse in Berliner Zeit, darunter die geplante Position eines Pools mit Reserve-Spielraum und Ladestand und Was-wäre-wenn auf derselben Zeitachse, und jedes Modell über die letzten 14 Tage bewertet."
+alt = "Die Zeitstrahl-Ansicht: die Preise des Tages im Fächer der zentralen Prognoseintervalle mit den Gates als Marker, darunter die geplante Position von Pool Nord auf derselben Achse mit Was-wäre-wenn-Knöpfen, und eine Tabelle, die die Prognosemodelle bewertet."
 
 [[extra.shots]]
 view = "flex"

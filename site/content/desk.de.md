@@ -16,13 +16,24 @@ Werte oder Werte bei getrennter Verbindung erscheinen als veraltet, nie als aktu
 
 ## Zeitstrahl
 
-{{ <screenshot view="timeline" alt="Zeitstrahl: die Preise des Tages als Stufenlinie in den 50- und 80-%-Bändern der Prognose, die Gates als Marker, die Jetzt-Linie und eine Tabelle, die drei Prognosemodelle über 14 Tage bewertet." lang="de" /> }}
+{{ <screenshot view="timeline" alt="Zeitstrahl: die Preise des Tages im Fächer der zentralen Prognoseintervalle, die Gates als Marker und die Jetzt-Linie; darunter die geplante Position von Pool Nord mit dem für Regelreserve vorgehaltenen Spielraum, ihr Ladestand und Was-wäre-wenn-Knöpfe auf derselben Achse; eine Tabelle, die die Prognosemodelle bewertet." lang="de" /> }}
 
 Der nachgespielte Tag auf einer Zeitachse in Berliner Zeit: Day-Ahead-Preise als Stufenlinie,
 gestrichelte Marken an jedem Gate, die Jetzt-Linie an der Testuhr. Vor der Veröffentlichung sagt der
 Zeitstrahl, wann die Preise bekannt werden. Unter den Preisen liegt der Fächer der
 [Prognose](@/forecast.de.md) — 80-%- und 50-%-Band, der Median gestrichelt —, schon vor der
-Veröffentlichung; danach sagt ein Satz, wie gut sie war. Darunter: die Prognosegüte aller Modelle der
+Veröffentlichung; danach sagt ein Satz, wie gut sie war.
+
+Unter den Preisen, auf derselben Achse und mit demselben Cursor, liegt die **Position** eines Pools:
+was der Plan je Viertelstunde verkauft (nach oben) und kauft (nach unten), der Ladestand beim
+Darüberfahren; den Pool wählst du dort (`?pool=`). Feine Linien markieren die Nennleistung; wo der
+Pool Regelreserve hält, zeigt ein Band am Rand den Teil, der dem Netzbetreiber zugesagt ist, und die
+Position des Plans bleibt sichtbar im Rest. Darunter der geplante Ladestand zwischen den Grenzen
+10 % und 90 %. Daneben die *Was wäre wenn …*-Knöpfe des Pools,
+dieselben wie in *Warum?*: gedrückt, liegt die Variante gestrichelt über dem Plan, eine Spur aus
+Balken zeigt Variante minus Plan, und ein Satz nennt die Viertelstunde, die sich am meisten ändert,
+den erwarteten Erlös und die schlechtesten 10 % (`?wi=`). Ein Was-wäre-wenn ist eine Frage, nie ein
+Plan. Darunter: die Prognosegüte aller Modelle der
 letzten 14 Tage (dort wählbar; `?model=` in der URL) und Preise und Quantile als Tabelle.
 
 ## Plan

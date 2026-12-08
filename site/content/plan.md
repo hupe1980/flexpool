@@ -24,12 +24,15 @@ orders that would go to the day-ahead auction. Nothing is sent to a market: the 
   publication the price and whether each was filled — and *Why?* on each ([Explanations](@/explanations.md)).
 
 The risk (*neutral*, *ausgewogen*, *vorsichtig*) and the forecast model are in the URL
-(`?view=plan&risk=cautious&model=naive-week`). Above the pools, *Letzte 14 Tage* says how much of
-perfect foresight the same planning earned on the past fortnight.
+(`?view=plan&risk=cautious&model=naive-week`). Above the pools, *Letzte 14 Tage* compares every
+forecast model by the bids it would have made: how much of perfect foresight the same planning earned
+on each model's forecast over the past fortnight, best first, the current model marked. Choosing a
+row plans on that model. This is the forecast's effect on the bid, beside its error on the
+[forecast board](@/forecast.md#scored-on-energybench-s-terms).
 
 ## How it is made
 
-1. **Scenarios.** 200 price paths for the day from the forecast's five quantiles — each quarter hour's
+1. **Scenarios.** 200 price paths for the day from the forecast's nine deciles — each quarter hour's
    distribution exactly as forecast, and the quarters correlated as the forecast's own errors have been
    (a Gaussian copula; the correlation is shown with the plan).
 2. **The optimiser.** One linear programme per pool — its batteries summed to one storage — maximises

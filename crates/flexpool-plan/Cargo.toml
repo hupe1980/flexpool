@@ -1,6 +1,6 @@
 [package]
 name        = "flexpool-plan"
-description = "flexpool day-ahead planning: price scenarios from forecast quantiles, a storage LP with a CVaR term, water values from the duals, limit orders and their paper execution. No I/O."
+description = "flexpool day-ahead planning: price scenarios from forecast deciles, a storage LP with a CVaR term, water values from the duals, limit orders and their paper execution. No I/O."
 version.workspace      = true
 edition.workspace      = true
 rust-version.workspace = true

@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT OR Apache-2.0"
     },
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "paths": {
     "/api/v1/alarms": {
@@ -1529,7 +1529,7 @@
         "tags": [
           "forecast"
         ],
-        "summary": "Submits an external model's forecast; the issue time is the server's.",
+        "summary": "Submits an external model's forecast; the issue time is the server's. It is scored when issued\nby the cut-off, 30 minutes before the gate, and joins that day's median ensemble.",
         "operationId": "submit",
         "requestBody": {
           "content": {
@@ -1580,7 +1580,7 @@
         "tags": [
           "forecast"
         ],
-        "summary": "Every model ranked by quantile score over the last delivery days with known prices: built-ins\nbacktested as of each day's gate, external models on their gate-valid submissions.",
+        "summary": "The forecast board, on EnergyBench's terms: every model (the baselines, the median ensemble and\nthe submitted ones) forecast each day at the cut-off, 30 minutes before the gate, and scored\nonce its prices are published.",
         "operationId": "ladder",
         "parameters": [
           {
@@ -1596,7 +1596,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The ladder",
+            "description": "The board",
             "content": {
               "application/json": {
                 "schema": {
@@ -1625,6 +1625,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_forecast_board"
         }
       }
     },
@@ -1956,7 +1960,7 @@
         "tags": [
           "plan"
         ],
-        "summary": "Each of the last 14 days with published prices, planned at its own gate and executed on paper.",
+        "summary": "The forecast's effect on the bid: every model's bids over the last 14 days with published prices,\neach day planned at its own gate on that model's forecast and executed on paper.",
         "operationId": "get_backtest",
         "parameters": [
           {
@@ -1989,7 +1993,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Paper revenue, perfect foresight and capture per pool",
+            "description": "Paper revenue, perfect foresight and capture per model and pool",
             "content": {
               "application/json": {
                 "schema": {
@@ -2018,6 +2022,10 @@
               }
             }
           }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_plan_backtest"
         }
       }
     },
@@ -2068,8 +2076,8 @@
           {
             "name": "start",
             "in": "query",
-            "description": "Unit start (RFC 3339).",
-            "required": true,
+            "description": "Unit start (RFC 3339). Without it the answer names the unit that changes most (042).",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -3434,6 +3442,65 @@
           }
         }
       },
+      "BacktestModelView": {
+        "type": "object",
+        "description": "One forecast model's bids over the backtest.",
+        "required": [
+          "model",
+          "builtin",
+          "current",
+          "days",
+          "paper",
+          "perfect",
+          "pools"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Forecast model."
+          },
+          "builtin": {
+            "type": "boolean",
+            "description": "A baseline or the ensemble."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "The model the request named (the plan's)."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Days this model had a forecast for, oldest first."
+          },
+          "paper": {
+            "type": "number",
+            "format": "double",
+            "description": "Paper revenue of its bids over those days, all pools, €."
+          },
+          "perfect": {
+            "type": "number",
+            "format": "double",
+            "description": "Perfect-foresight revenue over the same days, €."
+          },
+          "capture": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "paper ÷ perfect: the forecast's effect on the bid."
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BacktestPoolView"
+            },
+            "description": "Per pool."
+          }
+        }
+      },
       "BacktestPoolView": {
         "type": "object",
         "description": "One pool's backtest.",
@@ -3474,17 +3541,17 @@
       },
       "BacktestView": {
         "type": "object",
-        "description": "The backtest.",
+        "description": "Every forecast model's bids over the last 14 days with published prices, best capture first.",
         "required": [
           "model",
           "risk",
           "days",
-          "pools"
+          "models"
         ],
         "properties": {
           "model": {
             "type": "string",
-            "description": "Forecast model."
+            "description": "The model the request named (the plan's)."
           },
           "risk": {
             "type": "string",
@@ -3495,14 +3562,14 @@
             "items": {
               "type": "string"
             },
-            "description": "Days planned, oldest first."
+            "description": "Days planned for at least one model, oldest first."
           },
-          "pools": {
+          "models": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/BacktestPoolView"
+              "$ref": "#/components/schemas/BacktestModelView"
             },
-            "description": "Per pool."
+            "description": "One row per model with a forecast on at least one day, best capture first."
           }
         }
       },
@@ -4078,7 +4145,7 @@
       },
       "Confirmation": {
         "type": "object",
-        "description": "The `erasure@1#/$defs/Confirmation` document.",
+        "description": "The `erasure@1` confirmation (`urn:open-utility-stack:erasure:1:confirmation`) document.",
         "required": [
           "profile",
           "subject",
@@ -4405,35 +4472,47 @@
         "description": "One model on one day.",
         "required": [
           "day",
-          "quantile_score",
-          "coverage80",
-          "coverage50",
-          "mae"
+          "mae",
+          "rmse",
+          "bias",
+          "wis",
+          "winkler80",
+          "coverage80"
         ],
         "properties": {
           "day": {
             "type": "string",
             "description": "Delivery day."
           },
-          "quantile_score": {
+          "mae": {
             "type": "number",
             "format": "double",
-            "description": "Quantile score, €/MWh."
+            "description": "Mean absolute error of the median, €/MWh."
+          },
+          "rmse": {
+            "type": "number",
+            "format": "double",
+            "description": "Root mean squared error of the median, €/MWh."
+          },
+          "bias": {
+            "type": "number",
+            "format": "double",
+            "description": "Mean error of the median, €/MWh; positive when too high."
+          },
+          "wis": {
+            "type": "number",
+            "format": "double",
+            "description": "Mean weighted interval score, €/MWh."
+          },
+          "winkler80": {
+            "type": "number",
+            "format": "double",
+            "description": "Mean Winkler score of the 80 % interval, €/MWh."
           },
           "coverage80": {
             "type": "number",
             "format": "double",
-            "description": "80 % coverage."
-          },
-          "coverage50": {
-            "type": "number",
-            "format": "double",
-            "description": "50 % coverage."
-          },
-          "mae": {
-            "type": "number",
-            "format": "double",
-            "description": "Median absolute error, €/MWh."
+            "description": "Share inside the 80 % interval."
           }
         }
       },
@@ -4708,6 +4787,37 @@
               "$ref": "#/components/schemas/PhaseView"
             },
             "description": "Its five phases."
+          }
+        }
+      },
+      "EloView": {
+        "type": "object",
+        "description": "A rating on the Elo scale.",
+        "required": [
+          "rating",
+          "low",
+          "high",
+          "provisional"
+        ],
+        "properties": {
+          "rating": {
+            "type": "number",
+            "format": "double",
+            "description": "Bradley–Terry rating, 1000 = the geometric mean of all models."
+          },
+          "low": {
+            "type": "number",
+            "format": "double",
+            "description": "2.5th percentile of 200 refits on resampled days."
+          },
+          "high": {
+            "type": "number",
+            "format": "double",
+            "description": "97.5th percentile."
+          },
+          "provisional": {
+            "type": "boolean",
+            "description": "Fewer races than min(12, a fifth of the most races): read with care."
           }
         }
       },
@@ -5187,9 +5297,16 @@
             ],
             "description": "The day's day-ahead gate (RFC 3339)."
           },
+          "cutoff": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The board's cut-off, 30 minutes before the gate (RFC 3339)."
+          },
           "late": {
             "type": "boolean",
-            "description": "Issued after the gate: shown, never scored."
+            "description": "Issued after the cut-off: shown, never scored."
           },
           "levels": {
             "type": "array",
@@ -5197,7 +5314,7 @@
               "type": "number",
               "format": "double"
             },
-            "description": "Quantile levels."
+            "description": "Quantile levels: the nine deciles."
           },
           "intervals": {
             "type": "array",
@@ -5745,7 +5862,7 @@
               "type": "number",
               "format": "double"
             },
-            "description": "The 10, 25, 50, 75 and 90 % quantiles, €/MWh."
+            "description": "The deciles q10…q90, €/MWh."
           }
         }
       },
@@ -5916,10 +6033,13 @@
           "model",
           "builtin",
           "days",
-          "quantile_score",
-          "coverage80",
-          "coverage50",
+          "races",
           "mae",
+          "rmse",
+          "bias",
+          "wis",
+          "winkler80",
+          "coverage80",
           "scores"
         ],
         "properties": {
@@ -5929,40 +6049,82 @@
           },
           "builtin": {
             "type": "boolean",
-            "description": "Built-in."
+            "description": "A baseline or the ensemble, computed here."
           },
           "days": {
             "type": "integer",
             "description": "Days scored.",
             "minimum": 0
           },
-          "quantile_score": {
-            "type": "number",
-            "format": "double",
-            "description": "Mean quantile score (mean pinball loss), €/MWh; lower is better."
+          "races": {
+            "type": "integer",
+            "description": "Races: days scored beside at least one other model.",
+            "minimum": 0
           },
-          "skill": {
+          "rel_mae": {
             "type": [
               "number",
               "null"
             ],
             "format": "double",
-            "description": "1 − score / reference score on the same days."
+            "description": "Relative MAE: Σ|error| ÷ the reference's on the shared days; below 1 beats it."
           },
-          "coverage80": {
-            "type": "number",
+          "rel_rmse": {
+            "type": [
+              "number",
+              "null"
+            ],
             "format": "double",
-            "description": "Mean 80 % coverage."
+            "description": "Relative RMSE."
           },
-          "coverage50": {
-            "type": "number",
+          "rel_wis": {
+            "type": [
+              "number",
+              "null"
+            ],
             "format": "double",
-            "description": "Mean 50 % coverage."
+            "description": "Relative weighted interval score."
           },
           "mae": {
             "type": "number",
             "format": "double",
             "description": "Mean absolute error of the median, €/MWh."
+          },
+          "rmse": {
+            "type": "number",
+            "format": "double",
+            "description": "Root mean squared error, €/MWh."
+          },
+          "bias": {
+            "type": "number",
+            "format": "double",
+            "description": "Mean error, €/MWh; positive when too high."
+          },
+          "wis": {
+            "type": "number",
+            "format": "double",
+            "description": "Mean weighted interval score over the deciles, €/MWh."
+          },
+          "winkler80": {
+            "type": "number",
+            "format": "double",
+            "description": "Mean Winkler score of the 80 % interval, €/MWh."
+          },
+          "coverage80": {
+            "type": "number",
+            "format": "double",
+            "description": "Share of prices inside the 80 % interval."
+          },
+          "elo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EloView",
+                "description": "The rating; absent without a race."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "scores": {
             "type": "array",
@@ -5978,7 +6140,9 @@
         "description": "`GET /api/v1/forecasts/day-ahead/ladder`.",
         "required": [
           "at",
+          "protocol",
           "reference",
+          "cutoff_minutes",
           "days",
           "rows"
         ],
@@ -5987,9 +6151,18 @@
             "type": "string",
             "description": "As of (RFC 3339)."
           },
+          "protocol": {
+            "type": "string",
+            "description": "The protocol: EnergyBench's, run offline on flexpool's prices."
+          },
           "reference": {
             "type": "string",
-            "description": "The reference model."
+            "description": "The reference model of the relative scores."
+          },
+          "cutoff_minutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Forecasts are taken this many minutes before the day-ahead gate."
           },
           "days": {
             "type": "array",
@@ -6003,7 +6176,7 @@
             "items": {
               "$ref": "#/components/schemas/LadderRowView"
             },
-            "description": "Best first."
+            "description": "By relative MAE."
           }
         }
       },
@@ -6809,7 +6982,8 @@
           "revenue",
           "steps",
           "orders",
-          "reserve"
+          "reserve",
+          "what_ifs"
         ],
         "properties": {
           "pool": {
@@ -6869,6 +7043,13 @@
               "$ref": "#/components/schemas/ReserveView"
             },
             "description": "The balancing reserve the schedule keeps, per block with any (031)."
+          },
+          "what_ifs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The what-ifs offered for this pool (036's template), for `/api/v1/plan/day-ahead/what-if`."
           }
         }
       },
@@ -8806,7 +8987,7 @@
                 "format": "double"
               }
             },
-            "description": "One `[q10, q25, q50, q75, q90]` per market time unit of the day, €/MWh, non-decreasing."
+            "description": "One `[q10, q20, …, q90]` (nine deciles) per market time unit of the day, €/MWh,\nnon-decreasing."
           }
         }
       },
@@ -9076,7 +9257,7 @@
           },
           "at": {
             "$ref": "#/components/schemas/WhatIfUnitView",
-            "description": "The asked unit."
+            "description": "The asked unit; without one, the unit whose position changes most (042)."
           },
           "plan": {
             "$ref": "#/components/schemas/WhatIfRevenueView",
@@ -9187,7 +9368,7 @@
               "type": "number",
               "format": "double"
             },
-            "description": "The forecast's 10, 25, 50, 75 and 90 % quantiles, €/MWh."
+            "description": "The forecast's deciles q10…q90, €/MWh."
           },
           "low": {
             "type": "number",
@@ -9332,7 +9513,7 @@
     },
     {
       "name": "forecast",
-      "description": "Probabilistic day-ahead price forecasts: built-in conformalized baselines, external submissions and the benchmark ladder. Never ahead of the clock."
+      "description": "Probabilistic day-ahead price forecasts (nine deciles): built-in baselines, the median ensemble, submitted models, and the board on EnergyBench's terms, run offline. Never ahead of the clock."
     },
     {
       "name": "plan",

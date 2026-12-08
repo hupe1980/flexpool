@@ -9,7 +9,7 @@ description = "Run flexpoold in three minutes with Docker, then from source."
 git clone https://github.com/hupe1980/flexpool && cd flexpool
 just demo                 # docker compose -f deploy/compose.yaml up -d --build --wait
 curl -s localhost:8380/healthz
-# {"status":"ok","version":"0.8.0","service":"flexpoold"}
+# {"status":"ok","version":"0.9.0","service":"flexpoold"}
 ```
 
 The stack runs both services: `flexpoold` on `127.0.0.1:8380` and the real-time core `flexrtd`
@@ -43,7 +43,7 @@ just ci                  # the full gate
 | Binary | What it does |
 |---|---|
 | `flexpoold` | The daemon: `flexpoold` (or `flexpoold serve`), `flexpoold check-config`, `flexpoold health` |
-| `flexpool` | Offline tools: `portfolio check`, `portfolio summary`, `portfolio demo`, `scenario check`, `scenario run`, `alarms verify`, `alarms secret`, `token new`, `health` |
+| `flexpool` | Offline tools: `portfolio check`, `portfolio summary`, `portfolio demo`, `scenario check`, `scenario run`, `prices url`, `prices import` ([real prices](@/sandbox.md#real-data)), `alarms verify`, `alarms secret`, `token new`, `health` |
 
 `just install` puts `flexpool` on your path. It reads files only and never starts the daemon.
 

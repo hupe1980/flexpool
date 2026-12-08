@@ -194,6 +194,26 @@ export type AwardView = {
   revenue_eur: number;
 };
 
+/** One forecast model's bids over the backtest. */
+export type BacktestModelView = {
+  /** Forecast model. */
+  model: string;
+  /** A baseline or the ensemble. */
+  builtin: boolean;
+  /** The model the request named (the plan's). */
+  current: boolean;
+  /** Days this model had a forecast for, oldest first. */
+  days: string[];
+  /** Paper revenue of its bids over those days, all pools, €. */
+  paper: number;
+  /** Perfect-foresight revenue over the same days, €. */
+  perfect: number;
+  /** paper ÷ perfect: the forecast's effect on the bid. */
+  capture?: number | null;
+  /** Per pool. */
+  pools: BacktestPoolView[];
+};
+
 /** One pool's backtest. */
 export type BacktestPoolView = {
   /** Pool id. */
@@ -208,16 +228,16 @@ export type BacktestPoolView = {
   capture?: number | null;
 };
 
-/** The backtest. */
+/** Every forecast model's bids over the last 14 days with published prices, best capture first. */
 export type BacktestView = {
-  /** Forecast model. */
+  /** The model the request named (the plan's). */
   model: string;
   /** Risk setting. */
   risk: string;
-  /** Days planned, oldest first. */
+  /** Days planned for at least one model, oldest first. */
   days: string[];
-  /** Per pool. */
-  pools: BacktestPoolView[];
+  /** One row per model with a forecast on at least one day, best capture first. */
+  models: BacktestModelView[];
 };
 
 /** One 4-hour product. */
@@ -404,7 +424,7 @@ export type ClockView = {
   events: EventView[];
 };
 
-/** The `erasure@1#/$defs/Confirmation` document. */
+/** The `erasure@1` confirmation (`urn:open-utility-stack:erasure:1:confirmation`) document. */
 export type Confirmation = {
   profile: string;
   subject: Reference;
@@ -519,14 +539,18 @@ export type DayAheadView = {
 export type DayScoreView = {
   /** Delivery day. */
   day: string;
-  /** Quantile score, €/MWh. */
-  quantile_score: number;
-  /** 80 % coverage. */
-  coverage80: number;
-  /** 50 % coverage. */
-  coverage50: number;
-  /** Median absolute error, €/MWh. */
+  /** Mean absolute error of the median, €/MWh. */
   mae: number;
+  /** Root mean squared error of the median, €/MWh. */
+  rmse: number;
+  /** Mean error of the median, €/MWh; positive when too high. */
+  bias: number;
+  /** Mean weighted interval score, €/MWh. */
+  wis: number;
+  /** Mean Winkler score of the 80 % interval, €/MWh. */
+  winkler80: number;
+  /** Share inside the 80 % interval. */
+  coverage80: number;
 };
 
 /** Webhooks and deliveries. */
@@ -621,6 +645,18 @@ export type DirectionView = {
   mw: number;
   /** Its five phases. */
   phases: PhaseView[];
+};
+
+/** A rating on the Elo scale. */
+export type EloView = {
+  /** Bradley–Terry rating, 1000 = the geometric mean of all models. */
+  rating: number;
+  /** 2.5th percentile of 200 refits on resampled days. */
+  low: number;
+  /** 97.5th percentile. */
+  high: number;
+  /** Fewer races than min(12, a fifth of the most races): read with care. */
+  provisional: boolean;
 };
 
 /** An empty JSON body (`{}`), for actions without parameters. */
@@ -803,9 +839,11 @@ export type ForecastView = {
   minutes: number;
   /** The day's day-ahead gate (RFC 3339). */
   gate?: string | null;
-  /** Issued after the gate: shown, never scored. */
+  /** The board's cut-off, 30 minutes before the gate (RFC 3339). */
+  cutoff?: string | null;
+  /** Issued after the cut-off: shown, never scored. */
   late: boolean;
-  /** Quantile levels. */
+  /** Quantile levels: the nine deciles. */
   levels: number[];
   /** One entry per market time unit. */
   intervals: IntervalView[];
@@ -991,7 +1029,7 @@ export type ImpairedView = {
 export type IntervalView = {
   /** Start (RFC 3339). */
   start: string;
-  /** The 10, 25, 50, 75 and 90 % quantiles, €/MWh. */
+  /** The deciles q10…q90, €/MWh. */
   q: number[];
 };
 
@@ -1055,20 +1093,31 @@ export type KritisView = {
 export type LadderRowView = {
   /** Model. */
   model: string;
-  /** Built-in. */
+  /** A baseline or the ensemble, computed here. */
   builtin: boolean;
   /** Days scored. */
   days: number;
-  /** Mean quantile score (mean pinball loss), €/MWh; lower is better. */
-  quantile_score: number;
-  /** 1 − score / reference score on the same days. */
-  skill?: number | null;
-  /** Mean 80 % coverage. */
-  coverage80: number;
-  /** Mean 50 % coverage. */
-  coverage50: number;
+  /** Races: days scored beside at least one other model. */
+  races: number;
+  /** Relative MAE: Σ|error| ÷ the reference's on the shared days; below 1 beats it. */
+  rel_mae?: number | null;
+  /** Relative RMSE. */
+  rel_rmse?: number | null;
+  /** Relative weighted interval score. */
+  rel_wis?: number | null;
   /** Mean absolute error of the median, €/MWh. */
   mae: number;
+  /** Root mean squared error, €/MWh. */
+  rmse: number;
+  /** Mean error, €/MWh; positive when too high. */
+  bias: number;
+  /** Mean weighted interval score over the deciles, €/MWh. */
+  wis: number;
+  /** Mean Winkler score of the 80 % interval, €/MWh. */
+  winkler80: number;
+  /** Share of prices inside the 80 % interval. */
+  coverage80: number;
+  elo?: EloView | null;
   /** Per day, oldest first. */
   scores: DayScoreView[];
 };
@@ -1077,11 +1126,15 @@ export type LadderRowView = {
 export type LadderView = {
   /** As of (RFC 3339). */
   at: string;
-  /** The reference model. */
+  /** The protocol: EnergyBench's, run offline on flexpool's prices. */
+  protocol: string;
+  /** The reference model of the relative scores. */
   reference: string;
+  /** Forecasts are taken this many minutes before the day-ahead gate. */
+  cutoff_minutes: number;
   /** Delivery days scored. */
   days: string[];
-  /** Best first. */
+  /** By relative MAE. */
   rows: LadderRowView[];
 };
 
@@ -1382,6 +1435,8 @@ export type PoolPlanView = {
   result?: ResultView | null;
   /** The balancing reserve the schedule keeps, per block with any (031). */
   reserve: ReserveView[];
+  /** The what-ifs offered for this pool (036's template), for `/api/v1/plan/day-ahead/what-if`. */
+  what_ifs: string[];
 };
 
 /** A pool with its aggregates. */
@@ -2070,7 +2125,8 @@ export type SubmitRequest = {
   day: string;
   /** Model name: lower-case letters, digits and `-`, up to 32; not a built-in's. */
   model: string;
-  /** One `[q10, q25, q50, q75, q90]` per market time unit of the day, €/MWh, non-decreasing. */
+  /** One `[q10, q20, …, q90]` (nine deciles) per market time unit of the day, €/MWh,
+non-decreasing. */
   quantiles: number[][];
 };
 
@@ -2165,7 +2221,7 @@ export type WhatIfView = {
   change: string;
   /** The plan's risk setting. */
   risk: string;
-  /** The asked unit. */
+  /** The asked unit; without one, the unit whose position changes most (042). */
   at: WhatIfUnitView;
   /** The plan's revenue. */
   plan: WhatIfRevenueView;
@@ -2198,7 +2254,7 @@ export type WhyView = {
   /** Unit length, minutes. */
   minutes: number;
   order?: WhyOrderView | null;
-  /** The forecast's 10, 25, 50, 75 and 90 % quantiles, €/MWh. */
+  /** The forecast's deciles q10…q90, €/MWh. */
   quantiles: number[];
   /** Lowest and highest scenario price, €/MWh (the protective limits). */
   low: number;

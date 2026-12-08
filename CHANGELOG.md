@@ -6,6 +6,42 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-08
+
+### Added
+
+- `flexpool-events` on crates.io: flexpool's event types with schema and classification, the
+  typed alarm, and (feature `envelope`) building and opening events on cloudevents-kit 0.2.
+- `flexpool-service` on crates.io, with a README, the `heartbeat` example and the guide
+  *Build your own service*.
+- Caused events carry their actor (`authtype`, `authid`): a grid operator's `source`, a token
+  fingerprint or a pseudonymous person; never a name or an address.
+- Forecasts on EnergyBench's protocol: one `Forecaster` trait, `climatology` and a median
+  `ensemble`, and a board with MAE, RMSE, bias, WIS, Winkler, coverage, relative scores and
+  Bradley–Terry Elo (`get_forecast_board`).
+- The plan backtest: the last 14 days planned on every model's forecast against perfect
+  foresight (`get_plan_backtest`).
+- Real prices from the ENTSO-E Transparency Platform: scenarios replay A44 documents (SDAC or
+  the second auction); `flexpool prices url` and `flexpool prices import`.
+- *Zeitstrahl* lanes: a pool's planned position, state of charge and reserve headroom under the
+  prices on one cursor, and its what-ifs as a dashed variant, a delta lane and one sentence
+  (`?pool=`, `?wi=`). The what-if's `start` is optional.
+- The site serves `llms.txt`.
+
+### Changed
+
+- **Breaking:** forecasts carry nine deciles (q10…q90) instead of five quantiles, everywhere.
+- **Breaking:** the erasure confirmation's `dataschema` is
+  `urn:open-utility-stack:erasure:1:confirmation` (D-025).
+- A submitter holds at most 3 external models (of 20).
+- Dependencies: flexibility 0.6, uftp 0.4, ems-core and ems-drv 0.15, metering 0.34.
+
+### Fixed
+
+- The site showed version 0.5.0.
+- *Build your own service* lists every dependency a project outside the repository needs.
+- CI checks `flexpool-events` on its `rust-version` (1.88).
+
 ## [0.8.0] - 2026-12-05
 
 ### Added
@@ -451,7 +487,8 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/hupe1980/flexpool/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/hupe1980/flexpool/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/hupe1980/flexpool/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/hupe1980/flexpool/compare/v0.5.0...v0.6.0

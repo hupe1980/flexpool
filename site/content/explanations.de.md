@@ -38,6 +38,10 @@ Streifen hat einen Balken je Einheit des Tages: Variante minus Plan, über der L
 weniger kaufen, die gefragte Einheit umrandet. Die Antwort steht in der URL (`why=` und `wi=`) und lässt
 sich weitergeben.
 
+Auf dem *Zeitstrahl* laufen dieselben Fragen auf der echten Zeitachse: ohne Einheit nennt die Antwort
+die Viertelstunde, deren Position sich am meisten ändert (`start` ist optional; die angebotenen
+Änderungen je Pool stehen als `what_ifs` im Plan).
+
 Ein Was-wäre-wenn gibt nichts frei, speichert und journalisiert nichts. *ohne Regelreserve* ist der
 Energieerlös des Tages, den die gehaltene Reserve kostet, nicht ihr Gebotspreis.
 
@@ -53,7 +57,7 @@ verwendet nie stillschweigend die heutigen Eingaben.
 
 ## API
 
-`GET /api/v1/plan/day-ahead/why?pool=&start=`, `GET /api/v1/plan/day-ahead/what-if?pool=&start=&change=`
+`GET /api/v1/plan/day-ahead/why?pool=&start=`, `GET /api/v1/plan/day-ahead/what-if?pool=&change=[&start=]`
 und `GET /api/v1/book/day-ahead/replay?day=&seq=` — alle mit der API-Authentisierung und derselben
 Grenze von einer Berechnung zur Zeit. Eine Änderung, die für den Pool nicht angeboten ist, wird mit
 `400` und den angebotenen abgelehnt. MCP: `explain_plan_step` und `what_if_plan_step`, beide nur lesend.

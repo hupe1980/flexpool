@@ -1,5 +1,5 @@
 //! Erasure (umbrella N6, G7): acting on `erasure@1` from the roles that send flexpool a
-//! household's references, and answering with a true `erasure@1#/$defs/Confirmation`.
+//! household's references, and answering with a true `erasure@1` confirmation (`urn:open-utility-stack:erasure:1:confirmation`).
 //!
 //! 1. The event names the person by references; flexpool matches its own mappings only:
 //!    a `unit` reference against an asset's id, SR-ID or TR-ID, a `metering-point` against
@@ -287,6 +287,7 @@ impl Erasures {
             time: &c.done_at.to_string(),
             data: serde_json::to_value(c).map_err(|e| e.to_string())?,
             cause: Some(inbound.cause()),
+            actor: Some(events::Actor::ServiceAccount(&inbound.source)),
             trace: Some(inbound.trace.unwrap_or_default()),
             in_home: false,
         })?;

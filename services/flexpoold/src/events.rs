@@ -1,96 +1,121 @@
 //! Every CloudEvent flexpoold emits, in one table, and the one check for every event it
 //! receives (conventions CE-1 to CE-8).
 //!
-//! An envelope is built only by [`envelope`], from a type declared in [`TYPES`] with its
-//! `dataschema` and classification, so an undeclared type, a missing schema or a missing
-//! classification cannot leave the daemon. Profile mappings (`profiles`) return documents only.
+//! An envelope is built only by [`envelope`], on `flexpool_events::envelope`: flexpool's own types
+//! come from the published catalogue (`flexpool-events`) with their typed payload, the types that
+//! carry a stack profile from [`PROFILE_TYPES`] here (D-018: no published crate knows the stack).
+//! So an undeclared type, a missing schema or a missing classification cannot leave the daemon.
+//! Profile mappings (`profiles`) return documents only.
 //!
 //! | Type | `dataschema` | Classification |
 //! |---|---|---|
 //! | `de.flexpool.alarm.raised`, `.cleared` | flexpool's own, `…/schemas/events/v1/<type>.json` | `internal`; about a unit in a home: `confidential`, GDPR, `standard` |
 //! | `de.flexpool.flex.prognosis.sent` | `urn:open-utility-stack:flex-prognosis:1` | `confidential` |
 //! | `de.flexpool.flex.offer.sent` | `urn:open-utility-stack:flex-offer:1` | `confidential` (prices) |
-//! | `de.flexpool.erasure.confirmed` | `urn:open-utility-stack:erasure:1#/$defs/Confirmation` | `confidential`, GDPR, `standard` |
+//! | `de.flexpool.erasure.confirmed` | `urn:open-utility-stack:erasure:1:confirmation` | `confidential`, GDPR, `standard` |
 //!
 //! `source` names the deployment (`events.source`, such as
 //! `https://estate.example/tenants/swm/flexpool`), so `source` + `id` is unique (CE-1).
 
+use flexpool_events::Classification;
+use flexpool_events::alarm::Alarm;
+pub use flexpool_events::envelope::Actor;
+use flexpool_events::envelope::{Correlation, Envelope, Required};
 use flexpool_service::trace::Trace;
+use serde_json::Value;
 #[cfg(test)]
-use serde_json::json;
-use serde_json::{Map, Value};
+use serde_json::{Map, json};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 
-/// Where flexpool's own closed JSON Schemas are published (`site/static/schemas/events/v1/`).
-pub const SCHEMAS: &str = "https://hupe1980.github.io/flexpool/schemas/events/v1";
-
-/// CE-6: what an event's data may reveal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Classification {
-    /// No person and no price in it: an alarm about a pool, a site or a connection.
-    Internal,
-    /// Commercially confidential, no person: offers and their prices.
-    Confidential,
-    /// About a person, or one unit or meter in a home: `confidential`, `GDPR`, `standard`.
-    Personal,
+/// Who caused an event, as it may leave the installation: a token by its fingerprint
+/// (`token:<8 hex>`, `api_key`), anyone else (a proxy user, `local@<address>`) by a pseudonym,
+/// `user:` and the first 16 hex digits of SHA-256 of the identity (`user`). flexpool keeps the
+/// identity (an offer's `sent_by`), so a person can resolve the pseudonym; a grid operator
+/// receiving the event cannot read a name or an address from it (G7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Principal {
+    user: bool,
+    id: String,
 }
 
-impl Classification {
-    fn attributes(self) -> &'static [(&'static str, &'static str)] {
-        match self {
-            Self::Internal => &[("dataclassification", "internal")],
-            Self::Confidential => &[("dataclassification", "confidential")],
-            Self::Personal => &[
-                ("dataclassification", "confidential"),
-                ("dataregulation", "GDPR"),
-                ("datacategory", "standard"),
-            ],
+impl Principal {
+    /// The principal of a request's identity.
+    #[must_use]
+    pub fn of(identity: &str) -> Self {
+        use sha2::Digest as _;
+        if identity.starts_with("token:") {
+            return Self {
+                user: false,
+                id: identity.to_owned(),
+            };
+        }
+        let digest = sha2::Sha256::digest(identity.as_bytes());
+        let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+        Self {
+            user: true,
+            id: format!("user:{hex}"),
         }
     }
-}
 
-/// Where a type's `dataschema` lives.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Schema {
-    /// flexpool's own schema, published at `SCHEMAS/<type>.json`.
-    Own,
-    /// An Open Utility Stack profile (or one of its documents), by URN.
-    Profile(&'static str),
-}
-
-/// One declared event type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EventType {
-    /// `de.flexpool.<aggregate>.<event>`, past tense (CE-2).
-    pub name: &'static str,
-    /// Its `dataschema`.
-    pub schema: Schema,
-    /// Its classification.
-    pub classification: Classification,
-    /// Whether an event of this type about one unit in a home is personal data instead.
-    pub personal_in_home: bool,
-}
-
-impl EventType {
-    /// The `dataschema` URI (CE-3).
+    /// As the envelope's actor.
     #[must_use]
-    pub fn dataschema(&self) -> String {
-        match self.schema {
-            Schema::Own => format!("{SCHEMAS}/{}.json", self.name),
-            Schema::Profile(urn) => urn.to_owned(),
+    pub fn actor(&self) -> Actor<'_> {
+        if self.user {
+            Actor::User(&self.id)
+        } else {
+            Actor::ApiKey(&self.id)
         }
     }
 }
 
 /// `de.flexpool.alarm.raised`.
-pub const ALARM_RAISED: &str = "de.flexpool.alarm.raised";
+pub const ALARM_RAISED: &str = flexpool_events::ALARM_RAISED.as_str();
 /// `de.flexpool.alarm.cleared`.
-pub const ALARM_CLEARED: &str = "de.flexpool.alarm.cleared";
+pub const ALARM_CLEARED: &str = flexpool_events::ALARM_CLEARED.as_str();
 /// `de.flexpool.flex.prognosis.sent`.
 pub const FLEX_PROGNOSIS_SENT: &str = "de.flexpool.flex.prognosis.sent";
 /// `de.flexpool.flex.offer.sent`.
 pub const FLEX_OFFER_SENT: &str = "de.flexpool.flex.offer.sent";
 /// `de.flexpool.erasure.confirmed`.
 pub const ERASURE_CONFIRMED: &str = "de.flexpool.erasure.confirmed";
+
+/// A type flexpoold emits under a stack profile: the profile document is `data` (one event per
+/// fact).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProfileType {
+    /// `de.flexpool.<aggregate>.<event>`, past tense (CE-2).
+    pub name: &'static str,
+    /// The profile's URN, without a fragment (D-025).
+    pub dataschema: &'static str,
+    /// Its classification floor.
+    pub classification: Classification,
+    /// Whether it always carries personal data (`GDPR`, `standard`).
+    pub personal: bool,
+}
+
+/// The profile types flexpoold may emit. Subjects and partition keys (CE-4, CE-5): an offer's or
+/// prognosis' congestion point; an erasure's subject id.
+pub const PROFILE_TYPES: [ProfileType; 3] = [
+    ProfileType {
+        name: FLEX_PROGNOSIS_SENT,
+        dataschema: "urn:open-utility-stack:flex-prognosis:1",
+        classification: Classification::Confidential,
+        personal: false,
+    },
+    ProfileType {
+        name: FLEX_OFFER_SENT,
+        dataschema: "urn:open-utility-stack:flex-offer:1",
+        classification: Classification::Confidential,
+        personal: false,
+    },
+    ProfileType {
+        name: ERASURE_CONFIRMED,
+        dataschema: "urn:open-utility-stack:erasure:1:confirmation",
+        classification: Classification::Confidential,
+        personal: true,
+    },
+];
 
 /// The profiles flexpoold reads, by `dataschema` (G2).
 pub mod consumed {
@@ -106,45 +131,10 @@ pub mod consumed {
     pub const ALL: [&str; 4] = [FLEX_REQUEST, FLEX_ORDER, FLEX_SETTLEMENT, ERASURE];
 }
 
-/// Every type flexpoold may emit. Subjects and partition keys (CE-4, CE-5): an alarm's id
-/// (`<rule>/<subject>`); an offer's congestion point; an erasure's subject id.
-pub const TYPES: [EventType; 5] = [
-    EventType {
-        name: ALARM_RAISED,
-        schema: Schema::Own,
-        classification: Classification::Internal,
-        personal_in_home: true,
-    },
-    EventType {
-        name: ALARM_CLEARED,
-        schema: Schema::Own,
-        classification: Classification::Internal,
-        personal_in_home: true,
-    },
-    EventType {
-        name: FLEX_PROGNOSIS_SENT,
-        schema: Schema::Profile("urn:open-utility-stack:flex-prognosis:1"),
-        classification: Classification::Confidential,
-        personal_in_home: false,
-    },
-    EventType {
-        name: FLEX_OFFER_SENT,
-        schema: Schema::Profile("urn:open-utility-stack:flex-offer:1"),
-        classification: Classification::Confidential,
-        personal_in_home: false,
-    },
-    EventType {
-        name: ERASURE_CONFIRMED,
-        schema: Schema::Profile("urn:open-utility-stack:erasure:1#/$defs/Confirmation"),
-        classification: Classification::Personal,
-        personal_in_home: false,
-    },
-];
-
-/// The declared type `name`.
+/// Whether flexpoold may emit `name`.
 #[must_use]
-pub fn declared(name: &str) -> Option<&'static EventType> {
-    TYPES.iter().find(|t| t.name == name)
+pub fn declared(name: &str) -> bool {
+    flexpool_events::find(name).is_some() || PROFILE_TYPES.iter().any(|t| t.name == name)
 }
 
 /// What caused an event (CE-7).
@@ -167,76 +157,74 @@ pub struct Event<'a> {
     pub source: &'a str,
     /// The business reference, also the partition key (CE-4, CE-5).
     pub subject: &'a str,
-    /// RFC 3339 in UTC, ending in `Z` (CE-12).
+    /// RFC 3339; written in UTC (CE-12).
     pub time: &'a str,
     /// The document.
     pub data: Value,
     /// The cause, for an event caused by another (CE-7).
     pub cause: Option<Cause<'a>>,
+    /// Who acted (auth context); `None` only for a pass the clock or the alarm engine started.
+    pub actor: Option<Actor<'a>>,
     /// The trace that started the chain (CE-8); never rewritten per hop.
     pub trace: Option<Trace>,
     /// Whether the event is about one unit or meter in a home.
     pub in_home: bool,
 }
 
-/// A structured-mode CloudEvent of a declared type.
+/// A structured-mode CloudEvent of a declared type, built on `flexpool_events::envelope`.
 ///
 /// # Errors
-/// An undeclared type, an id outside 1–256 characters, a `source` that is not a URI, a `time`
-/// not in UTC, or a blank subject.
+/// An undeclared type, data that is not its type's payload, an id outside 1–256 characters, a
+/// `source` that is not a URI, a `time` that is not RFC 3339, or a blank subject; the attribute
+/// first.
 pub fn envelope(e: Event<'_>) -> Result<Value, String> {
-    let declared =
-        declared(e.name).ok_or_else(|| format!("{} is not a declared event type", e.name))?;
-    if e.id.is_empty() || e.id.chars().count() > 256 {
-        return Err(format!("id: {:?} is not 1 to 256 characters (CE-1)", e.id));
-    }
     if !is_uri(e.source) {
         return Err(format!(
             "source: {:?} is not a URI naming the deployment (CE-1)",
             e.source
         ));
     }
-    if !e.time.ends_with('Z') {
-        return Err(format!("time: {:?} is not UTC with Z (CE-12)", e.time));
-    }
-    if e.subject.trim().is_empty() {
-        return Err("subject: an event names what it is about (CE-4, CE-5)".into());
-    }
-    let mut attrs = Map::new();
-    for (k, v) in [
-        ("specversion", "1.0"),
-        ("id", e.id),
-        ("source", e.source),
-        ("type", declared.name),
-    ] {
-        attrs.insert(k.into(), v.into());
-    }
-    attrs.insert("dataschema".into(), declared.dataschema().into());
-    for (k, v) in [
-        ("subject", e.subject),
-        ("partitionkey", e.subject),
-        ("time", e.time),
-        ("datacontenttype", "application/json"),
-    ] {
-        attrs.insert(k.into(), v.into());
-    }
-    let classification = if e.in_home && declared.personal_in_home {
-        Classification::Personal
-    } else {
-        declared.classification
+    let time = OffsetDateTime::parse(e.time, &Rfc3339)
+        .map_err(|_| format!("time: {:?} is not RFC 3339 (CE-12)", e.time))?;
+    let traceparent = e.trace.map(|t| t.traceparent());
+    let r = Required {
+        source: e.source,
+        id: e.id,
+        time,
+        correlation: e.cause.map(|c| Correlation {
+            correlationid: c.correlation_id,
+            causationid: c.causation_id,
+        }),
+        actor: e.actor,
+        traceparent: traceparent.as_deref(),
     };
-    for (k, v) in classification.attributes() {
-        attrs.insert((*k).into(), (*v).into());
-    }
-    if let Some(c) = e.cause {
-        attrs.insert("correlationid".into(), c.correlation_id.into());
-        attrs.insert("causationid".into(), c.causation_id.into());
-    }
-    if let Some(t) = e.trace {
-        attrs.insert("traceparent".into(), t.traceparent().into());
-    }
-    attrs.insert("data".into(), e.data);
-    Ok(Value::Object(attrs))
+    let built = if let Some(own) = flexpool_events::find(e.name) {
+        let alarm: Alarm = serde_json::from_value(e.data)
+            .map_err(|err| format!("data: not the payload of {} ({err})", e.name))?;
+        let envelope = Envelope::new(own, &alarm, e.subject, r);
+        if e.in_home {
+            envelope.in_home()
+        } else {
+            envelope
+        }
+    } else {
+        let t = PROFILE_TYPES
+            .iter()
+            .find(|t| t.name == e.name)
+            .ok_or_else(|| format!("type: {} is not a declared event type", e.name))?;
+        Envelope::declared(
+            t.name,
+            t.dataschema,
+            &e.data,
+            e.subject,
+            t.classification,
+            t.personal,
+            r,
+        )
+    };
+    let event = built.build().map_err(|err| err.to_string())?;
+    serde_json::from_slice(&flexpool_events::envelope::to_vec(&event))
+        .map_err(|err| err.to_string())
 }
 
 /// An absolute URI: a scheme (`https`, `urn`) and something after its colon, no whitespace.
@@ -368,6 +356,13 @@ mod tests {
         e.get(name).and_then(Value::as_str)
     }
 
+    fn alarm_data() -> Value {
+        json!({"alarm": "alarm.asset-offline/bess-kiel-1", "priority": 1,
+            "title": {"de": "Anlage offline", "en": "Asset offline"},
+            "action": {"de": "Verbindung prüfen", "en": "Check the connection"},
+            "respond_minutes": 15, "since": "2026-11-29T09:58:00Z", "affected": 1})
+    }
+
     fn event(name: &str) -> Event<'_> {
         Event {
             name,
@@ -375,8 +370,13 @@ mod tests {
             source: "https://estate.example/tenants/swm/flexpool",
             subject: "alarm.asset-offline/bess-kiel-1",
             time: "2026-11-29T10:00:00Z",
-            data: json!({}),
+            data: if flexpool_events::find(name).is_some() {
+                alarm_data()
+            } else {
+                json!({})
+            },
             cause: None,
+            actor: None,
             trace: None,
             in_home: false,
         }
@@ -386,10 +386,16 @@ mod tests {
     fn own_types_have_a_closed_published_schema_with_the_major_in_the_path() {
         let root =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../site/static/schemas/events/v1");
-        for t in TYPES.iter().filter(|t| t.schema == Schema::Own) {
-            let text = std::fs::read_to_string(root.join(format!("{}.json", t.name))).unwrap();
+        for t in flexpool_events::ALL {
+            // 039/FR-004: the site serves the crate's schema, byte for byte.
+            let text = std::fs::read_to_string(root.join(format!("{t}.json"))).unwrap();
+            assert_eq!(
+                text,
+                flexpool_events::schema::schema(t),
+                "{t}: the site's copy differs"
+            );
             let schema: Value = serde_json::from_str(&text).unwrap();
-            assert_eq!(at(&schema, "$id"), Some(t.dataschema().as_str()));
+            assert_eq!(at(&schema, "$id"), Some(t.dataschema()));
             assert!(
                 t.dataschema().contains("/v1/"),
                 "CE-3: the major is in the path"
@@ -397,29 +403,46 @@ mod tests {
             assert_eq!(
                 schema["additionalProperties"],
                 Value::Bool(false),
-                "{} is closed",
-                t.name
+                "{t} is closed"
             );
-            let e = envelope(event(t.name)).unwrap();
+            let e = envelope(event(t.as_str())).unwrap();
             assert_eq!(at(&e, "dataschema"), at(&schema, "$id"));
             assert_eq!(at(&e, "dataclassification"), Some("internal"));
             assert_eq!(e.get("partitionkey"), e.get("subject"));
+            // 039 US1: what the daemon sends, a receiver opens with the published crate.
+            let bytes = serde_json::to_vec(&e).unwrap();
+            assert!(flexpool_events::envelope::open_as::<Alarm>(&bytes).is_ok());
         }
     }
 
     #[test]
     fn undeclared_types_and_bad_attributes_cannot_leave() {
-        assert!(envelope(event("de.flexpool.alarm.reopened")).is_err());
+        assert!(!declared("de.flexpool.alarm.reopened"));
+        assert!(
+            envelope(event("de.flexpool.alarm.reopened"))
+                .unwrap_err()
+                .starts_with("type")
+        );
         let mut e = event(ALARM_RAISED);
         e.source = "flexpoold";
         assert!(envelope(e).unwrap_err().starts_with("source"));
         let mut e = event(ALARM_RAISED);
-        e.time = "2026-11-29T11:00:00+01:00";
+        e.time = "29.11.2026 11:00";
         assert!(envelope(e).unwrap_err().starts_with("time"));
+        let mut e = event(ALARM_RAISED);
+        e.time = "2026-11-29T11:00:00+01:00";
+        assert_eq!(
+            at(&envelope(e).unwrap(), "time"),
+            Some("2026-11-29T10:00:00Z"),
+            "CE-12"
+        );
         let long = "x".repeat(257);
         let mut e = event(ALARM_RAISED);
         e.id = &long;
         assert!(envelope(e).unwrap_err().starts_with("id"));
+        let mut e = event(ALARM_RAISED);
+        e.data = json!({"alarm": "alarm.x/y"});
+        assert!(envelope(e).unwrap_err().starts_with("data"));
     }
 
     #[test]
@@ -452,7 +475,8 @@ mod tests {
         let c = envelope(event(ERASURE_CONFIRMED)).unwrap();
         assert_eq!(
             at(&c, "dataschema"),
-            Some("urn:open-utility-stack:erasure:1#/$defs/Confirmation")
+            Some("urn:open-utility-stack:erasure:1:confirmation"),
+            "D-025: no fragment"
         );
         assert_eq!(at(&c, "dataregulation"), Some("GDPR"));
     }
@@ -461,6 +485,7 @@ mod tests {
     fn cause_and_trace_are_carried() {
         let t = Trace::parse("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01").unwrap();
         let mut e = event(FLEX_OFFER_SENT);
+        e.actor = Some(Actor::ServiceAccount("https://dso.example/fms"));
         e.cause = Some(Cause {
             correlation_id: "c-1",
             causation_id: "r-1",
@@ -476,9 +501,34 @@ mod tests {
             Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
         );
         assert_eq!(
+            (at(&e, "authtype"), at(&e, "authid")),
+            (Some("service_account"), Some("https://dso.example/fms"))
+        );
+        assert_eq!(
             envelope(event(ALARM_RAISED)).unwrap().get("traceparent"),
             None
         );
+    }
+
+    /// 039: a person leaves the installation as a pseudonym, a token as its fingerprint.
+    /// 039-events-crate/SR-003: no name, address or credential in authid.
+    #[test]
+    fn a_person_is_a_pseudonym_a_token_its_fingerprint() {
+        let token = Principal::of("token:1a2b3c4d");
+        assert_eq!(token.actor(), Actor::ApiKey("token:1a2b3c4d"));
+        for who in ["alice@example.org", "local@127.0.0.1"] {
+            let p = Principal::of(who);
+            let Actor::User(id) = p.actor() else {
+                panic!("{who} is a user")
+            };
+            assert!(id.starts_with("user:") && id.len() == 21, "{id}");
+            assert!(
+                !id.contains('@') && !id.contains("alice") && !id.contains("127."),
+                "{id}"
+            );
+            assert_eq!(Principal::of(who), p, "stable, so the journal resolves it");
+        }
+        assert_ne!(Principal::of("alice"), Principal::of("bob"));
     }
 
     #[test]
@@ -527,8 +577,8 @@ mod tests {
                 .starts_with("specversion")
         );
         assert!(refused(&|e| drop(e.remove("source"))).starts_with("source"));
-        // The fragment is part of the URI: a confirmation is not an erasure.
-        let confirmation = "urn:open-utility-stack:erasure:1#/$defs/Confirmation";
+        // A confirmation is not an erasure.
+        let confirmation = "urn:open-utility-stack:erasure:1:confirmation";
         assert!(
             refused(&|e| drop(e.insert("dataschema".into(), json!(confirmation))))
                 .starts_with("dataschema")

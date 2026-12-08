@@ -31,7 +31,7 @@ function story(t: Catalogue, loc: string, w: WhyView): string[] {
   const whole = (v: number) => amount(v, loc, "€/MWh", 0);
   const exp = whole(w.expected_price);
   const lo = whole(w.quantiles[0] ?? w.expected_price);
-  const hi = whole(w.quantiles[4] ?? w.expected_price);
+  const hi = whole(w.quantiles[8] ?? w.expected_price);
   const wv = whole(w.water_value);
   const out: string[] = [];
   if (w.order?.side === "sell") {

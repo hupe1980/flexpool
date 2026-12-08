@@ -21,12 +21,12 @@ dark_theme = "github-dark"
 [extra]
 repo = "https://github.com/hupe1980/flexpool"
 author = "hupe1980"
-version = "0.5.0"
+version = "0.9.0"
 keywords = "virtual power plant, VPP, aggregator, flexibility, battery storage, day-ahead, EPEX, UFTP, Redispatch, CloudEvents, MCP, open source, Rust"
 
 # Every documentation page in reading order, for previous and next; the groups below list
 # the same pages for the sidebar.
-order = ["getting-started.md", "desk.md", "sandbox.md", "portfolio.md", "telemetry.md", "alarms.md", "forecast.md", "plan.md", "book.md", "pq.md", "delivery.md", "realtime.md", "imbalance.md", "explanations.md", "controls.md", "flexibility.md", "events.md", "privacy.md", "api.md", "agents.md"]
+order = ["getting-started.md", "desk.md", "sandbox.md", "portfolio.md", "telemetry.md", "alarms.md", "forecast.md", "plan.md", "book.md", "pq.md", "delivery.md", "realtime.md", "imbalance.md", "explanations.md", "controls.md", "flexibility.md", "events.md", "privacy.md", "api.md", "agents.md", "custom-service.md"]
 
 # The documentation sidebar: groups in order, each with its pages (file names in `content/`).
 [[extra.nav]]
@@ -47,7 +47,7 @@ pages = ["flexibility.md", "events.md", "privacy.md"]
 
 [[extra.nav]]
 key = "group_integrate"
-pages = ["api.md", "agents.md"]
+pages = ["api.md", "agents.md", "custom-service.md"]
 
 [translations]
 status_note = "<strong>Experimental</strong> · pre-1.0 · APIs can change between releases"

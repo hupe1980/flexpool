@@ -179,7 +179,7 @@ export function App() {
       type="button"
       aria-current={screen.view === view ? "page" : undefined}
       onClick={() => setScreen({ view, alarm: undefined })}
-      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm ${screen.view === view ? "bg-[var(--fill-strong)] font-medium" : "text-[var(--text-2)] hover:bg-[var(--fill)]"}`}
+      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm ${screen.view === view ? "bg-[var(--fill-strong)] font-medium" : "text-[var(--text-2)] hover:bg-[var(--fill)]"}`}
     >
       {label}
       {count > 0 ? (
@@ -207,7 +207,7 @@ export function App() {
             </span>{" "}
             {t["app.title"]}
           </span>
-          <nav aria-label={t["nav.label"]} className="flex max-w-full flex-wrap gap-1">
+          <nav aria-label={t["nav.label"]} className="flex max-w-full flex-wrap gap-0.5">
             {nav("overview", t["nav.lage"])}
             {nav("timeline", t["nav.zeitstrahl"])}
             {nav("plan", t["nav.plan"])}
@@ -220,78 +220,81 @@ export function App() {
             {nav("integrations", t["nav.integrationen"])}
           </nav>
           <span className="flex-1" />
-          {clock.data ? (
-            <span className="flex items-center gap-2 text-sm">
-              <span
-                title={t["mode.sandbox.hint"]}
-                className="rounded-md bg-[var(--mode-sandbox-fill)] px-2 py-0.5 font-medium text-[var(--mode-sandbox)]"
-              >
-                {t["mode.sandbox"]}
+          {/* The trailing controls wrap as one group, never leaving one alone on a line; on a phone the group wraps inside itself. */}
+          <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
+            {clock.data ? (
+              <span className="flex items-center gap-2 text-sm">
+                <span
+                  title={t["mode.sandbox.hint"]}
+                  className="rounded-md bg-[var(--mode-sandbox-fill)] px-2 py-0.5 font-medium text-[var(--mode-sandbox)]"
+                >
+                  {t["mode.sandbox"]}
+                </span>
+                <span className="sr-only">{t["clock.label"]}</span>
+                <time
+                  dateTime={clock.data.now}
+                  title={t["clock.utc"](utc(clock.data.now))}
+                  className="font-medium"
+                >
+                  {berlinDateTime(clock.data.now, loc)}
+                </time>
               </span>
-              <span className="hidden text-[var(--text-2)] 2xl:inline">{t["clock.label"]}</span>
-              <time
-                dateTime={clock.data.now}
-                title={t["clock.utc"](utc(clock.data.now))}
-                className="font-medium"
+            ) : null}
+            <label className="flex items-center gap-1 text-sm text-[var(--text-2)]">
+              <span className="sr-only">{t["prefs.language"]}</span>
+              <select
+                value={lang}
+                onChange={(e) => setScreen({ lang: e.target.value as Lang })}
+                className={select}
               >
-                {berlinDateTime(clock.data.now, loc)}
-              </time>
-            </span>
-          ) : null}
-          <label className="flex items-center gap-1 text-sm text-[var(--text-2)]">
-            <span className="sr-only">{t["prefs.language"]}</span>
-            <select
-              value={lang}
-              onChange={(e) => setScreen({ lang: e.target.value as Lang })}
-              className={select}
+                <option value="de" lang="de">
+                  {t["lang.de"]}
+                </option>
+                <option value="en" lang="en">
+                  {t["lang.en"]}
+                </option>
+              </select>
+            </label>
+            <label className="flex items-center gap-1 text-sm text-[var(--text-2)]">
+              <span className="sr-only">{t["prefs.appearance"]}</span>
+              <select
+                value={appearance}
+                onChange={(e) => setAppearance(e.target.value as Appearance)}
+                className={select}
+              >
+                <option value="system">{t["prefs.system"]}</option>
+                <option value="light">{t["prefs.light"]}</option>
+                <option value="dark">{t["prefs.dark"]}</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              aria-pressed={sound}
+              title={t["sound.hint"]}
+              onClick={() => {
+                setSound(!sound);
+                save("flexpool.sound", sound ? "off" : "on");
+                if (!sound)
+                  beep(); // the click unlocks audio and proves the tone works
+                else unlockAudio();
+              }}
+              className="rounded-md px-1.5 py-0.5 text-sm text-[var(--text-2)] hover:bg-[var(--fill)]"
             >
-              <option value="de" lang="de">
-                {t["lang.de"]}
-              </option>
-              <option value="en" lang="en">
-                {t["lang.en"]}
-              </option>
-            </select>
-          </label>
-          <label className="flex items-center gap-1 text-sm text-[var(--text-2)]">
-            <span className="sr-only">{t["prefs.appearance"]}</span>
-            <select
-              value={appearance}
-              onChange={(e) => setAppearance(e.target.value as Appearance)}
-              className={select}
+              <span aria-hidden>{sound && !blocked ? "🔔" : "🔕"} </span>
+              {/* The icon says it (the word is read out); shown only when the browser blocks. */}
+              <span className={sound && blocked ? "" : "sr-only"}>
+                {sound ? (blocked ? t["sound.blocked"] : t["sound.on"]) : t["sound.off"]}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setHelp(true)}
+              aria-label={t["shortcuts.title"]}
+              className="text-sm"
             >
-              <option value="system">{t["prefs.system"]}</option>
-              <option value="light">{t["prefs.light"]}</option>
-              <option value="dark">{t["prefs.dark"]}</option>
-            </select>
-          </label>
-          <button
-            type="button"
-            aria-pressed={sound}
-            title={t["sound.hint"]}
-            onClick={() => {
-              setSound(!sound);
-              save("flexpool.sound", sound ? "off" : "on");
-              if (!sound)
-                beep(); // the click unlocks audio and proves the tone works
-              else unlockAudio();
-            }}
-            className="rounded-md px-1.5 py-0.5 text-sm text-[var(--text-2)] hover:bg-[var(--fill)]"
-          >
-            <span aria-hidden>{sound && !blocked ? "🔔" : "🔕"} </span>
-            {/* The word only on wide screens (the icon says it); always when the browser blocks. */}
-            <span className={sound && blocked ? "" : "sr-only 2xl:not-sr-only"}>
-              {sound ? (blocked ? t["sound.blocked"] : t["sound.on"]) : t["sound.off"]}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setHelp(true)}
-            aria-label={t["shortcuts.title"]}
-            className="text-sm"
-          >
-            <kbd>?</kbd>
-          </button>
+              <kbd>?</kbd>
+            </button>
+          </div>
         </header>
 
         {lost ? (
@@ -361,6 +364,10 @@ export function App() {
               day={day}
               model={screen.model ?? "blend"}
               setModel={(model) => setScreen({ model }, true)}
+              risk={screen.risk ?? "balanced"}
+              pool={screen.pool}
+              wi={screen.wi}
+              setChoice={(patch) => setScreen(patch, true)}
             />
           ) : screen.view === "plan" ? (
             <Plan

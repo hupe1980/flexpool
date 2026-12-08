@@ -1,0 +1,43 @@
+[package]
+name        = "flexpool-events"
+description = "The CloudEvents types flexpool sends: their schema URIs and data classification, a typed alarm payload, and an optional envelope to build and open them (cloudevents-kit)."
+version.workspace    = true
+edition.workspace    = true
+license.workspace    = true
+repository.workspace = true
+homepage.workspace   = true
+publish     = true
+readme      = "README.md"
+documentation = "https://docs.rs/flexpool-events"
+keywords    = ["energy", "cloudevents", "flexibility", "events", "no-std"]
+categories  = ["no-std", "encoding"]
+# Older than the workspace's toolchain on purpose: a receiver building its own service should
+# not have to track flexpool's (time 0.3, needed by `envelope`, sets the floor).
+rust-version = "1.88"
+include     = ["/src", "/schemas", "/tests", "/README.md"]
+
+# With default features the catalogue has no dependency and builds without the standard library.
+[features]
+default  = []
+## The typed payload (`alarm::Alarm`) and its time stamps.
+serde    = ["dep:serde", "dep:time"]
+## Build and open the CloudEvents envelope (`envelope`), on cloudevents-kit.
+envelope = ["serde", "dep:serde_json", "dep:cloudevents-kit"]
+## The committed JSON Schema of each type's `data` (`schema`).
+schema   = []
+
+[dependencies]
+serde           = { workspace = true, optional = true }
+serde_json      = { workspace = true, optional = true }
+time            = { workspace = true, optional = true }
+cloudevents-kit = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+time       = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints]
+workspace = true

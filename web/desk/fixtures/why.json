@@ -7,13 +7,13 @@
   "order": {
     "side": "sell",
     "mw": "45.8",
-    "limit": "109.68"
+    "limit": "113.23"
   },
-  "quantiles": [122.26, 129.76, 145.01, 159.21, 163.45],
-  "low": 109.68,
-  "high": 175.21,
-  "expected_price": 143.67,
-  "water_value": 133.51,
+  "quantiles": [122.26, 126.16, 133.14, 136.49, 145.01, 151.82, 158.81, 160.21, 163.45],
+  "low": 113.23,
+  "high": 175.87,
+  "expected_price": 143.78,
+  "water_value": 133.85,
   "eta_charge": 0.9381,
   "eta_discharge": 0.9381,
   "cycle_cost": 0.0,
@@ -58,5 +58,5 @@
   ],
   "model": "blend",
   "risk": "balanced",
-  "issued_at": "2025-10-01T05:00:00Z"
+  "issued_at": "2025-10-01T10:00:00Z"
 }

@@ -421,6 +421,7 @@ impl Pager {
             time: &rfc3339(record.body.at),
             data,
             cause: None,
+            actor: None,
             trace: Some(trace),
             in_home,
         });

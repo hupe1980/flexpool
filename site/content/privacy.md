@@ -60,7 +60,7 @@ own.
    any slice of it from `portfolio.toml`) and restarts flexpoold. `GET /api/v1/erasures` and the top of
    *Flexibility* list what is waiting and which rows to remove. With `erasure.pending_file` set, the erasure is kept across that
    restart and answered at the next start.
-3. **Once the unit is gone:** flexpool sends the final `erasure@1#/$defs/Confirmation`, and it
+3. **Once the unit is gone:** flexpool sends the final `erasure@1` confirmation (`urn:open-utility-stack:erasure:1:confirmation`), and it
    is true:
 
 | flexpool still holds | `outcome` |

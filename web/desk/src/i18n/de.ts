@@ -290,26 +290,33 @@ export const de = {
   "fc.late": "verspätet — wird nicht bewertet",
   "fc.pending": (at: string) =>
     `Preise werden um ${at} veröffentlicht. Bis dahin zeigt der Fächer, was das Modell erwartet.`,
-  "fc.quality": (cov: string, qs: string, skill: string) =>
-    `80-%-Band hielt ${cov} der Preise · Quantilscore ${qs} · ${skill}`,
-  "fc.skill": (pct: string, reference: string) => `Skill ${pct} ggü. ${reference}`,
+  "fc.quality": (cov: string, mae: string, rel: string) =>
+    `80-%-Intervall hielt ${cov} der Preise · MAE ${mae}${rel ? ` · ${rel}` : ""}`,
+  "fc.rel": (pct: string, better: boolean, reference: string) =>
+    better ? `${pct} besser als ${reference}` : `${pct} schlechter als ${reference}`,
   "fc.none": "Keine Prognose: keine Preishistorie bekannt.",
   "fc.legend.price": "Preis",
   "fc.legend.median": "Median",
-  "fc.legend.band50": "50-%-Band",
-  "fc.legend.band80": "80-%-Band",
+  "fc.legend.band80": "80-%-Intervall",
+  "fc.legend.inner": "60-, 40- und 20-%-Intervalle",
   "fc.chart": (day: string) =>
     `Day-Ahead-Preise und Prognosefächer für ${day} in €/MWh, Berliner Zeit`,
-  "fc.ladder": (days: number) => `Prognosegüte der letzten ${days} Tage`,
-  "fc.ladder.hint":
-    "Quantilscore: mittlerer Pinball-Verlust, kleiner ist besser. Skill: Verbesserung gegenüber der Referenz. Jeder Tag wird so prognostiziert, wie es vor seinem Gate möglich war.",
+  "fc.ladder": (days: number) => `Prognosetabelle, letzte ${days} Tage`,
+  "fc.ladder.hint": (minutes: number, reference: string) =>
+    `Das Protokoll von EnergyBench, offline auf den Preisen dieser Installation: jeder Tag ${minutes} Minuten vor seinem Gate prognostiziert, bewertet, sobald die Preise veröffentlicht sind. rel.-Werte teilen durch ${reference}; unter 1 ist besser. Elo: jeder Tag ein Rennen, gewonnen vom kleineren MAE.`,
   "fc.col.model": "Modell",
+  "fc.col.elo": "Elo",
+  "fc.col.relmae": "rel. MAE",
+  "fc.col.relrmse": "rel. RMSE",
+  "fc.col.relwis": "rel. WIS",
+  "fc.col.mae": "MAE",
+  "fc.col.bias": "Bias",
+  "fc.col.c80": "80-%-Abd.",
+  "fc.col.winkler": "Winkler",
   "fc.col.days": "Tage",
-  "fc.col.qs": "Quantilscore",
-  "fc.col.skill": "Skill",
-  "fc.col.c80": "80 %",
-  "fc.col.c50": "50 %",
-  "fc.col.mae": "Median-Fehler",
+  "fc.elo.range": (lo: string, hi: string) => `95-%-Intervall ${lo}–${hi}`,
+  "fc.provisional": "vorläufig",
+  "fc.reference": "Referenz",
   "fc.best": "bestes Modell",
   "fc.external": "extern",
   "zeit.col.q10": "10 %",
@@ -375,7 +382,7 @@ export const de = {
   "why.binding.end-level":
     "Der Tag endet so voll, wie er begann: Diese Energie gehört dem nächsten Tag.",
   "why.facts": "Fakten",
-  "why.fact.quantiles": "Prognose 10 · 25 · 50 · 75 · 90 %",
+  "why.fact.quantiles": "Prognose-Dezile 10 … 90 %",
   "why.fact.range": "Szenarien von – bis",
   "why.fact.water": "Wasserwert",
   "why.fact.eff": "Wirkungsgrad je Richtung",
@@ -414,6 +421,29 @@ export const de = {
   "whatif.strip.none": "Keine Einheit ist anders.",
   "whatif.legend":
     "Über der Linie: mehr verkaufen oder weniger kaufen; darunter: umgekehrt. Die gefragte Einheit ist umrandet.",
+  "lanes.title": (pool: string) => `Position ${pool}`,
+  "lanes.pool": "Pool",
+  "lanes.plan": "Plan",
+  "lanes.variant": "Variante",
+  "lanes.soc": (v: string) => `Ladestand ${v}`,
+  "lanes.summary": (pool: string, sells: number, maxSell: string, buys: number, maxBuy: string) =>
+    `Geplante Position von ${pool}: Verkauf in ${sells} Viertelstunden (bis ${maxSell}), Kauf in ${buys} (bis ${maxBuy}).`,
+  "lanes.legend.plan": "Plan, netto (Verkauf positiv)",
+  "lanes.legend.variant": (change: string) => `Variante: ${change}`,
+  "lanes.delta": "Δ MW",
+  "lanes.delta.label": (change: string) =>
+    `Änderung je Viertelstunde mit „${change}“, Variante minus Plan`,
+  "lanes.delta.legend":
+    "Balken: Variante minus Plan; nach oben mehr verkaufen oder weniger kaufen, nach unten umgekehrt.",
+  "lanes.reserve.held": (mw: string, from: string, to: string) => `${mw} ${from}–${to}`,
+  "lanes.reserve.summary": (up: string, down: string) =>
+    `Für Regelreserve vorgehalten: ${[up && `oben ${up}`, down && `unten ${down}`].filter(Boolean).join("; ")}.`,
+  "lanes.reserve.hover": (up: string, down: string) => `Reserve ↑ ${up} ↓ ${down}`,
+  "lanes.legend.power": (mw: string) => `Nennleistung ±${mw}`,
+  "lanes.legend.reserve": "Für Regelreserve vorgehalten",
+  "lanes.soc.title": "Ladestand",
+  "lanes.soc.summary": (min: string, minAt: string, max: string, maxAt: string) =>
+    `Geplanter Ladestand zwischen ${min} (${minAt}) und ${max} (${maxAt}); nutzbar 10 bis 90 %.`,
   "replay.button": "Nachrechnen",
   "replay.hint":
     "Rechnet die Gebote allein aus dem Journal-Eintrag neu: Prognose, Einstellungen und Regeln von damals.",
@@ -701,6 +731,14 @@ export const de = {
     `Letzte ${days} Tage: ${pct} der perfekten Voraussicht erzielt`,
   "plan.backtest.hint":
     "Jeder Tag so geplant, wie es zu seinem Gate möglich war, auf Papier ausgeführt.",
+  "plan.bids": (n: number) => `Die Gebote aller ${n} Prognosen vergleichen`,
+  "plan.bids.hint":
+    "Jede Prognose hat dieselben Tage mit denselben Szenarien, demselben Optimierer und demselben Risiko geplant; ihre Orders auf dem Papier gegen die veröffentlichten Preise ausgeführt. Ausschöpfung ist Papier ÷ perfekte Voraussicht: die Wirkung der Prognose auf das Gebot, nicht ihr Fehler.",
+  "plan.bids.capture": "Ausschöpfung",
+  "plan.bids.paper": "Papier",
+  "plan.bids.perfect": "Perfekt",
+  "plan.bids.current": "Modell des Plans",
+  "plan.bids.best": "beste Gebote",
   "plan.skipped": (pool: string) => `${pool}: keine Batterien — nichts zu planen.`,
   "plan.settings": (eff: string, cost: string, n: number, rho: string) =>
     `Wirkungsgrad ${eff} · Zykluskosten ${cost} · ${n} Szenarien · Fehlerkorrelation ${rho}`,

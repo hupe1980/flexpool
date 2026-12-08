@@ -18,6 +18,9 @@
       <p class="status-note">{{ trans(key="status_note", lang=lang) | safe }}</p>
       <h1>{{ x.headline }}</h1>
       <p class="lede">{{ x.lede }}</p>
+      {%- if x.reference %}
+      <p class="reference"><a href="{{ get_url(path='@/custom-service.md', lang=lang) }}">{{ x.reference }}</a></p>
+      {%- endif %}
       <p class="ctas">
         <a class="button" href="{{ get_url(path='@/getting-started.md', lang=lang) }}">{{ trans(key="cta_start", lang=lang) }}</a>
         <a class="button ghost" href="{{ get_url(path='@/getting-started.md', lang=lang) }}#{{ x.demo_anchor }}">{{ trans(key="cta_demo", lang=lang) }}</a>

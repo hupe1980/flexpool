@@ -5,12 +5,16 @@ use flexpool_forecast::Forecast;
 /// Scenarios drawn per day.
 pub const SCENARIOS: usize = 200;
 
-/// Φ⁻¹ at the forecast levels 0.1, 0.25, 0.5, 0.75, 0.9.
-const KNOTS: [f64; 5] = [
+/// Φ⁻¹ at the forecast's deciles 0.1 … 0.9.
+const KNOTS: [f64; 9] = [
     -1.281_551_565_544_600_4,
-    -0.674_489_750_196_081_7,
+    -0.841_621_233_572_914_3,
+    -0.524_400_512_708_040_7,
+    -0.253_347_103_135_799_7,
     0.0,
-    0.674_489_750_196_081_7,
+    0.253_347_103_135_799_7,
+    0.524_400_512_708_040_7,
+    0.841_621_233_572_914_3,
     1.281_551_565_544_600_4,
 ];
 
@@ -89,8 +93,11 @@ pub fn inverse_normal(p: f64) -> f64 {
 /// The price at normal score `z` for quantiles `q`: piecewise linear between the knots, linear
 /// beyond them with the outer slopes. At the knots it returns the quantiles exactly.
 #[must_use]
-pub fn price_at(q: &[f64; 5], z: f64) -> f64 {
-    let seg = KNOTS.windows(2).position(|w| z <= w[1]).unwrap_or(3);
+pub fn price_at(q: &[f64; 9], z: f64) -> f64 {
+    let seg = KNOTS
+        .windows(2)
+        .position(|w| z <= w[1])
+        .unwrap_or(KNOTS.len() - 2);
     let (z0, z1, q0, q1) = (KNOTS[seg], KNOTS[seg + 1], q[seg], q[seg + 1]);
     q0 + (q1 - q0) * (z - z0) / (z1 - z0)
 }

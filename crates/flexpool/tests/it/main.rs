@@ -58,3 +58,132 @@ fn scenario_run_is_deterministic_and_check_lists_problems() {
         "{err}"
     );
 }
+
+/// A synthetic A44 document (not platform data): the SDAC series of 2025-10-02, quarter-hourly.
+fn a44_document() -> String {
+    let points: String = (1..=96)
+        .map(|pos| {
+            format!(
+                "<Point><position>{pos}</position><price.amount>{}.10</price.amount></Point>",
+                60 + pos
+            )
+        })
+        .collect();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
+         <Publication_MarketDocument xmlns=\"urn:iec62325.351:tc57wg16:451-3:publicationdocument:7:3\">\
+         <mRID>t</mRID><revisionNumber>1</revisionNumber><type>A44</type>\
+         <createdDateTime>2025-10-01T11:00:00Z</createdDateTime>\
+         <period.timeInterval><start>2025-10-01T22:00Z</start><end>2025-10-02T22:00Z</end></period.timeInterval>\
+         <TimeSeries><mRID>1</mRID><businessType>A62</businessType>\
+         <in_Domain.mRID codingScheme=\"A01\">10Y1001A1001A82H</in_Domain.mRID>\
+         <out_Domain.mRID codingScheme=\"A01\">10Y1001A1001A82H</out_Domain.mRID>\
+         <contract_MarketAgreement.type>A01</contract_MarketAgreement.type>\
+         <curveType>A01</curveType>\
+         <Period><timeInterval><start>2025-10-01T22:00Z</start><end>2025-10-02T22:00Z</end></timeInterval>\
+         <resolution>PT15M</resolution>{points}</Period></TimeSeries></Publication_MarketDocument>"
+    )
+}
+
+/// 041-entsoe-prices/SR-004: the token stays in the shell.
+#[test]
+fn prices_url_prints_the_request_and_never_a_token() {
+    let out = flexpool()
+        .args(["prices", "url", "2025-10-02", "--sequence", "2"])
+        .env("ENTSOE_TOKEN", "secret-token-value")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("documentType=A44"), "{text}");
+    assert!(
+        text.contains("classificationSequence_AttributeInstanceComponent.position=2"),
+        "{text}"
+    );
+    assert!(
+        text.contains("periodStart=202510012200&periodEnd=202510022200"),
+        "{text}"
+    );
+    assert!(
+        text.contains("$ENTSOE_TOKEN"),
+        "the shell expands it, not flexpool: {text}"
+    );
+    assert!(!text.contains("secret-token-value"), "{text}");
+    let bad = flexpool()
+        .args(["prices", "url", "2025-13-02"])
+        .output()
+        .unwrap();
+    assert_eq!(bad.status.code(), Some(2));
+}
+
+#[test]
+fn prices_import_writes_the_strict_csv_a_scenario_replays() {
+    let dir = tempfile::tempdir().unwrap();
+    let xml = dir.path().join("2025-10-02.xml");
+    std::fs::write(&xml, a44_document()).unwrap();
+    let csv = dir.path().join("2025-10-02.csv");
+    let out = flexpool()
+        .args(["prices", "import"])
+        .arg(&xml)
+        .args(["--day", "2025-10-02", "--out"])
+        .arg(&csv)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("✓ 96 prices of 2025-10-02 (SDAC, 15 minutes), 61.1 EUR/MWh … 156.1 EUR/MWh"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = std::fs::read_to_string(&csv).unwrap();
+    assert_eq!(text.lines().count(), 97);
+    assert!(
+        text.starts_with("start_utc,price_eur_mwh\n2025-10-01T22:00:00Z,61.10\n"),
+        "{text}"
+    );
+    // Both the CSV and the document itself replay.
+    for file in ["2025-10-02.csv", "2025-10-02.xml"] {
+        let scenario = dir.path().join(format!("{file}.toml"));
+        std::fs::write(
+            &scenario,
+            format!("name = \"real\"\nday = \"2025-10-02\"\n[market]\nsource = \"file\"\nfile = \"{file}\"\n"),
+        )
+        .unwrap();
+        let out = flexpool()
+            .args(["scenario", "check"])
+            .arg(&scenario)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{file}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    // The second auction is not in this document: refused, naming what it holds.
+    let out = flexpool()
+        .args(["prices", "import"])
+        .arg(&xml)
+        .args(["--day", "2025-10-02", "--sequence", "2"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("the document holds sequence 1 at PT15M"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    // The wrong day: every quarter missing, none taken from the document's day.
+    let out = flexpool()
+        .args(["prices", "import"])
+        .arg(&xml)
+        .args(["--day", "2025-10-03"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+}

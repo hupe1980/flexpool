@@ -56,9 +56,42 @@ Testuhr.
 Die Marktzeiteinheit ist 15 Minuten ab Liefertag 2025-10-01, davor eine Stunde; der 2025-09-30
 ergibt 24 Preise.
 
-Eine Datendatei hat die Kopfzeile `start_utc,price_eur_mwh` und eine Zeile je Marktzeiteinheit, der
-Beginn in RFC 3339 UTC. Lücken, Dubletten, versetzte Beginne und Preise außerhalb der harmonisierten Grenzen werden mit Zeilennummer abgelehnt —
-nichts wird interpoliert. Dateien liegen im Verzeichnis des Szenarios und sind höchstens 16 MiB groß.
+Spiele einen echten Tag von der [ENTSO-E Transparency Platform](https://transparency.entsoe.eu) ab.
+flexpool hält kein Token der Plattform und schickt keine Anfrage: Es druckt die Anfrage, du schickst
+sie mit deinem Token im Header, und das Dokument, das zurückkommt, ist die Datendatei des Szenarios.
+
+```sh
+flexpool prices url 2025-10-02              # die A44-Anfrage für DE-LU und die curl-Zeile dazu
+curl -sS -H "SECURITY_TOKEN: $ENTSOE_TOKEN" '…' -o 2025-10-02.xml
+flexpool prices import 2025-10-02.xml --day 2025-10-02 -o 2025-10-02.csv
+# ✓ 96 prices of 2025-10-02 (SDAC, 15 minutes), … → 2025-10-02.csv
+```
+
+```toml
+[market]
+source   = "file"
+file     = "2025-10-02.xml"   # das Dokument wie heruntergeladen oder die CSV von import
+sequence = 1                  # 1 die Day-Ahead-Kopplung SDAC (Vorgabe), 2 die zweite Auktion (EXAA)
+```
+
+- **Eine Auktion, nie vermischt.** DE-LU und AT veröffentlichen die Day-Ahead-Kopplung (Sequenz 1)
+  und eine zweite Auktion (Sequenz 2) für dieselben Viertelstunden. Ein Szenario spielt eine davon ab;
+  ein Dokument mit zwei Reihen für dasselbe Intervall der gewählten Auktion wird als Dublette
+  abgelehnt.
+- **Die Regeln des Tages entscheiden.** Die Reihe muss in der Marktzeiteinheit des Tages vorliegen
+  (15 Minuten ab Liefertag 2025-10-01, davor eine Stunde) und innerhalb der geltenden harmonisierten
+  Preisgrenzen; alles andere wird abgelehnt, mit dem, was das Dokument stattdessen enthält. Nichts
+  wird interpoliert; einen wiederholten Preis, den die Plattform auslässt (Kurve A03), führt der Leser
+  fort, wie es die Norm verlangt.
+- **Begrenzt und streng.** Das Dokument liest der begrenzte Leser des Crates
+  [entsoe](https://docs.rs/entsoe), der `DOCTYPE` und Entitäten ablehnt; eine Quittung (keine Daten,
+  abgelehnte Anfrage) wird mit dem Text der Plattform gemeldet.
+
+`import` schreibt die strenge CSV, die man lesen und vergleichen kann: die Kopfzeile
+`start_utc,price_eur_mwh` und eine Zeile je Marktzeiteinheit, der Beginn in RFC 3339 UTC. Eine von
+Hand erstellte CSV wird genauso geprüft, mit Zeilennummern. Dateien liegen im Verzeichnis des
+Szenarios und sind höchstens 16 MiB groß. flexpool liefert keine echten Marktdaten mit; die
+Bedingungen der Plattform verlangen, sie als Quelle zu nennen.
 
 ## Störungen
 
