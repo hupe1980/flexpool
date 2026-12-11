@@ -476,7 +476,7 @@ impl Forecasts {
 pub struct ForecastParams {
     /// Delivery day `YYYY-MM-DD` (default: the scenario's day, or tomorrow).
     pub day: Option<String>,
-    /// Model (default `blend`).
+    /// Model (default `ensemble`).
     pub model: Option<String>,
 }
 
@@ -502,7 +502,9 @@ async fn get_forecast(
             None => return bad("day must be a date like 2025-10-02"),
         },
     };
-    let model = q.model.unwrap_or_else(|| Model::BLEND.name().to_owned());
+    let model = q
+        .model
+        .unwrap_or_else(|| flexpool_forecast::DEFAULT_MODEL.to_owned());
     if Forecasts::is_builtin(&model) {
         if f.sandbox.is_none() {
             return ClientError::new(

@@ -1687,7 +1687,7 @@ export type RehearsalView = RehearsalSummary & {
 export type ReleaseRequest = {
   /** Delivery day (default: the replayed day). */
   day?: string | null;
-  /** Forecast model (default `blend`). */
+  /** Forecast model (default `ensemble`). */
   model?: string | null;
   /** `neutral`, `balanced` (default) or `cautious`. */
   risk?: string | null;

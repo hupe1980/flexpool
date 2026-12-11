@@ -77,7 +77,7 @@ Die geltenden Einstellungen stehen unter dem Plan.
 ## API
 
 ```sh
-curl -s 'localhost:8380/api/v1/plan/day-ahead?risk=cautious&model=blend'
+curl -s 'localhost:8380/api/v1/plan/day-ahead?risk=cautious&model=ridge'
 curl -s 'localhost:8380/api/v1/plan/day-ahead/backtest?risk=balanced'
 ```
 

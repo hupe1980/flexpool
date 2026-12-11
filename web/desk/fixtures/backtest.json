@@ -15,7 +15,7 @@
     "2025-09-30",
     "2025-10-01"
   ],
-  "model": "blend",
+  "model": "ensemble",
   "models": [
     {
       "builtin": true,
@@ -60,7 +60,7 @@
     {
       "builtin": true,
       "capture": 0.9001,
-      "current": false,
+      "current": true,
       "days": [
         "2025-09-18",
         "2025-09-19",
@@ -180,7 +180,7 @@
     {
       "builtin": true,
       "capture": 0.8483,
-      "current": true,
+      "current": false,
       "days": [
         "2025-09-18",
         "2025-09-19",

@@ -2670,7 +2670,7 @@ mod forecast_api {
                 f["model"].as_str(),
                 f["builtin"].as_bool()
             ),
-            (Some("2025-10-02"), Some("blend"), Some(true))
+            (Some("2025-10-02"), Some("ensemble"), Some(true))
         );
         assert_eq!(f["intervals"].as_array().unwrap().len(), 96);
         assert_eq!(f["minutes"], 15);
@@ -3215,7 +3215,7 @@ mod plan_api {
         assert!(
             models
                 .iter()
-                .any(|m| m["model"] == "blend" && m["current"] == true)
+                .any(|m| m["model"] == "ensemble" && m["current"] == true)
         );
         // Choosing another model moves the mark without planning every model again.
         let other = get(
@@ -3949,7 +3949,7 @@ mod book_api {
         let r = &after["release"];
         assert_eq!(
             (r["by"].as_str(), r["model"].as_str(), r["risk"].as_str()),
-            (Some("alice"), Some("blend"), Some("balanced"))
+            (Some("alice"), Some("ensemble"), Some("balanced"))
         );
         assert_eq!(r["digest"].as_str().unwrap().len(), 64);
         let rec = journal(d.addr)
@@ -3960,7 +3960,7 @@ mod book_api {
         assert_eq!(rec["who"], "alice");
         let text = rec["text"].as_str().unwrap();
         assert!(
-            text.starts_with("day=2025-10-02 model=blend risk=balanced issued=2025-10-01T05:00:00Z round_trip=88 cycle_cost=0 max_order_mw=0 n1=true rules=sha256:")
+            text.starts_with("day=2025-10-02 model=ensemble risk=balanced issued=2025-10-01T05:00:00Z round_trip=88 cycle_cost=0 max_order_mw=0 n1=true rules=sha256:")
                 && text.contains(&format!("digest=sha256:{} routes=sha256:", r["digest"].as_str().unwrap()))
                 // 028/SR-003: the routes in full, so a restart restores them; 037-sender-eic/SR-002:
                 // the sender first.
@@ -5996,7 +5996,9 @@ mod book_api {
             (imp[0]["asset"].as_str(), imp[0]["measured_mw"].as_f64()),
             (Some("bess-kiel-1"), Some(0.0))
         );
-        let share = imp[0]["setpoint_mw"].as_f64().unwrap();
+        // Kiel's rated power: its share of a later quarter hour can exceed the running one's.
+        let rated = 15.0;
+        assert!(imp[0]["setpoint_mw"].as_f64().unwrap() <= rated);
         let units = o["units"].as_array().unwrap();
         assert_eq!(units.len(), 4);
         for u in units {
@@ -6005,7 +6007,7 @@ mod book_api {
             let mw: f64 = p["mw"].as_str().unwrap().parse().unwrap();
             let need = -u["expected_deviation_mw"].as_f64().unwrap();
             assert!(
-                mw <= need + 1e-9 && need - mw < 0.1 && need <= share + 1e-9,
+                mw <= need + 1e-9 && need - mw < 0.1 && need <= rated + 1e-9,
                 "SC-002 {u}"
             );
             assert!(

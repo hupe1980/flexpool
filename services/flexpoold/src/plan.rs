@@ -966,7 +966,7 @@ pub struct BacktestView {
 pub struct PlanParams {
     /// Delivery day `YYYY-MM-DD` (default: the replayed day).
     pub day: Option<String>,
-    /// Forecast model (default `blend`).
+    /// Forecast model (default `ensemble`).
     pub model: Option<String>,
     /// `neutral`, `balanced` (default) or `cautious`.
     pub risk: Option<String>,
@@ -999,7 +999,7 @@ pub(crate) fn parse(f: &Forecasts, q: &PlanParams) -> Result<(Date, String, Risk
     let model = q
         .model
         .clone()
-        .unwrap_or_else(|| flexpool_forecast::Model::BLEND.name().to_owned());
+        .unwrap_or_else(|| flexpool_forecast::DEFAULT_MODEL.to_owned());
     if !f.model_names().contains(&model) {
         return Err(ClientError::new(
             ErrorCode::NotFound,
@@ -1218,7 +1218,7 @@ pub struct WhyView {
 pub struct WhyParams {
     /// Delivery day (default: the replayed day).
     pub day: Option<String>,
-    /// Forecast model (default `blend`).
+    /// Forecast model (default `ensemble`).
     pub model: Option<String>,
     /// Risk (default `balanced`).
     pub risk: Option<String>,
@@ -1459,7 +1459,7 @@ pub struct WhatIfView {
 pub struct WhatIfParams {
     /// Delivery day (default: the replayed day).
     pub day: Option<String>,
-    /// Forecast model (default `blend`).
+    /// Forecast model (default `ensemble`).
     pub model: Option<String>,
     /// Risk (default `balanced`).
     pub risk: Option<String>,

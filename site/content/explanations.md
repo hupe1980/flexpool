@@ -62,8 +62,8 @@ revenue the held reserve costs, not the reserve's bid price.
 A release is a decision record on the journal:
 
 ```text
-day=2025-10-02 model=blend risk=balanced issued=2025-10-01T08:00:00Z round_trip=88 cycle_cost=0
-max_order_mw=0 rules=sha256:… orders=68 mwh=461.5 buy_eur=27306 digest=sha256:dd0daf80…
+day=2025-10-02 model=ensemble risk=balanced issued=2025-10-01T08:00:00Z round_trip=88 cycle_cost=0
+max_order_mw=0 rules=sha256:… orders=74 mwh=469.8 buy_eur=35767 digest=sha256:1f5de802…
 ```
 
 *Recompute* in *Book* recomputes the orders from that record alone — the forecast as it stood at the

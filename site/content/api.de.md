@@ -62,7 +62,7 @@ Siehe [Prognose](@/forecast.de.md).
 
 | Methode | Pfad | Antwort |
 |---|---|---|
-| `GET` | `/api/v1/forecasts/day-ahead?day=&model=` | Die Quantilprognose eines Tages (Standard `blend`), mit `issued_at`, `gate` und `late` |
+| `GET` | `/api/v1/forecasts/day-ahead?day=&model=` | Die Quantilprognose eines Tages (Standard `ensemble`), mit `issued_at`, `gate` und `late` |
 | `POST` | `/api/v1/forecasts/day-ahead` | Die Prognose des eigenen Modells einreichen; die Erstellungszeit ist die des Servers |
 | `GET` | `/api/v1/forecasts/day-ahead/board?days=` | Alle Modelle, bewertet an den letzten 1–28 Tagen mit bekannten Preisen, mit Intervallen, Tests gegen die Referenz und der besten Gruppe |
 

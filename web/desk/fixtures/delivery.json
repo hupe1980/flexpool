@@ -16,7 +16,9 @@
       "long_mwh": 0.0,
       "value_eur": 0.0,
       "lowest_share": 1.0,
-      "units": []
+      "afrr_mwh": null,
+      "units": [],
+      "outlook": null
     },
     {
       "pool": "sued",
@@ -30,7 +32,9 @@
       "long_mwh": 0.0,
       "value_eur": 0.0,
       "lowest_share": 1.0,
-      "units": []
+      "afrr_mwh": null,
+      "units": [],
+      "outlook": null
     }
   ]
 }

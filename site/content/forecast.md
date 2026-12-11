@@ -19,11 +19,11 @@ public benchmark for European day-ahead forecasts, and by the bids it would have
 one, before the prices. The fan shows the 80, 60, 40 and 20 % central intervals, darker towards the
 median. After publication the prices are drawn over it, and one sentence says how the forecast did:
 
-> 80 % interval held 93.8 % of prices · MAE 13.00 €/MWh · 41 % better than naive-week
+> 80 % interval held 95.8 % of prices · MAE 11.21 €/MWh · 49 % better than naive-week
 
 Below the chart, *the forecast board* compares every model over the last 14 days and says in one
 sentence whether one of them is the most accurate or the days cannot tell them apart. Choose a model
-there or in the select; the choice is in the URL (`?model=ensemble`).
+there or in the select; the choice is in the URL (`?model=ridge`).
 
 ## Models
 
@@ -33,16 +33,17 @@ Five models are built in, and an ensemble combines them. None needs more than pu
 |---|---|---|
 | `naive-week` | the price at the same Berlin time 7 days earlier | the **reference** of every relative score |
 | `naive-day` | … 1 day earlier | |
-| `blend` | the mean of the two | the plan's default |
+| `blend` | the mean of the two | |
 | `climatology` | the deciles of the prices at the same Berlin time over the last 28 days | |
 | `ridge` | a weighted mean of the last days, corrected by how yesterday and the same weekday a week ago differed from it | the lowest error on real prices |
-| `ensemble` | the median of every model's forecast, decile by decile | the best bids on real prices |
+| `ensemble` | the median of every model's forecast, decile by decile | the default; the best bids on real prices |
 
 **`ridge`** starts from a weighted mean of the last days at the same local time, then corrects it with a
 ridge regression on four numbers: yesterday's and last week's distance from that mean, yesterday's
 level, and how yesterday ended. **The deciles** of the naive models and `ridge` come from each model's
 own past errors per local hour (split-conformal). **`ensemble`** takes every built-in and every
-submitted model with a forecast by the cut-off; members are fixed by that rule, never by score.
+submitted model with a forecast by the cut-off; members are fixed by that rule, never by score. A
+model you submit therefore also moves the default plan.
 
 "Same time a day earlier" means Berlin time, so a clock change does not shift the day. The statistics
 come from [probcast](https://docs.rs/probcast).

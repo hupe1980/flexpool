@@ -25,6 +25,8 @@ pub const WINDOW_DAYS: i64 = 28;
 const HISTORY_DAYS: i64 = WINDOW_DAYS + 8;
 /// The name of the median ensemble.
 pub const ENSEMBLE: &str = "ensemble";
+/// The model plans and forecasts use unless another is named.
+pub const DEFAULT_MODEL: &str = ENSEMBLE;
 /// The correlation from one unit to the next where a history is too short to show its own.
 const DEFAULT_LAG1: f64 = 0.9;
 
@@ -114,7 +116,7 @@ impl Model {
         Self::NAIVE_WEEK,
         Self::Ridge,
     ];
-    /// The plan's default.
+    /// The mean of yesterday and last week.
     pub const BLEND: Self = Self::Baseline(Baseline::Blend);
     /// The reference of every relative score.
     pub const NAIVE_WEEK: Self = Self::Baseline(Baseline::NaiveWeek);

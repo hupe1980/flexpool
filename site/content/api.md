@@ -61,7 +61,7 @@ See [Forecast](@/forecast.md).
 
 | Method | Path | Answer |
 |---|---|---|
-| `GET` | `/api/v1/forecasts/day-ahead?day=&model=` | A day's quantile forecast (`blend` by default), with `issued_at`, `gate` and `late` |
+| `GET` | `/api/v1/forecasts/day-ahead?day=&model=` | A day's quantile forecast (`ensemble` by default), with `issued_at`, `gate` and `late` |
 | `POST` | `/api/v1/forecasts/day-ahead` | Submit your model's forecast; the issue time is the server's |
 | `GET` | `/api/v1/forecasts/day-ahead/board?days=` | Every model scored on the last 1–28 days with known prices, with intervals, tests against the reference and the best set |
 

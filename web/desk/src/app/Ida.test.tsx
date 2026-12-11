@@ -9,6 +9,7 @@ import { checkLabel } from "./Checks.tsx";
 import { Ida } from "./Ida.tsx";
 
 const open = book.ida1 as IdaView;
+const orders = open.pools.reduce((n, p) => n + p.orders, 0);
 const card = (ida: IdaView) =>
   render(<Ida t={en} loc="en-GB" day="2025-10-02" ida={ida} onChanged={() => {}} />);
 
@@ -20,7 +21,7 @@ describe("Ida", () => {
     expect(screen.getByRole("heading", { name: en["ida.heading"] })).toBeTruthy();
     expect(screen.getByText(en["ida.checks"])).toBeTruthy();
     expect(screen.getByText(en["ida.check.order-size"])).toBeTruthy();
-    const button = screen.getByRole("button", { name: en["ida.release"](49) });
+    const button = screen.getByRole("button", { name: en["ida.release"](orders) });
     expect((button as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getAllByRole("row")).toHaveLength(3);
   });

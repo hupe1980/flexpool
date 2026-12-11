@@ -20,6 +20,9 @@ import { Shortcuts } from "./Shortcuts.tsx";
 import { Uebergabe } from "./Uebergabe.tsx";
 import { Zeitstrahl } from "./Zeitstrahl.tsx";
 
+/** The model the daemon uses unless another is named. */
+const DEFAULT_MODEL = "ensemble";
+
 type Appearance = "system" | "light" | "dark";
 
 function useAppearance(): [Appearance, (a: Appearance) => void] {
@@ -362,7 +365,7 @@ export function App() {
               onNext={() => void next()}
               canAdvance={canAdvance}
               day={day}
-              model={screen.model ?? "blend"}
+              model={screen.model ?? DEFAULT_MODEL}
               setModel={(model) => setScreen({ model }, true)}
               risk={screen.risk ?? "balanced"}
               pool={screen.pool}
@@ -374,7 +377,7 @@ export function App() {
               lang={lang}
               day={day}
               clockNow={clock.data?.now}
-              model={screen.model ?? "blend"}
+              model={screen.model ?? DEFAULT_MODEL}
               risk={screen.risk ?? "balanced"}
               why={screen.why}
               whatIf={screen.wi}
@@ -385,7 +388,7 @@ export function App() {
               lang={lang}
               day={day}
               clockNow={clock.data?.now}
-              model={screen.model ?? "blend"}
+              model={screen.model ?? DEFAULT_MODEL}
               risk={screen.risk ?? "balanced"}
               halt={halt.data}
               onHaltChanged={() => void halt.refresh()}

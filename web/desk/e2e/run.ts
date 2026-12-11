@@ -169,7 +169,7 @@ try {
       await pastBalancing(own.url);
       const { page, errors } = await openPage(browser, `${own.url}/?view=timeline`);
       // Before publication: a forecast fan is drawn, no price is.
-      await page.getByText(/Prognose blend, erstellt/).waitFor({ timeout: 5000 });
+      await page.getByText(/Prognose ensemble, erstellt/).waitFor({ timeout: 5000 });
       expect((await page.locator("canvas").count()) >= 1, "no fan before publication");
       await page.getByText(/Bis dahin zeigt der Fächer/).waitFor();
       await axe(page, "Zeitstrahl forecast before publication");
@@ -263,7 +263,7 @@ try {
       const res = await fetch(`${own.url}/api/v1/book/balancing/release`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ day: "2025-10-02", model: "blend", risk: "balanced" }),
+        body: JSON.stringify({ day: "2025-10-02", model: "ensemble", risk: "balanced" }),
       });
       expect(res.ok, `balancing release: ${res.status}`);
       await pastBalancing(own.url);
@@ -275,7 +275,7 @@ try {
       await page.getByText(/^Nennleistung ±45,8 MW$/).waitFor();
       await page
         .getByRole("img", {
-          name: /Für Regelreserve vorgehalten: oben 11 MW 12:00–16:00; unten 24 MW 08:00–12:00, 11 MW 12:00–16:00, 24 MW 20:00–00:00\./,
+          name: /Für Regelreserve vorgehalten: oben 10 MW 12:00–16:00; unten 24 MW 08:00–12:00, 10 MW 12:00–16:00, 24 MW 20:00–00:00\./,
         })
         .waitFor();
       // The state of charge beneath, in words.
@@ -311,7 +311,7 @@ try {
       await page.getByRole("heading", { name: "Plan", level: 1 }).waitFor();
       expect(page.url().includes("view=plan"), `g p did not open the plan: ${page.url()}`);
       // Before the gate: every battery pool with figures, a reason and its orders.
-      await page.getByText(/Folgt der Prognose blend/).waitFor({ timeout: 8000 });
+      await page.getByText(/Folgt der Prognose ensemble/).waitFor({ timeout: 8000 });
       for (const pool of ["Pool Nord", "Pool Süd"])
         await page.getByRole("heading", { name: new RegExp(pool), level: 2 }).waitFor();
       expect(
@@ -563,7 +563,7 @@ try {
       const { page, errors } = await openPage(browser, `${own.url}/?view=plan`);
       await page.getByText(/Die Gebote aller \d Prognosen vergleichen/).click({ timeout: 20000 });
       await page.getByText(/Ausschöpfung ist Papier ÷ perfekte Voraussicht/).waitFor();
-      const current = page.getByRole("button", { name: "blend", exact: true });
+      const current = page.getByRole("button", { name: "ensemble", exact: true });
       expect((await current.getAttribute("aria-pressed")) === "true", "the plan's model is marked");
       await axe(page, "Plan bid board");
       await page.getByRole("button", { name: "climatology", exact: true }).click();

@@ -10,12 +10,12 @@
     "variant_mw": 44.67
   },
   "plan": {
-    "expected": 10500.38,
-    "cvar10": 6657.57
+    "expected": 10854.42,
+    "cvar10": 6092.92
   },
   "variant": {
-    "expected": 10593.11,
-    "cvar10": 6500.93
+    "expected": 10882.3,
+    "cvar10": 5937.09
   },
   "units": [
     {
@@ -25,7 +25,7 @@
     },
     {
       "start": "2025-10-01T22:15:00Z",
-      "plan_mw": 0.0,
+      "plan_mw": 45.25,
       "variant_mw": 45.25
     },
     {
@@ -76,7 +76,7 @@
     {
       "start": "2025-10-02T00:45:00Z",
       "plan_mw": 0.0,
-      "variant_mw": -45.82
+      "variant_mw": 0.0
     },
     {
       "start": "2025-10-02T01:00:00Z",
@@ -85,13 +85,13 @@
     },
     {
       "start": "2025-10-02T01:15:00Z",
-      "plan_mw": -45.82,
+      "plan_mw": -36.18,
       "variant_mw": -45.82
     },
     {
       "start": "2025-10-02T01:30:00Z",
       "plan_mw": -45.82,
-      "variant_mw": -45.82
+      "variant_mw": -36.18
     },
     {
       "start": "2025-10-02T01:45:00Z",
@@ -105,13 +105,13 @@
     },
     {
       "start": "2025-10-02T02:15:00Z",
-      "plan_mw": 0.0,
-      "variant_mw": 0.0
+      "plan_mw": -45.82,
+      "variant_mw": -45.82
     },
     {
       "start": "2025-10-02T02:30:00Z",
-      "plan_mw": -30.59,
-      "variant_mw": -36.18
+      "plan_mw": -45.82,
+      "variant_mw": -45.82
     },
     {
       "start": "2025-10-02T02:45:00Z",
@@ -165,8 +165,8 @@
     },
     {
       "start": "2025-10-02T05:15:00Z",
-      "plan_mw": 45.82,
-      "variant_mw": 45.82
+      "plan_mw": 44.67,
+      "variant_mw": 44.67
     },
     {
       "start": "2025-10-02T05:30:00Z",
@@ -176,7 +176,7 @@
     {
       "start": "2025-10-02T05:45:00Z",
       "plan_mw": 0.0,
-      "variant_mw": 44.67
+      "variant_mw": 0.0
     },
     {
       "start": "2025-10-02T06:00:00Z",
@@ -190,8 +190,8 @@
     },
     {
       "start": "2025-10-02T06:30:00Z",
-      "plan_mw": 44.67,
-      "variant_mw": 0.0
+      "plan_mw": 45.82,
+      "variant_mw": 45.82
     },
     {
       "start": "2025-10-02T06:45:00Z",
@@ -255,53 +255,53 @@
     },
     {
       "start": "2025-10-02T09:45:00Z",
-      "plan_mw": 0.0,
-      "variant_mw": 0.0
+      "plan_mw": -15.15,
+      "variant_mw": -15.15
     },
     {
       "start": "2025-10-02T10:00:00Z",
-      "plan_mw": -24.94,
+      "plan_mw": -31.88,
       "variant_mw": 0.0
     },
     {
       "start": "2025-10-02T10:15:00Z",
-      "plan_mw": -45.82,
-      "variant_mw": -45.82
+      "plan_mw": -35.82,
+      "variant_mw": -35.82
     },
     {
       "start": "2025-10-02T10:30:00Z",
-      "plan_mw": -45.82,
-      "variant_mw": -45.82
+      "plan_mw": -35.82,
+      "variant_mw": -35.82
     },
     {
       "start": "2025-10-02T10:45:00Z",
-      "plan_mw": -45.82,
-      "variant_mw": -36.18
+      "plan_mw": 0.0,
+      "variant_mw": 0.0
     },
     {
       "start": "2025-10-02T11:00:00Z",
-      "plan_mw": -45.82,
-      "variant_mw": -45.82
+      "plan_mw": -35.82,
+      "variant_mw": -35.82
     },
     {
       "start": "2025-10-02T11:15:00Z",
-      "plan_mw": -45.82,
-      "variant_mw": -45.82
+      "plan_mw": -35.82,
+      "variant_mw": -35.82
     },
     {
       "start": "2025-10-02T11:30:00Z",
-      "plan_mw": 0.0,
-      "variant_mw": -45.82
+      "plan_mw": -35.82,
+      "variant_mw": -35.82
     },
     {
       "start": "2025-10-02T11:45:00Z",
-      "plan_mw": -45.82,
-      "variant_mw": -45.82
+      "plan_mw": -35.82,
+      "variant_mw": -35.82
     },
     {
       "start": "2025-10-02T12:00:00Z",
-      "plan_mw": -11.25,
-      "variant_mw": 0.0
+      "plan_mw": 0.0,
+      "variant_mw": -35.82
     },
     {
       "start": "2025-10-02T12:15:00Z",
@@ -315,8 +315,8 @@
     },
     {
       "start": "2025-10-02T12:45:00Z",
-      "plan_mw": 0.0,
-      "variant_mw": 0.0
+      "plan_mw": -35.82,
+      "variant_mw": -31.88
     },
     {
       "start": "2025-10-02T13:00:00Z",
@@ -345,8 +345,8 @@
     },
     {
       "start": "2025-10-02T14:15:00Z",
-      "plan_mw": 0.0,
-      "variant_mw": 0.0
+      "plan_mw": -13.33,
+      "variant_mw": -13.33
     },
     {
       "start": "2025-10-02T14:30:00Z",
@@ -395,7 +395,7 @@
     },
     {
       "start": "2025-10-02T16:45:00Z",
-      "plan_mw": 45.82,
+      "plan_mw": 44.67,
       "variant_mw": 45.82
     },
     {
@@ -415,7 +415,7 @@
     },
     {
       "start": "2025-10-02T17:45:00Z",
-      "plan_mw": 44.67,
+      "plan_mw": 45.82,
       "variant_mw": 45.82
     },
     {
@@ -460,43 +460,43 @@
     },
     {
       "start": "2025-10-02T20:00:00Z",
-      "plan_mw": -45.82,
-      "variant_mw": -18.09
+      "plan_mw": -21.82,
+      "variant_mw": -21.82
     },
     {
       "start": "2025-10-02T20:15:00Z",
-      "plan_mw": 0.0,
-      "variant_mw": 0.0
+      "plan_mw": -21.82,
+      "variant_mw": -21.82
     },
     {
       "start": "2025-10-02T20:30:00Z",
-      "plan_mw": 0.0,
-      "variant_mw": 0.0
+      "plan_mw": -2.82,
+      "variant_mw": -2.82
     },
     {
       "start": "2025-10-02T20:45:00Z",
-      "plan_mw": 0.0,
-      "variant_mw": 0.0
+      "plan_mw": -21.82,
+      "variant_mw": -21.82
     },
     {
       "start": "2025-10-02T21:00:00Z",
-      "plan_mw": -45.82,
-      "variant_mw": -45.82
+      "plan_mw": -21.82,
+      "variant_mw": -21.82
     },
     {
       "start": "2025-10-02T21:15:00Z",
-      "plan_mw": 0.0,
-      "variant_mw": 0.0
+      "plan_mw": -21.82,
+      "variant_mw": -21.82
     },
     {
       "start": "2025-10-02T21:30:00Z",
-      "plan_mw": -18.09,
-      "variant_mw": -45.82
+      "plan_mw": -21.82,
+      "variant_mw": -21.82
     },
     {
       "start": "2025-10-02T21:45:00Z",
-      "plan_mw": -45.82,
-      "variant_mw": -45.82
+      "plan_mw": -21.82,
+      "variant_mw": -21.82
     }
   ]
 }

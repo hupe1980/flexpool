@@ -18,8 +18,8 @@ mod ridge;
 
 pub use board::{BEST_SET, Board, CUTOFF_BEFORE_GATE, DayScore, Means, PROTOCOL, REFERENCE, Row};
 pub use model::{
-    ENSEMBLE, Forecast, HIGH80, Interval, LEVELS, LOW80, MEDIAN, Model, Models, NoForecast,
-    Submitted, WINDOW_DAYS, error_lag1, relative,
+    DEFAULT_MODEL, ENSEMBLE, Forecast, HIGH80, Interval, LEVELS, LOW80, MEDIAN, Model, Models,
+    NoForecast, Submitted, WINDOW_DAYS, error_lag1, relative,
 };
 pub use probcast::{self, Forecaster};
 pub use ridge::{RIDGE, RIDGE_DAYS, Ridge};

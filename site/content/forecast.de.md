@@ -21,11 +21,11 @@ eine gibt, noch vor den Preisen. Der Fächer zeigt die zentralen 80-, 60-, 40- u
 zum Median hin dunkler. Nach der Veröffentlichung liegen die Preise darüber, und ein Satz sagt, wie gut
 die Prognose war:
 
-> 80-%-Intervall hielt 93,8 % der Preise · MAE 13,00 €/MWh · 41 % besser als naive-week
+> 80-%-Intervall hielt 95,8 % der Preise · MAE 11,21 €/MWh · 49 % besser als naive-week
 
 Unter dem Diagramm vergleicht *die Prognosetabelle* alle Modelle über die letzten 14 Tage und sagt in
 einem Satz, ob eines das genaueste ist oder ob die Tage sie nicht unterscheiden können. Ein Modell
-wählt man dort oder in der Auswahl; die Wahl steht in der URL (`?model=ensemble`).
+wählt man dort oder in der Auswahl; die Wahl steht in der URL (`?model=ridge`).
 
 ## Modelle
 
@@ -35,17 +35,18 @@ Fünf Modelle sind eingebaut, ein Ensemble verbindet sie. Keines braucht mehr al
 |---|---|---|
 | `naive-week` | der Preis zur selben Berliner Uhrzeit 7 Tage zuvor | die **Referenz** jedes relativen Werts |
 | `naive-day` | … 1 Tag zuvor | |
-| `blend` | der Mittelwert der beiden | die Vorgabe des Plans |
+| `blend` | der Mittelwert der beiden | |
 | `climatology` | die Dezile der Preise zur selben Berliner Uhrzeit über die letzten 28 Tage | |
 | `ridge` | ein gewichtetes Mittel der letzten Tage, korrigiert um die Abweichung von gestern und vom selben Wochentag der Vorwoche | der kleinste Fehler auf echten Preisen |
-| `ensemble` | der Median der Prognosen aller Modelle, Dezil für Dezil | die besten Gebote auf echten Preisen |
+| `ensemble` | der Median der Prognosen aller Modelle, Dezil für Dezil | die Vorgabe; die besten Gebote auf echten Preisen |
 
 **`ridge`** beginnt mit einem gewichteten Mittel der letzten Tage zur selben Ortszeit und korrigiert es
 mit einer Ridge-Regression auf vier Zahlen: der Abstand von gestern und der Vorwoche zu diesem Mittel,
 das Niveau von gestern und wie gestern endete. **Die Dezile** der naiven Modelle und von `ridge` kommen
 aus den eigenen früheren Fehlern jedes Modells je Ortsstunde (Split-Conformal). **`ensemble`** nimmt
 jedes eingebaute und jedes eingereichte Modell mit einer Prognose bis zum Stichzeitpunkt; die
-Mitglieder legt diese Regel fest, nie ein Ergebnis.
+Mitglieder legt diese Regel fest, nie ein Ergebnis. Ein eingereichtes Modell bewegt damit auch den
+Plan der Vorgabe.
 
 „Dieselbe Uhrzeit am Vortag“ meint Berliner Zeit, eine Zeitumstellung verschiebt den Tag also nicht.
 Die Statistik kommt aus [probcast](https://docs.rs/probcast).

@@ -2044,7 +2044,7 @@ pub struct BookView {
 pub struct ReleaseRequest {
     /// Delivery day (default: the replayed day).
     pub day: Option<String>,
-    /// Forecast model (default `blend`).
+    /// Forecast model (default `ensemble`).
     pub model: Option<String>,
     /// `neutral`, `balanced` (default) or `cautious`.
     pub risk: Option<String>,

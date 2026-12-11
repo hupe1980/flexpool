@@ -6,6 +6,11 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The default forecast model is `ensemble` instead of `blend`, for the forecast, the plan and the
+  release. It includes submitted models; `model=blend` keeps the old behaviour.
+
 ## [0.10.0] - 2026-12-11
 
 ### Added

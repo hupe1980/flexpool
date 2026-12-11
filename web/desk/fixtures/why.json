@@ -7,13 +7,13 @@
   "order": {
     "side": "sell",
     "mw": "45.8",
-    "limit": "113.23"
+    "limit": "108.65"
   },
-  "quantiles": [122.26, 126.16, 133.14, 136.49, 145.01, 151.82, 158.81, 160.21, 163.45],
-  "low": 113.23,
-  "high": 175.87,
-  "expected_price": 143.78,
-  "water_value": 133.85,
+  "quantiles": [119.36, 124.09, 130.5, 135.99, 137.1, 141.64, 149.56, 158.72, 161.76],
+  "low": 108.65,
+  "high": 173.47,
+  "expected_price": 139.72,
+  "water_value": 136.58,
   "eta_charge": 0.9381,
   "eta_discharge": 0.9381,
   "cycle_cost": 0.0,
@@ -22,7 +22,7 @@
   "charge_mw": 0.0,
   "discharge_mw": 45.82,
   "power_mw": 45.82,
-  "what_ifs": ["risk:neutral", "risk:cautious"],
+  "what_ifs": ["risk:neutral", "risk:cautious", "no-reserve"],
   "binding": ["power"],
   "rules": [
     {
@@ -56,7 +56,7 @@
       "url": "https://www.epexspot.com/en/tradingproducts"
     }
   ],
-  "model": "blend",
+  "model": "ensemble",
   "risk": "balanced",
   "issued_at": "2025-10-01T10:00:00Z"
 }

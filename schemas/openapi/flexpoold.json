@@ -525,7 +525,7 @@
           {
             "name": "model",
             "in": "query",
-            "description": "Forecast model (default `blend`).",
+            "description": "Forecast model (default `ensemble`).",
             "required": false,
             "schema": {
               "type": "string"
@@ -1481,7 +1481,7 @@
           {
             "name": "model",
             "in": "query",
-            "description": "Model (default `blend`).",
+            "description": "Model (default `ensemble`).",
             "required": false,
             "schema": {
               "type": "string"
@@ -1891,7 +1891,7 @@
           {
             "name": "model",
             "in": "query",
-            "description": "Forecast model (default `blend`).",
+            "description": "Forecast model (default `ensemble`).",
             "required": false,
             "schema": {
               "type": "string"
@@ -1975,7 +1975,7 @@
           {
             "name": "model",
             "in": "query",
-            "description": "Forecast model (default `blend`).",
+            "description": "Forecast model (default `ensemble`).",
             "required": false,
             "schema": {
               "type": "string"
@@ -2049,7 +2049,7 @@
           {
             "name": "model",
             "in": "query",
-            "description": "Forecast model (default `blend`).",
+            "description": "Forecast model (default `ensemble`).",
             "required": false,
             "schema": {
               "type": "string"
@@ -2150,7 +2150,7 @@
           {
             "name": "model",
             "in": "query",
-            "description": "Forecast model (default `blend`).",
+            "description": "Forecast model (default `ensemble`).",
             "required": false,
             "schema": {
               "type": "string"
@@ -7802,7 +7802,7 @@
               "string",
               "null"
             ],
-            "description": "Forecast model (default `blend`)."
+            "description": "Forecast model (default `ensemble`)."
           },
           "risk": {
             "type": [
