@@ -1,6 +1,6 @@
 +++
 title = "flexpool"
-description = "flexpool ist ein quelloffenes virtuelles Kraftwerk für Aggregatoren: die Flexibilität von Speichern, Haushalten und Depots prognostizieren, planen, handeln, liefern und abrechnen – und jede Entscheidung begründen."
+description = "Quelloffenes virtuelles Kraftwerk für Aggregatoren: Flexibilität von Speichern, Haushalten und Depots prognostizieren, planen, handeln und jede Entscheidung begründen."
 
 [extra]
 seo_title = "flexpool · Quelloffenes virtuelles Kraftwerk für Aggregatoren"
@@ -11,7 +11,7 @@ demo_anchor = "mit-docker-drei-minuten"
 terminal_label = "Die Demo starten"
 terminal = """<span class="c">$</span> just demo
 <span class="c">$</span> curl -s localhost:8380/healthz
-{"status":"ok","version":"0.9.0","service":"flexpoold"}
+{"status":"ok","version":"0.10.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run examples/scenarios/demo.toml
 day       2025-10-02
 events
@@ -28,6 +28,7 @@ desk_alt = "Die Plan-Ansicht des flexpool-Leitstands: für Pool Nord der erwarte
 features_title = "Was flexpool kann"
 flow_title = "Von der Prognose zum abgerechneten Euro"
 standards_title = "Auf offenen Standards gebaut"
+faq_title = "Fragen und Antworten"
 standards = ["UFTP 3.1 (Shapeshifter)", "CloudEvents 1.0", "Standard Webhooks", "OpenAPI 3.1", "Model Context Protocol", "W3C Trace Context", "RFC 9457 Problem Details", "SunSpec Modbus", "IEC 60870-5-104", "ISA-18.2 / EEMUA 191", "BDEW-Kennungen (MaLo, TR-ID)", "DSGVO Art. 17"]
 
 [[extra.features]]
@@ -42,7 +43,7 @@ link = "@/telemetry.md"
 
 [[extra.features]]
 title = "Probabilistische Prognosen"
-text = "Neun Day-Ahead-Preisdezile vor dem Gate, bewertet nach dem Protokoll von EnergyBench und an den Geboten, die jede Prognose ergibt. Eigene Modelle erscheinen in der Rangliste."
+text = "Neun Day-Ahead-Preisdezile vor dem Gate, bewertet an ihrem Fehler und an den Geboten, die sie ergeben. Mit dem eigenen Modell daneben zeigt sich, ob es besser ist oder nur Glück hatte."
 link = "@/forecast.md"
 
 [[extra.features]]
@@ -121,6 +122,30 @@ view = "flex"
 title = "Flexibilität"
 text = "Die Anfrage eines Netzbetreibers, beantwortet aus den Speichern hinter dem Engpasspunkt, von einem Menschen gesendet, und die Abrechnung nachgerechnet, bevor sie zählt."
 alt = "Die Flexibilität-Ansicht: eine Anfrage über 0,2 bis 0,6 MW weniger Verbrauch, die angebotenen 0,28 MW gegen das Band, das gesendete und abgerufene Angebot und die bei ISP 72 bestrittene Abrechnung."
+
+[[extra.faq]]
+q = "Was ist flexpool?"
+a = "Ein quelloffenes virtuelles Kraftwerk für Aggregatoren. Es bündelt Batteriespeicher, Haushalte und Depots, plant sie gegen Day-Ahead-Preise, bietet ihre Flexibilität Netzbetreibern an und weist nach, was geliefert wurde."
+
+[[extra.faq]]
+q = "Kann flexpool an einer Börse handeln oder einen Speicher steuern?"
+a = "Nein. Gebote sind Papiergebote, keine Börse ist angebunden, und Geräte werden nur gelesen. Alles läuft auf simulierten und nachgespielten Markttagen."
+
+[[extra.faq]]
+q = "Trifft eine KI die Entscheidungen?"
+a = "Nein. Prognosen, Pläne, Gebote und Angebote berechnet deterministischer Code, und ein Mensch gibt sie frei. KI-Agenten können sie über einen nur lesenden MCP-Server lesen und erklären."
+
+[[extra.faq]]
+q = "Kann ich echte Marktpreise und meine eigene Prognose verwenden?"
+a = "Ja. flexpool spielt Day-Ahead-Preise der ENTSO-E Transparency Platform nach, und jede an die API gesendete Prognose wird neben den eingebauten Modellen bewertet."
+
+[[extra.faq]]
+q = "Welche Märkte deckt es ab?"
+a = "Den deutschen Day-Ahead-Markt (SDAC), die erste Intraday-Auktion (IDA1), FCR- und aFRR-Leistung und lokale Flexibilitätsmärkte über UFTP."
+
+[[extra.faq]]
+q = "Was kostet es, und unter welcher Lizenz steht es?"
+a = "Es ist kostenlos, wahlweise unter MIT oder Apache-2.0. Es ist in Rust geschrieben und startet mit Docker in drei Minuten."
 
 +++
 

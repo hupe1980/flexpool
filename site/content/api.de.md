@@ -1,6 +1,9 @@
 +++
 title = "API"
-description = "Die HTTP-API von flexpoold: Health, die OpenAPI-3.1-Beschreibung und Problem-Dokumente."
+description = "Die REST-API von flexpoold nach Themen: Portfolio, Telemetrie, Prognose, Plan, Buch, Flexibilität und Ereignisse, beschrieben in OpenAPI 3.1."
+
+[extra]
+seo_title = "REST-API-Referenz · flexpool"
 +++
 
 Die maschinenlesbare Beschreibung liefert jeder Dienst unter `/api/v1/openapi.json` (OpenAPI 3.1);
@@ -61,7 +64,7 @@ Siehe [Prognose](@/forecast.de.md).
 |---|---|---|
 | `GET` | `/api/v1/forecasts/day-ahead?day=&model=` | Die Quantilprognose eines Tages (Standard `blend`), mit `issued_at`, `gate` und `late` |
 | `POST` | `/api/v1/forecasts/day-ahead` | Die Prognose des eigenen Modells einreichen; die Erstellungszeit ist die des Servers |
-| `GET` | `/api/v1/forecasts/day-ahead/ladder?days=` | Alle Modelle, bewertet an den letzten 1–28 Tagen mit bekannten Preisen |
+| `GET` | `/api/v1/forecasts/day-ahead/board?days=` | Alle Modelle, bewertet an den letzten 1–28 Tagen mit bekannten Preisen, mit Intervallen, Tests gegen die Referenz und der besten Gruppe |
 
 ## Plan
 

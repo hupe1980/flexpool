@@ -1,6 +1,9 @@
 +++
 title = "Flexibility market"
-description = "How flexpool answers a grid operator: a request becomes an offer built from the batteries behind the congestion point, a person sends it, and every settlement is recomputed before it is accepted."
+description = "A grid operator's UFTP request becomes an offer from the batteries behind the congestion point; a person sends it, flexpool recomputes the settlement."
+
+[extra]
+seo_title = "Local flexibility market with UFTP · flexpool"
 +++
 
 A distribution grid operator (DSO) that expects congestion asks aggregators for

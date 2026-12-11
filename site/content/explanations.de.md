@@ -1,6 +1,9 @@
 +++
 title = "Begründung"
-description = "Jedes Gebot erklärbar, jede Freigabe nachrechenbar: warum ein Gebot da ist, aus den Fakten; was wäre, wenn eine Einstellung anders wäre; und Nachrechnen, das eine Freigabe allein aus ihrem Journal-Eintrag neu berechnet."
+description = "Warum ein Gebot da ist, was bei einer anderen Einstellung wäre, und Nachrechnen, das jede Freigabe allein aus ihrem Journaleintrag neu bildet."
+
+[extra]
+seo_title = "Erklärbare Handelsentscheidungen · flexpool"
 +++
 
 flexpool hält die Fakten fest, aus denen jede Entscheidung getroffen wurde.

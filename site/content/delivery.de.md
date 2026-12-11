@@ -1,6 +1,9 @@
 +++
 title = "Lieferung"
-description = "Hat jeder Pool geliefert, was gehandelt wurde? Der Fahrplan gegen die gemessene Leistung der Batterien, Viertelstunde für Viertelstunde, die Abweichung und ihr Wert, und eine Meldung, wenn ein Pool abweicht."
+description = "Hat jeder Pool geliefert, was gehandelt wurde? Der Fahrplan gegen die gemessene Leistung je Viertelstunde, mit Abweichung und Wert."
+
+[extra]
+seo_title = "Fahrplan gegen gemessene Leistung · flexpool"
 +++
 
 flexpool stellt den gehandelten Fahrplan neben das, was die Batterien getan haben, Viertelstunde für

@@ -1,6 +1,9 @@
 +++
 title = "Erste Schritte"
-description = "flexpoold in drei Minuten mit Docker starten, danach aus dem Quellcode."
+description = "flexpoold und den Leitstand in drei Minuten mit Docker starten oder aus dem Quellcode bauen."
+
+[extra]
+seo_title = "Virtuelles Kraftwerk lokal starten · flexpool"
 +++
 
 ## Mit Docker (drei Minuten)
@@ -9,7 +12,7 @@ description = "flexpoold in drei Minuten mit Docker starten, danach aus dem Quel
 git clone https://github.com/hupe1980/flexpool && cd flexpool
 just demo                 # docker compose -f deploy/compose.yaml up -d --build --wait
 curl -s localhost:8380/healthz
-# {"status":"ok","version":"0.9.0","service":"flexpoold"}
+# {"status":"ok","version":"0.10.0","service":"flexpoold"}
 ```
 
 Der Stack startet beide Dienste: `flexpoold` auf `127.0.0.1:8380` und den Echtzeitkern `flexrtd`
@@ -42,7 +45,7 @@ just ci                  # das vollständige Gate
 | Programm | Was es tut |
 |---|---|
 | `flexpoold` | Der Daemon: `flexpoold` (oder `flexpoold serve`), `flexpoold check-config`, `flexpoold health` |
-| `flexpool` | Werkzeuge ohne Daemon: `portfolio check`, `portfolio summary`, `portfolio demo`, `scenario check`, `scenario run`, `prices url`, `prices import` ([echte Preise](@/sandbox.de.md#echte-daten)), `alarms verify`, `alarms secret`, `token new`, `health` |
+| `flexpool` | Werkzeuge ohne Daemon: `portfolio check`, `portfolio summary`, `portfolio demo`, `scenario check`, `scenario run`, `prices url`, `prices import` ([echte Preise](@/sandbox.de.md#echte-daten)), `forecast day`, `forecast board` ([auf echten Preisen](@/forecast.de.md#auf-echten-preisen)), `alarms verify`, `alarms secret`, `token new`, `health` |
 
 `just install` legt `flexpool` in den Pfad. Es liest nur Dateien und startet nie den Daemon.
 

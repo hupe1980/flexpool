@@ -1,6 +1,9 @@
 +++
 title = "API"
-description = "The flexpoold HTTP API: health, the OpenAPI 3.1 description and problem documents."
+description = "flexpoold's REST API by topic: portfolio, telemetry, forecast, plan, book, flexibility and events, described in OpenAPI 3.1."
+
+[extra]
+seo_title = "REST API reference · flexpool"
 +++
 
 The machine-readable description is served by every daemon at `/api/v1/openapi.json`
@@ -60,7 +63,7 @@ See [Forecast](@/forecast.md).
 |---|---|---|
 | `GET` | `/api/v1/forecasts/day-ahead?day=&model=` | A day's quantile forecast (`blend` by default), with `issued_at`, `gate` and `late` |
 | `POST` | `/api/v1/forecasts/day-ahead` | Submit your model's forecast; the issue time is the server's |
-| `GET` | `/api/v1/forecasts/day-ahead/ladder?days=` | Every model scored on the last 1–28 days with known prices |
+| `GET` | `/api/v1/forecasts/day-ahead/board?days=` | Every model scored on the last 1–28 days with known prices, with intervals, tests against the reference and the best set |
 
 ## Plan
 

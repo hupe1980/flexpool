@@ -1,6 +1,9 @@
 +++
 title = "Sandbox und Szenarien"
-description = "Einen Markttag auf einer Testuhr nachspielen: eine Szenariodatei für Demo, Tests und Fehlerberichte."
+description = "Einen Markttag auf einer Testuhr nachspielen, synthetisch oder mit echten ENTSO-E-Preisen: eine Datei für Demo, Tests und Fehlerberichte."
+
+[extra]
+seo_title = "Einen Strommarkttag nachspielen · flexpool"
 +++
 
 Ein **Szenario** beschreibt einen Markttag zum Nachspielen. Dieselbe Datei startet die Demo, treibt
@@ -92,6 +95,20 @@ sequence = 1                  # 1 die Day-Ahead-Kopplung SDAC (Vorgabe), 2 die z
 Hand erstellte CSV wird genauso geprüft, mit Zeilennummern. Dateien liegen im Verzeichnis des
 Szenarios und sind höchstens 16 MiB groß. flexpool liefert keine echten Marktdaten mit; die
 Bedingungen der Plattform verlangen, sie als Quelle zu nennen.
+
+### Tage vor dem abgespielten Tag
+
+Eine Datei darf viele Tage enthalten. Die früheren werden zur Preishistorie der
+[Prognose](@/forecast.de.md), sodass sie auch auf echten Preisen läuft und bewertet wird; Tage nach dem
+abgespielten werden nie gelesen. Die Historie ist die lückenlose Folge von Tagen bis zum abgespielten
+Tag, höchstens 60; `flexpool scenario check` sagt, wie viele es gefunden hat.
+
+```sh
+flexpool prices url 2025-10-02 --days 29        # der Tag und die 28 davor
+flexpool prices import 2025-10-02.xml --day 2025-10-02 --days 29 -o 2025-10-02.csv
+```
+
+`history_days` gibt es nur für synthetische Märkte; mit einer Datei wird es abgelehnt.
 
 ## Störungen
 

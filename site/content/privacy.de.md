@@ -1,6 +1,9 @@
 +++
 title = "Datenschutz und Löschung"
-description = "Welche Daten in flexpool personenbezogen sind, wie jedes Ereignis das erklärt, und wie eine Löschung in einem anderen System flexpool erreicht und wahrheitsgemäß bestätigt wird."
+description = "Welche Daten personenbezogen sind, wie jedes Ereignis das erklärt und wie eine Löschung flexpool erreicht und wahrheitsgemäß bestätigt wird."
+
+[extra]
+seo_title = "DSGVO-Löschung über Systemgrenzen · flexpool"
 +++
 
 Die meisten Anlagen in flexpool stehen in Haushalten: ein Speicher im Keller, eine

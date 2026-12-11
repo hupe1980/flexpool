@@ -184,11 +184,15 @@ try {
         .getByText(/EnergyBench.*offline/)
         .first()
         .waitFor();
-      for (const m of ["blend", "naive-day", "naive-week", "climatology", "ensemble"])
+      for (const m of ["blend", "naive-day", "naive-week", "climatology", "ridge", "ensemble"])
         expect(
           await page.getByRole("button", { name: m, exact: true }).isVisible(),
-          `no ladder row ${m}`,
+          `no board row ${m}`,
         );
+      // The days decide who is best, or that nobody is yet (044 US3).
+      await page
+        .getByText(/Tage können .* und .* nicht unterscheiden|das genaueste Modell/)
+        .waitFor();
       // Switching the model changes the URL and the forecast shown.
       await page.getByRole("button", { name: "naive-day", exact: true }).click();
       await page.getByText(/Prognose naive-day, erstellt/).waitFor();
@@ -271,7 +275,7 @@ try {
       await page.getByText(/^Nennleistung ±45,8 MW$/).waitFor();
       await page
         .getByRole("img", {
-          name: /Für Regelreserve vorgehalten: oben 12 MW 12:00–16:00; unten 24 MW 08:00–12:00, 12 MW 12:00–16:00, 24 MW 20:00–00:00\./,
+          name: /Für Regelreserve vorgehalten: oben 11 MW 12:00–16:00; unten 24 MW 08:00–12:00, 11 MW 12:00–16:00, 24 MW 20:00–00:00\./,
         })
         .waitFor();
       // The state of charge beneath, in words.

@@ -7,7 +7,7 @@
   "issued_at": "2025-10-01T10:00:00Z",
   "minutes": 15,
   "model": "blend",
-  "models": ["blend", "climatology", "naive-day", "naive-week", "ensemble"],
+  "models": ["blend", "climatology", "naive-day", "naive-week", "ridge", "ensemble"],
   "pools": [
     {
       "energy_mwh": 91.2,

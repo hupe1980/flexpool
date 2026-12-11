@@ -1,6 +1,9 @@
 +++
 title = "Telemetry"
-description = "What every asset does now: simulated in the sandbox, read from SunSpec and IEC 104 devices in operation — read-only, with quality you can trust."
+description = "What every asset does now, simulated or read from SunSpec and IEC 60870-5-104 devices: read-only, with a quality on every value."
+
+[extra]
+seo_title = "Battery telemetry over SunSpec and IEC 104 · flexpool"
 +++
 
 flexpool knows each asset's **power** (kW, feed-in and discharge positive, consumption and charge

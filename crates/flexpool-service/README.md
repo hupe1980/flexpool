@@ -9,7 +9,7 @@ and an allowlist of OpenTelemetry spans.
 
 ```toml
 [dependencies]
-flexpool-service = "0.9"
+flexpool-service = "0.10"
 axum       = { version = "0.8", features = ["json"] }
 tokio      = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde_json = "1"

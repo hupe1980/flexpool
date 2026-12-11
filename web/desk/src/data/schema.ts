@@ -362,6 +362,50 @@ export type BidView = {
   award?: AwardView | null;
 };
 
+/** One model. */
+export type BoardRowView = {
+  /** Model. */
+  model: string;
+  /** Computed here: a built-in model or the ensemble. */
+  builtin: boolean;
+  /** Days scored. */
+  days: number;
+  /** In the 90 % model confidence set: these days cannot tell it from the most accurate model.
+With more than one such model, none of them is the best. */
+  best: boolean;
+  /** Its model confidence set p-value on daily MAE (Hansen, Lunde & Nason 2011); absent for a
+model not scored on every day. */
+  mcs?: number | null;
+  /** Diebold–Mariano p-value of its daily MAE against the reference's; absent for the reference
+and with too few days. */
+  p_value?: number | null;
+  rel_mae?: RatioView | null;
+  rel_rmse?: RatioView | null;
+  rel_wis?: RatioView | null;
+  /** Mean gap between each decile's coverage and its level: 0 is perfectly calibrated. */
+  calibration?: number | null;
+  scores?: ScoresView | null;
+  elo?: EloView | null;
+  /** Per day, oldest first. */
+  daily: DayScoreView[];
+};
+
+/** `GET /api/v1/forecasts/day-ahead/board`. */
+export type BoardView = {
+  /** As of (RFC 3339). */
+  at: string;
+  /** The protocol: EnergyBench's, run offline on flexpool's prices. */
+  protocol: string;
+  /** The reference model of the relative scores. */
+  reference: string;
+  /** Forecasts are taken this many minutes before the day-ahead gate. */
+  cutoff_minutes: number;
+  /** Delivery days scored. */
+  days: string[];
+  /** By relative MAE. */
+  rows: BoardRowView[];
+};
+
 /** The book of a day. */
 export type BookView = {
   /** Delivery day. */
@@ -536,21 +580,9 @@ export type DayAheadView = {
 };
 
 /** One model on one day. */
-export type DayScoreView = {
+export type DayScoreView = ScoresView & {
   /** Delivery day. */
   day: string;
-  /** Mean absolute error of the median, €/MWh. */
-  mae: number;
-  /** Root mean squared error of the median, €/MWh. */
-  rmse: number;
-  /** Mean error of the median, €/MWh; positive when too high. */
-  bias: number;
-  /** Mean weighted interval score, €/MWh. */
-  wis: number;
-  /** Mean Winkler score of the 80 % interval, €/MWh. */
-  winkler80: number;
-  /** Share inside the 80 % interval. */
-  coverage80: number;
 };
 
 /** Webhooks and deliveries. */
@@ -651,10 +683,12 @@ export type DirectionView = {
 export type EloView = {
   /** Bradley–Terry rating, 1000 = the geometric mean of all models. */
   rating: number;
-  /** 2.5th percentile of 200 refits on resampled days. */
+  /** 2.5th percentile of the refits on resampled days. */
   low: number;
   /** 97.5th percentile. */
   high: number;
+  /** Races: days scored beside at least one other model. */
+  races: number;
   /** Fewer races than min(12, a fifth of the most races): read with care. */
   provisional: boolean;
 };
@@ -1089,55 +1123,6 @@ export type KritisView = {
   clause: string;
 };
 
-/** One model. */
-export type LadderRowView = {
-  /** Model. */
-  model: string;
-  /** A baseline or the ensemble, computed here. */
-  builtin: boolean;
-  /** Days scored. */
-  days: number;
-  /** Races: days scored beside at least one other model. */
-  races: number;
-  /** Relative MAE: Σ|error| ÷ the reference's on the shared days; below 1 beats it. */
-  rel_mae?: number | null;
-  /** Relative RMSE. */
-  rel_rmse?: number | null;
-  /** Relative weighted interval score. */
-  rel_wis?: number | null;
-  /** Mean absolute error of the median, €/MWh. */
-  mae: number;
-  /** Root mean squared error, €/MWh. */
-  rmse: number;
-  /** Mean error, €/MWh; positive when too high. */
-  bias: number;
-  /** Mean weighted interval score over the deciles, €/MWh. */
-  wis: number;
-  /** Mean Winkler score of the 80 % interval, €/MWh. */
-  winkler80: number;
-  /** Share of prices inside the 80 % interval. */
-  coverage80: number;
-  elo?: EloView | null;
-  /** Per day, oldest first. */
-  scores: DayScoreView[];
-};
-
-/** `GET /api/v1/forecasts/day-ahead/ladder`. */
-export type LadderView = {
-  /** As of (RFC 3339). */
-  at: string;
-  /** The protocol: EnergyBench's, run offline on flexpool's prices. */
-  protocol: string;
-  /** The reference model of the relative scores. */
-  reference: string;
-  /** Forecasts are taken this many minutes before the day-ahead gate. */
-  cutoff_minutes: number;
-  /** Delivery days scored. */
-  days: string[];
-  /** By relative MAE. */
-  rows: LadderRowView[];
-};
-
 /** Latest values. */
 export type LatestView = {
   power?: ValueView | null;
@@ -1566,6 +1551,16 @@ export type QuarterView = {
   last_soc?: number | null;
   /** Share of the quarter covered by good values, 0–1. */
   good_share: number;
+};
+
+/** A ratio to the reference with its 95 % interval; below 1 beats the reference. */
+export type RatioView = {
+  /** The ratio of the sums over the days both were scored. */
+  value: number;
+  /** 2.5th percentile over resampled days. */
+  low: number;
+  /** 97.5th percentile. */
+  high: number;
 };
 
 /** A halt or resume. */
@@ -2000,6 +1995,22 @@ export type RuleView = {
   source: string;
   /** The source's URL. */
   url: string;
+};
+
+/** Mean scores over every price scored. */
+export type ScoresView = {
+  /** Mean absolute error of the median, €/MWh. */
+  mae: number;
+  /** Root mean squared error of the median, €/MWh. */
+  rmse: number;
+  /** Mean error of the median, €/MWh; positive when too high. */
+  bias: number;
+  /** Mean weighted interval score over the deciles, €/MWh. */
+  wis: number;
+  /** Mean Winkler score of the 80 % interval, €/MWh. */
+  winkler80: number;
+  /** Share of prices inside the 80 % interval. */
+  coverage80: number;
 };
 
 /** The seconds for the chart: setpoint and actual reserve value of the group. */

@@ -22,7 +22,7 @@ const IDS = [
 ];
 
 const view: ControlsView = {
-  version: "0.9.0",
+  version: "0.10.0",
   sandbox: true,
   day: "2026-12-05",
   fingerprint: "sha256:0123456789abcdef",
@@ -76,7 +76,7 @@ describe("controlsMarkdown", () => {
     expect(md).toContain("alarms.webhooks und alarms.webhook_secret setzen.");
     expect(md).toContain("`sha256:0123456789abcdef`");
     expect(md).toContain(de["controls.sandbox"]);
-    expect(md.startsWith("# Handelskontrollen — flexpool 0.9.0")).toBe(true);
+    expect(md.startsWith("# Handelskontrollen — flexpool 0.10.0")).toBe(true);
   });
   it("names the file after the fingerprint", () => {
     expect(controlsFilename(view)).toBe("flexpool-controls-01234567.md");

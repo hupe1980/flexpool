@@ -7,12 +7,13 @@ import "uplot/dist/uPlot.min.css";
 import { api } from "../data/api.ts";
 import type { Live } from "../data/poll.ts";
 import { quality, useNow, usePoll } from "../data/poll.ts";
-import type { ClockView, DayAheadView, ForecastView, LadderView } from "../data/schema.ts";
+import type { ClockView, DayAheadView, ForecastView } from "../data/schema.ts";
 import { percent, price } from "../format/number.ts";
 import { axisLabel, berlinHourSplits, berlinTime, utc } from "../format/time.ts";
 import type { Catalogue } from "../i18n/index.ts";
 import { type Lang, locale, useT } from "../i18n/index.ts";
 import { colour, markers } from "./chart.ts";
+import { ForecastBoard } from "./ForecastBoard.tsx";
 import { Lanes, SYNC, Y_AXIS } from "./Lanes.tsx";
 import { ProblemView } from "./ProblemView.tsx";
 import { age } from "./parts.tsx";
@@ -64,17 +65,17 @@ export function Zeitstrahl(props: Props) {
   const day = props.day ?? dayAhead.data?.day;
   const fetchForecast = useCallback(() => api.forecast(day ?? "", model), [day, model]);
   const forecast = usePoll(fetchForecast, 15_000, day !== undefined);
-  const ladder = usePoll(api.ladder, 30_000);
+  const board = usePoll(api.board, 30_000);
   // A new clock instant means a new forecast and new scores: refresh at once.
   const clockNow = clock.data?.now;
   const refreshForecast = forecast.refresh;
-  const refreshLadder = ladder.refresh;
+  const refreshBoard = board.refresh;
   useEffect(() => {
     if (clockNow !== undefined) {
       void refreshForecast();
-      void refreshLadder();
+      void refreshBoard();
     }
-  }, [clockNow, refreshForecast, refreshLadder]);
+  }, [clockNow, refreshForecast, refreshBoard]);
 
   const da = dayAhead.data;
   const fc = forecast.data;
@@ -187,13 +188,13 @@ export function Zeitstrahl(props: Props) {
     if (clockNow !== undefined) plot.current?.redraw(false);
   }, [clockNow]);
 
-  const row = ladder.data?.rows.find((r) => r.model === model);
-  const dayScore = row?.scores.find((s) => s.day === day);
+  const row = board.data?.rows.find((r) => r.model === model);
+  const dayScore = row?.daily.find((s) => s.day === day);
   // The day against the reference's: one ratio, as the board's, not a mean of quarter-hours.
-  const reference = ladder.data?.reference ?? "";
-  const refDay = ladder.data?.rows
+  const reference = board.data?.reference ?? "";
+  const refDay = board.data?.rows
     .find((r) => r.model === reference)
-    ?.scores.find((s) => s.day === day);
+    ?.daily.find((s) => s.day === day);
   const relDay =
     dayScore && refDay && refDay.mae > 0 && model !== reference
       ? t["fc.rel"](
@@ -352,8 +353,8 @@ export function Zeitstrahl(props: Props) {
         </ol>
       ) : null}
 
-      {ladder.data && ladder.data.rows.length > 0 ? (
-        <LadderTable t={t} loc={loc} l={ladder.data} selected={model} onSelect={setModel} />
+      {board.data && board.data.rows.length > 0 ? (
+        <ForecastBoard t={t} loc={loc} b={board.data} selected={model} onSelect={setModel} />
       ) : null}
     </div>
   );
@@ -429,145 +430,5 @@ function DataTable({
         </tbody>
       </table>
     </details>
-  );
-}
-
-function LadderTable({
-  t,
-  loc,
-  l,
-  selected,
-  onSelect,
-}: {
-  t: Catalogue;
-  loc: string;
-  l: LadderView;
-  selected: string;
-  onSelect: (m: string) => void;
-}) {
-  const days = l.days.length;
-  const num = (v: number) => new Intl.NumberFormat(loc, { maximumFractionDigits: 2 }).format(v);
-  const ratio = (v: number | null | undefined) =>
-    v === null || v === undefined
-      ? t.none
-      : new Intl.NumberFormat(loc, { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(
-          v,
-        );
-  const pct = (v: number) => percent(String(v), loc);
-  // Ratings are read as whole points, without grouping: 1157, not 1,157.
-  const elo = (v: number) =>
-    new Intl.NumberFormat(loc, { useGrouping: false }).format(Math.round(v));
-  const best = l.rows.find((r) => r.days > 0)?.model;
-  const cols = [
-    "fc.col.model",
-    "fc.col.elo",
-    "fc.col.relmae",
-    "fc.col.relrmse",
-    "fc.col.relwis",
-    "fc.col.mae",
-    "fc.col.bias",
-    "fc.col.c80",
-    "fc.col.winkler",
-    "fc.col.days",
-  ] as const;
-  return (
-    <section aria-labelledby="ladder-h" className="flex flex-col gap-2">
-      <h2 id="ladder-h" className="m-0 text-base font-semibold">
-        {t["fc.ladder"](days)}
-      </h2>
-      <p className="m-0 max-w-3xl text-sm text-[var(--text-2)]">
-        {t["fc.ladder.hint"](l.cutoff_minutes, l.reference)}
-      </p>
-      <div className="overflow-x-auto rounded-xl border border-[var(--separator)] bg-[var(--surface)]">
-        <table className="w-full border-collapse text-sm whitespace-nowrap tabular-nums">
-          <thead>
-            <tr className="text-left text-[var(--text-2)]">
-              {cols.map((k, i) => (
-                <th
-                  key={k}
-                  scope="col"
-                  className={`px-3 py-2 font-medium ${i > 0 ? "text-right" : ""}`}
-                >
-                  {t[k]}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {l.rows.map((r) => {
-              const scored = r.days > 0;
-              const reference = r.model === l.reference;
-              return (
-                <tr
-                  key={r.model}
-                  className={`border-t border-[var(--separator)] ${r.model === selected ? "bg-[var(--fill)]" : ""}`}
-                >
-                  <th scope="row" className="px-3 py-1.5 text-left font-medium">
-                    <button
-                      type="button"
-                      aria-pressed={r.model === selected}
-                      onClick={() => onSelect(r.model)}
-                      className="text-[var(--accent)]"
-                    >
-                      {r.model}
-                    </button>
-                    {r.model === best ? (
-                      <span className="ml-2 text-xs text-[var(--done)]">
-                        <span aria-hidden>★ </span>
-                        {t["fc.best"]}
-                      </span>
-                    ) : null}
-                    {reference ? (
-                      <span className="ml-2 text-xs text-[var(--text-2)]">{t["fc.reference"]}</span>
-                    ) : null}
-                    {r.builtin ? null : (
-                      <span className="ml-2 text-xs text-[var(--text-2)]">{t["fc.external"]}</span>
-                    )}
-                  </th>
-                  <td className="px-3 py-1.5 text-right">
-                    {r.elo ? (
-                      <span title={t["fc.elo.range"](elo(r.elo.low), elo(r.elo.high))}>
-                        {elo(r.elo.rating)}
-                        <span className="ml-1 text-xs text-[var(--text-2)]">
-                          {elo(r.elo.low)}–{elo(r.elo.high)}
-                        </span>
-                        {r.elo.provisional ? (
-                          <span className="ml-1 text-xs text-[var(--p2)]">
-                            {t["fc.provisional"]}
-                          </span>
-                        ) : null}
-                      </span>
-                    ) : (
-                      t.none
-                    )}
-                  </td>
-                  <td
-                    className={`px-3 py-1.5 text-right font-medium ${
-                      r.rel_mae !== null && r.rel_mae !== undefined && r.rel_mae < 1 && !reference
-                        ? "text-[var(--done)]"
-                        : ""
-                    }`}
-                  >
-                    {ratio(r.rel_mae)}
-                  </td>
-                  <td className="px-3 py-1.5 text-right">{ratio(r.rel_rmse)}</td>
-                  <td className="px-3 py-1.5 text-right">{ratio(r.rel_wis)}</td>
-                  <td className="px-3 py-1.5 text-right">{scored ? num(r.mae) : t.none}</td>
-                  <td className="px-3 py-1.5 text-right">
-                    {scored
-                      ? `${r.bias > 0 ? "+" : r.bias < 0 ? "−" : ""}${num(Math.abs(r.bias))}`
-                      : t.none}
-                  </td>
-                  <td className="px-3 py-1.5 text-right">{scored ? pct(r.coverage80) : t.none}</td>
-                  <td className="px-3 py-1.5 text-right">{scored ? num(r.winkler80) : t.none}</td>
-                  <td className="px-3 py-1.5 text-right">{r.days}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="m-0 text-xs text-[var(--text-2)]">{l.protocol}</p>
-    </section>
   );
 }

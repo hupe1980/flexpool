@@ -1,30 +1,30 @@
 # flexpool
 
-> Open-source virtual power plant for aggregators, written in Rust: forecast, plan, trade, deliver and settle the flexibility of batteries, homes and depots, and explain every decision. Decisions are computed deterministically; agents read them through a read-only MCP endpoint and never make one. MIT licensed.
+> Open-source virtual power plant for aggregators, written in Rust: forecast, plan, trade, deliver and settle the flexibility of batteries, homes and depots, and explain every decision. Decisions are computed deterministically; agents read them through a read-only MCP endpoint and never make one. MIT OR Apache-2.0.
 
 ## Docs
 
-- [Getting started](https://hupe1980.github.io/flexpool/getting-started/): Run flexpoold in three minutes with Docker, then from source.
-- [Desk](https://hupe1980.github.io/flexpool/desk/): The operator's surface: Lage, Zeitstrahl, Plan, Buch, Flexibilität, Präqualifikation, Anlagen, Meldungen, Übergabe and Integrationen — calm by default, loud on exception, in German and English.
-- [Sandbox and scenarios](https://hupe1980.github.io/flexpool/sandbox/): Replay a market day on a test clock: one scenario file for the demo, tests and bug reports.
-- [Portfolio](https://hupe1980.github.io/flexpool/portfolio/): The pool as code: owners, pools, reserve groups, technical units and assets in a TOML file and a CSV.
-- [Telemetry](https://hupe1980.github.io/flexpool/telemetry/): What every asset does now: simulated in the sandbox, read from SunSpec and IEC 104 devices in operation — read-only, with quality you can trust.
-- [Alarms](https://hupe1980.github.io/flexpool/alarms/): An alarm philosophy as rules (ISA-18.2 / EEMUA 191): one alarm per cause, acknowledgement and shelving on a tamper-evident record, the shift handover, and paging through signed CloudEvents.
-- [Forecast](https://hupe1980.github.io/flexpool/forecast/): Probabilistic day-ahead price forecasts: nine deciles before the gate, a median ensemble, your own model beside them, and a board on EnergyBench's terms that also scores each forecast by the bids it makes.
-- [Plan](https://hupe1980.github.io/flexpool/plan/): From the forecast to a day-ahead plan per battery pool: scenarios, an optimiser with a risk knob, the water value behind every order, and the result against perfect foresight. Paper only.
-- [Book](https://hupe1980.github.io/flexpool/book/): Between plan and market: pre-trade checks, the release with its digest on the journal, the kill switch, positions after the auction and the Fahrplan. Paper only.
-- [Prequalification](https://hupe1980.github.io/flexpool/pq/): Rehearse the TSO's operating test for FCR and aFRR on the sandbox: nine phases judged by the PQ conditions, the double peak with its bands, evidence recomputed from the journal, and the portfolio against the KRITIS thresholds.
-- [Delivery](https://hupe1980.github.io/flexpool/delivery/): Did each pool deliver what was traded? The Fahrplan against the batteries' measured power, quarter by quarter, the deviation and its value, and an alarm when a pool is off.
-- [Real-time reserve](https://hupe1980.github.io/flexpool/realtime/): flexrtd, the real-time core: it follows the TSO's aFRR setpoint second by second from a signed plan it holds, ramps to 0 when the setpoint goes missing, keeps a 1-second archive, and keeps delivering when flexpoold is gone. Sandbox only.
-- [Imbalance](https://hupe1980.github.io/flexpool/imbalance/): The deviation before the quarter ends: the running quarter projected from live values, the next hour from the batteries that do not follow, and what to trade back.
-- [Explanations](https://hupe1980.github.io/flexpool/explanations/): Every order explainable, every release replayable: why an order is there, from the facts; what if one setting were different; and Recompute, which recomputes a release from its journal record alone.
-- [Trading controls](https://hupe1980.github.io/flexpool/controls/): Every control between plan and market in one place, with the values the checks use right now, gaps first, a fingerprint recorded with each release, and a Markdown document for REMIT Art. 5a control documentation.
-- [Flexibility market](https://hupe1980.github.io/flexpool/flexibility/): How flexpool answers a grid operator: a request becomes an offer built from the batteries behind the congestion point, a person sends it, and every settlement is recomputed before it is accepted.
-- [Events](https://hupe1980.github.io/flexpool/events/): Every CloudEvent flexpool sends and receives: one catalogue with schemas and classifications, signed webhooks, selection by contract, deduplication and trace context.
-- [Data protection and erasure](https://hupe1980.github.io/flexpool/privacy/): Which of flexpool's data is personal, how every event declares it, and how an erasure in another system reaches flexpool and is confirmed truthfully.
-- [API](https://hupe1980.github.io/flexpool/api/): The flexpoold HTTP API: health, the OpenAPI 3.1 description and problem documents.
-- [Agents and MCP](https://hupe1980.github.io/flexpool/agents/): flexpool's Model Context Protocol endpoint: twenty-three read-only tools, declared in the API description, that answer the desk's questions and never trade, offer or control a device.
-- [Build your own service](https://hupe1980.github.io/flexpool/custom-service/): flexpoold is the reference implementation. Build a service of your own on flexpool-service and flexpool-events: the same configuration, probes, problem documents, trace context and events.
+- [Getting started](https://hupe1980.github.io/flexpool/getting-started/): Run the flexpool daemon and operator desk in three minutes with Docker, or build them from source.
+- [Desk](https://hupe1980.github.io/flexpool/desk/): The operator's surface for forecast, plan, book, flexibility and alarms: calm by default, loud on exception, in German and English.
+- [Sandbox and scenarios](https://hupe1980.github.io/flexpool/sandbox/): Replay a market day on a test clock, synthetic or from real ENTSO-E prices: one scenario file for demos, tests and bug reports.
+- [Portfolio](https://hupe1980.github.io/flexpool/portfolio/): Owners, pools, reserve groups, technical units and assets in one TOML file and one CSV, checked line by line.
+- [Telemetry](https://hupe1980.github.io/flexpool/telemetry/): What every asset does now, simulated or read from SunSpec and IEC 60870-5-104 devices: read-only, with a quality on every value.
+- [Alarms](https://hupe1980.github.io/flexpool/alarms/): One alarm per cause by ISA-18.2 and EEMUA 191, acknowledged on a tamper-evident journal, handed over between shifts, paged as signed events.
+- [Forecast](https://hupe1980.github.io/flexpool/forecast/): Probabilistic day-ahead price forecasts before the gate, your own model beside them, and a board that says which differences are real.
+- [Plan](https://hupe1980.github.io/flexpool/plan/): A day-ahead plan per battery pool: price scenarios, an optimiser with a risk setting, and the water value behind every order. Paper only.
+- [Book](https://hupe1980.github.io/flexpool/book/): Between plan and market: pre-trade checks, a release a person makes, the kill switch, positions after the auction and the Fahrplan. Paper only.
+- [Prequalification](https://hupe1980.github.io/flexpool/pq/): Rehearse the TSO's operating test for FCR and aFRR in the sandbox, judged by the German PQ conditions, with evidence from the journal.
+- [Delivery](https://hupe1980.github.io/flexpool/delivery/): Did each pool deliver what was traded? The Fahrplan against measured power, quarter by quarter, with the deviation and its value.
+- [Real-time reserve](https://hupe1980.github.io/flexpool/realtime/): flexrtd follows the TSO's aFRR setpoint each second from a signed plan, ramps to 0 when it goes missing and fails over in seconds. Sandbox only.
+- [Imbalance](https://hupe1980.github.io/flexpool/imbalance/): The deviation before the quarter hour ends: the running quarter from live values, the next hour, and what to trade back.
+- [Explanations](https://hupe1980.github.io/flexpool/explanations/): Why an order is there, what if a setting were different, and Recompute, which rebuilds any release from its journal record alone.
+- [Trading controls](https://hupe1980.github.io/flexpool/controls/): Every control between plan and market with the values in force, gaps first, as a document for REMIT Art. 5a.
+- [Flexibility market](https://hupe1980.github.io/flexpool/flexibility/): A grid operator's UFTP request becomes an offer from the batteries behind the congestion point; a person sends it, flexpool recomputes the settlement.
+- [Events](https://hupe1980.github.io/flexpool/events/): Every CloudEvent flexpool sends and receives: schemas, data classification, signed webhooks, deduplication and trace context.
+- [Data protection and erasure](https://hupe1980.github.io/flexpool/privacy/): Which data is personal, how every event declares it, and how an erasure in another system reaches flexpool and is confirmed truthfully.
+- [API](https://hupe1980.github.io/flexpool/api/): flexpoold's REST API by topic: portfolio, telemetry, forecast, plan, book, flexibility and events, described in OpenAPI 3.1.
+- [Agents and MCP](https://hupe1980.github.io/flexpool/agents/): Twenty-three read-only MCP tools that answer the desk's questions and never trade, offer or control a device.
+- [Build your own service](https://hupe1980.github.io/flexpool/custom-service/): Build a service of your own on flexpool-service and flexpool-events: the same configuration, probes, problem documents and events.
 
 ## Reference
 

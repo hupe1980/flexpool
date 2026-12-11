@@ -6,6 +6,37 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-11
+
+### Added
+
+- `ridge`, a price model that learns from 28 days of prices. The plan's default stays `blend`.
+- Forecasts on real prices: the earlier days in a price file become the forecast's history (up to 60).
+  `flexpool prices url|import --days N` covers them in one document and one file.
+- `flexpool forecast day` and `flexpool forecast board`: tomorrow's deciles and the model comparison
+  from a price CSV, without a daemon.
+- The forecast board shows a 95 % interval, the Diebold–Mariano p-value, the 90 % model confidence set
+  and calibration, and the desk says in one sentence whether one model is really better.
+- `examples/energybench/`: `ridge` packaged for the EnergyBench benchmark.
+- The site answers common questions and has a search title and description on every page.
+
+### Changed
+
+- **Breaking:** `GET /api/v1/forecasts/day-ahead/ladder` is now `…/board`, with a new row shape. The MCP
+  tool `get_forecast_board` keeps its name.
+- **Breaking:** `flexpool-forecast` and `flexpool-plan` build on probcast; the `Forecaster` trait and
+  the scoring functions are probcast's.
+- Plans over a history that mixes hourly and quarter-hourly prices can differ: a quarter-hourly day
+  counts once, not four times. A release of such a day recorded by 0.9.0 may recompute differently.
+- `ridge` is a member of the median ensemble.
+- Dependencies: probcast 0.3, metering 0.36, ems-drv 0.16, standardwebhooks 1.4.
+
+### Fixed
+
+- The planner refused some days with a state of charge just outside its window.
+- The backtest's *capture* is rounded.
+- A problem with a whole price file no longer names line 0.
+
 ## [0.9.0] - 2026-12-08
 
 ### Added
@@ -487,7 +518,8 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/hupe1980/flexpool/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/hupe1980/flexpool/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/hupe1980/flexpool/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/hupe1980/flexpool/compare/v0.6.0...v0.7.0

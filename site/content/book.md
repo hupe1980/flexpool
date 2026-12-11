@@ -1,6 +1,9 @@
 +++
 title = "Book"
-description = "Between plan and market: pre-trade checks, the release with its digest on the journal, the kill switch, positions after the auction and the Fahrplan. Paper only."
+description = "Between plan and market: pre-trade checks, a release a person makes, the kill switch, positions after the auction and the Fahrplan. Paper only."
+
+[extra]
+seo_title = "Pre-trade checks, release and kill switch · flexpool"
 +++
 
 The plan says what would be good to do. The book is where a person decides it: the checks, the

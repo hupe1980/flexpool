@@ -1,6 +1,9 @@
 +++
 title = "Sandbox and scenarios"
-description = "Replay a market day on a test clock: one scenario file for the demo, tests and bug reports."
+description = "Replay a market day on a test clock, synthetic or from real ENTSO-E prices: one scenario file for demos, tests and bug reports."
+
+[extra]
+seo_title = "Replay an electricity market day · flexpool"
 +++
 
 A **scenario** describes one market day to replay. The same file starts the demo, drives a test and
@@ -105,6 +108,20 @@ sequence = 1                  # 1 the SDAC coupling (default), 2 the second auct
 row per market time unit of the day, the start in RFC 3339 UTC. A hand-made CSV is checked the same
 way, with line numbers. Files must sit inside the scenario's directory and be at most 16 MiB.
 flexpool does not bundle real market data; the platform's terms ask you to name it as the source.
+
+### Days before the replayed day
+
+A file may hold many days. The earlier ones become the [forecast](@/forecast.md)'s price history, so it
+runs and is scored on real prices too; days after the replayed one are never read. The history is the
+unbroken run of days up to the replayed day, at most 60; `flexpool scenario check` says how many it
+found.
+
+```sh
+flexpool prices url 2025-10-02 --days 29        # the day and the 28 before it
+flexpool prices import 2025-10-02.xml --day 2025-10-02 --days 29 -o 2025-10-02.csv
+```
+
+`history_days` is for synthetic markets only; with a file it is refused.
 
 ## Faults
 

@@ -293,7 +293,7 @@ impl Plans {
             .map_err(|e| Problem::NotFound(e.to_string()))?;
         // The day-ahead's seed: the same draws the day-ahead plan values the power with.
         let seed = u64::try_from(day.to_julian_day()).unwrap_or(0);
-        let scenarios = draw(&forecast, rho, seed, market.lo, market.hi);
+        let scenarios = draw(&forecast, rho, seed, market.lo, market.hi).map_err(Problem::Plan)?;
         let starts: Vec<OffsetDateTime> = forecast.intervals.iter().map(|i| i.start).collect();
         let hours = f64::from(forecast.minutes) / 60.0;
         let block = block_of(day, &starts);

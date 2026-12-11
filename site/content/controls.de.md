@@ -1,6 +1,9 @@
 +++
 title = "Handelskontrollen"
-description = "Jede Kontrolle zwischen Plan und Markt an einer Stelle, mit den Werten, die die Prüfungen gerade verwenden, Lücken zuerst, ein Fingerabdruck in jeder Freigabe und ein Markdown-Dokument für die Kontrolldokumentation nach REMIT Art. 5a."
+description = "Jede Kontrolle zwischen Plan und Markt mit den geltenden Werten, Lücken zuerst, als Dokument nach REMIT Art. 5a."
+
+[extra]
+seo_title = "Handelskontrollen nach REMIT · flexpool"
 +++
 
 Jede Kontrolle zwischen Plan und Markt, mit den Werten, die ihre Prüfungen jetzt verwenden.

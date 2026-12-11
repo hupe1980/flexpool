@@ -1,6 +1,9 @@
 +++
 title = "Regelleistung in Echtzeit"
-description = "flexrtd, der Echtzeitkern: folgt dem aFRR-Sollwert des ÜNB Sekunde für Sekunde nach einem signierten Plan, den er hält, fährt auf 0, wenn der Sollwert fehlt, führt ein Sekundenarchiv und liefert weiter, wenn flexpoold ausfällt. Nur Sandbox."
+description = "flexrtd folgt dem aFRR-Sollwert des ÜNB jede Sekunde nach einem signierten Plan und fährt auf 0, wenn der Sollwert fehlt. Nur Sandbox."
+
+[extra]
+seo_title = "aFRR-Regler für Batteriepools · flexpool"
 +++
 
 `flexpoold` plant den Tag und bietet die Regelleistung an. `flexrtd`, der **Echtzeitkern**, hält

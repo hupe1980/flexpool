@@ -1,13 +1,15 @@
-//! The one trait every model implements, the built-in baselines (conformalized seasonal naive
-//! forecasts and climatology), submitted models and the median ensemble.
-
-use std::collections::BTreeMap;
+//! What is specific to prices: the history as known at an instant, forecasts per market time unit,
+//! the built-in models, and submissions chosen by their issue instant.
 
 use flexpool_core::BusinessDay;
 use flexpool_sim::View;
+use probcast::jiff::Timestamp;
+use probcast::{Baseline, Day, Ensemble, Forecaster, Levels, Quantiles, Series, conformal};
 use rust_decimal::prelude::ToPrimitive;
 use serde::Serialize;
-use time::{Date, Duration, OffsetDateTime, Time};
+use time::{Date, Duration, OffsetDateTime};
+
+use crate::ridge::{RIDGE, Ridge};
 
 /// The quantile levels every forecast carries: the nine deciles, as EnergyBench scores them.
 pub const LEVELS: [f64; 9] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
@@ -19,8 +21,12 @@ pub const LOW80: usize = 0;
 pub const HIGH80: usize = 8;
 /// Days of errors the intervals are calibrated on.
 pub const WINDOW_DAYS: i64 = 28;
-/// Below this many errors in an hour, the hour borrows all hours' errors.
-const MIN_PER_HOUR: usize = 5;
+/// Days of history read: the errors' window and the week before it.
+const HISTORY_DAYS: i64 = WINDOW_DAYS + 8;
+/// The name of the median ensemble.
+pub const ENSEMBLE: &str = "ensemble";
+/// The correlation from one unit to the next where a history is too short to show its own.
+const DEFAULT_LAG1: f64 = 0.9;
 
 /// One market time unit's quantiles.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -39,7 +45,7 @@ pub struct Forecast {
     pub day: Date,
     /// The model.
     pub model: String,
-    /// When it was issued — the instant of the view it read (or the server clock for submissions).
+    /// When it was issued: the instant of the view it read, or the server clock for submissions.
     #[serde(with = "time::serde::rfc3339")]
     pub issued_at: OffsetDateTime,
     /// The market time unit, minutes.
@@ -48,59 +54,77 @@ pub struct Forecast {
     pub intervals: Vec<Interval>,
 }
 
-/// The one trait every forecast model implements: a built-in baseline, a submitted model or the
-/// median ensemble. A model reads only what `view` knew at its instant, the issue time.
-pub trait Forecaster {
-    /// The model's name.
-    fn name(&self) -> &str;
-
-    /// Whether flexpool computes it (a baseline or the ensemble) rather than receiving it.
-    fn builtin(&self) -> bool {
-        true
+impl Forecast {
+    fn from_quantiles(
+        day: Date,
+        model: &str,
+        issued_at: OffsetDateTime,
+        minutes: u16,
+        start: OffsetDateTime,
+        q: &Quantiles,
+    ) -> Self {
+        let step = Duration::minutes(i64::from(minutes));
+        let mut at = start;
+        let intervals = q
+            .rows()
+            .map(|row| {
+                let mut deciles = [0.0; 9];
+                deciles.copy_from_slice(row);
+                let i = Interval {
+                    start: at,
+                    q: deciles,
+                };
+                at += step;
+                i
+            })
+            .collect();
+        Self {
+            day,
+            model: model.to_owned(),
+            issued_at,
+            minutes,
+            intervals,
+        }
     }
 
-    /// The forecast for `day` with market time unit `minutes`, from what `view` knew.
+    /// The same numbers for probcast: to score, to combine, to sample.
     ///
     /// # Errors
-    /// [`NoForecast`] when the model has nothing to say for the day as of the view's instant.
-    fn forecast(
-        &self,
-        view: &View<'_>,
-        day: &BusinessDay,
-        minutes: u16,
-    ) -> Result<Forecast, NoForecast>;
+    /// [`probcast::Error`] for values that are not finite or decrease.
+    pub fn quantiles(&self) -> probcast::Result<Quantiles> {
+        Quantiles::from_rows(Levels::deciles(), self.intervals.iter().map(|i| i.q))
+    }
 }
 
-/// A built-in baseline. Each needs nothing but published prices, so one is always on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+/// A built-in model. Each needs nothing but published prices, so one always has an answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Model {
-    /// The price at the same Berlin time one day earlier.
-    NaiveDay,
-    /// … seven days earlier: the reference of every relative score.
-    NaiveWeek,
-    /// The mean of the two.
-    Blend,
-    /// The empirical deciles of the same Berlin time over the previous 28 days.
-    Climatology,
+    /// One of probcast's baselines: yesterday, last week, their mean, the last 28 days.
+    Baseline(Baseline),
+    /// [`Ridge`].
+    Ridge,
 }
 
 impl Model {
-    /// Every built-in baseline.
-    pub const ALL: [Self; 4] = [
-        Self::Blend,
-        Self::Climatology,
-        Self::NaiveDay,
-        Self::NaiveWeek,
+    /// Every built-in model.
+    pub const ALL: [Self; 5] = [
+        Self::BLEND,
+        Self::Baseline(Baseline::Climatology),
+        Self::Baseline(Baseline::NaiveDay),
+        Self::NAIVE_WEEK,
+        Self::Ridge,
     ];
+    /// The plan's default.
+    pub const BLEND: Self = Self::Baseline(Baseline::Blend);
+    /// The reference of every relative score.
+    pub const NAIVE_WEEK: Self = Self::Baseline(Baseline::NaiveWeek);
 
     /// Its name.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::NaiveDay => "naive-day",
-            Self::NaiveWeek => "naive-week",
-            Self::Blend => "blend",
-            Self::Climatology => "climatology",
+            Self::Baseline(b) => b.name(),
+            Self::Ridge => RIDGE,
         }
     }
 
@@ -110,30 +134,50 @@ impl Model {
         Self::ALL.into_iter().find(|m| m.name() == s)
     }
 
-    /// The point forecast for `t`, from prices known in `view`.
-    fn point(self, view: &View<'_>, t: OffsetDateTime) -> Option<f64> {
-        let back = |days| same_local_time(t, days).and_then(|s| price(view, s));
-        match self {
-            Self::NaiveDay => back(1),
-            Self::NaiveWeek => back(7),
-            Self::Blend => Some(0.5 * (back(1)? + back(7)?)),
-            Self::Climatology => None,
-        }
+    /// The lag-1 correlation of its errors before `day`, per step of the history.
+    fn lag1(self, history: &Series<'_>, day: &Day) -> Option<f64> {
+        let (start, errors) = match self {
+            Self::Ridge => {
+                let f = Ridge::fitted(history, day).ok()?;
+                (f.start, f.errors)
+            }
+            Self::Baseline(b) => {
+                let mut past = day.clone();
+                let mut days = Vec::new();
+                for _ in 0..WINDOW_DAYS {
+                    past = past.previous().ok()?;
+                    days.push(past.clone());
+                }
+                days.reverse();
+                let errors = days
+                    .iter()
+                    .flat_map(|d| {
+                        let point = b.point(*history, d);
+                        history.on(d).into_iter().zip(point).map(|(y, p)| y - p)
+                    })
+                    .collect::<Vec<f64>>();
+                (days.first()?.start(), errors)
+            }
+        };
+        Series::new(start, day.step_minutes(), &errors).ok()?.lag1()
     }
 }
 
 impl Forecaster for Model {
     fn name(&self) -> &str {
-        Model::name(*self)
+        Self::name(*self)
     }
 
     fn forecast(
         &self,
-        view: &View<'_>,
-        day: &BusinessDay,
-        minutes: u16,
-    ) -> Result<Forecast, NoForecast> {
-        builtin(*self, view, day, minutes)
+        history: Series<'_>,
+        day: &Day,
+        levels: &Levels,
+    ) -> probcast::Result<Quantiles> {
+        match self {
+            Self::Baseline(b) => b.forecast(history, day, levels),
+            Self::Ridge => Ridge.forecast(history, day, levels),
+        }
     }
 }
 
@@ -143,282 +187,12 @@ pub enum NoForecast {
     /// The prices it needs are not known at the issue time.
     #[error("not enough price history known at the issue time to forecast {0}")]
     NoHistory(Date),
+    /// No such model.
+    #[error("unknown forecast model {0:?}")]
+    Unknown(String),
 }
 
-fn price(view: &View<'_>, t: OffsetDateTime) -> Option<f64> {
-    view.containing(t)
-        .ok()
-        .flatten()
-        .and_then(|o| o.value.value().to_f64())
-}
-
-/// The instant `days` days before `t` at the same Berlin wall-clock time. Across a DST switch the
-/// elapsed offset is corrected; a local time that does not exist (the skipped spring hour) falls
-/// back one hour.
-#[must_use]
-pub fn same_local_time(t: OffsetDateTime, days: i64) -> Option<OffsetDateTime> {
-    let local = flexpool_core::calendar::to_berlin(t);
-    let date = local.date().checked_sub(Duration::days(days))?;
-    let wanted = local.time();
-    let start = BusinessDay::new(date).ok()?.start();
-    let mut candidate = start + (wanted - Time::MIDNIGHT);
-    for _ in 0..2 {
-        let got = flexpool_core::calendar::to_berlin(candidate);
-        if got.date() == date && got.time() == wanted {
-            return Some(candidate);
-        }
-        candidate += (wanted - got.time()) + Duration::days((date - got.date()).whole_days());
-    }
-    // The skipped hour: one hour earlier exists.
-    Some(start + (wanted - Time::MIDNIGHT) - Duration::hours(1))
-}
-
-fn local_hour(t: OffsetDateTime) -> u8 {
-    flexpool_core::calendar::to_berlin(t).hour()
-}
-
-/// The empirical `level` quantile of sorted `xs` (linear interpolation, type 7).
-fn quantile(xs: &[f64], level: f64) -> f64 {
-    if xs.is_empty() {
-        return 0.0;
-    }
-    #[expect(clippy::cast_precision_loss, reason = "a few thousand errors at most")]
-    let pos = level * (xs.len() - 1) as f64;
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a non-negative index within the slice"
-    )]
-    let (lo, hi) = (pos.floor() as usize, pos.ceil() as usize);
-    xs[lo] + (xs[hi] - xs[lo]) * (pos - pos.floor())
-}
-
-/// The lag-1 autocorrelation of `model`'s errors over its calibration window before `day`, as known
-/// in `view`, converted to a step of `minutes` (for an AR(1) process ρ per step scales as ρ^(step ÷
-/// observed step), so hourly history serves quarter-hour days). Clipped to [0, 0.99]; `None` without
-/// enough history.
-#[must_use]
-pub fn error_lag1(model: Model, view: &View<'_>, day: &BusinessDay, minutes: u16) -> Option<f64> {
-    let mut errors: Vec<(OffsetDateTime, u16, f64)> = Vec::new();
-    let mut date = day.date();
-    for _ in 0..WINDOW_DAYS {
-        date = date.previous_day()?;
-        let Ok(past) = BusinessDay::new(date) else {
-            break;
-        };
-        for o in view.range(past.start(), past.end()) {
-            if let (Some(y), Some(p)) = (o.value.value().to_f64(), model.point(view, o.start)) {
-                errors.push((o.start, o.minutes, y - p));
-            }
-        }
-    }
-    errors.sort_by_key(|e| e.0);
-    // Adjacent pairs only, grouped by their step so that hourly and quarter-hourly history mix.
-    let mut pairs: BTreeMap<u16, Vec<(f64, f64)>> = BTreeMap::new();
-    for w in errors.windows(2) {
-        if w[0].0 + Duration::minutes(i64::from(w[0].1)) == w[1].0 && w[0].1 == w[1].1 {
-            pairs.entry(w[0].1).or_default().push((w[0].2, w[1].2));
-        }
-    }
-    let (step, xy) = pairs.into_iter().max_by_key(|(_, v)| v.len())?;
-    if xy.len() < 24 {
-        return None;
-    }
-    #[expect(clippy::cast_precision_loss, reason = "a few thousand pairs at most")]
-    let n = xy.len() as f64;
-    let (mx, my) = (
-        xy.iter().map(|p| p.0).sum::<f64>() / n,
-        xy.iter().map(|p| p.1).sum::<f64>() / n,
-    );
-    let cov: f64 = xy.iter().map(|p| (p.0 - mx) * (p.1 - my)).sum();
-    let vx: f64 = xy.iter().map(|p| (p.0 - mx).powi(2)).sum();
-    let vy: f64 = xy.iter().map(|p| (p.1 - my).powi(2)).sum();
-    if vx <= 0.0 || vy <= 0.0 {
-        return None;
-    }
-    let r = (cov / (vx * vy).sqrt()).clamp(0.0, 0.99);
-    Some(
-        r.powf(f64::from(minutes) / f64::from(step))
-            .clamp(0.0, 0.99),
-    )
-}
-
-/// The built-in `model`'s forecast for `day` with market time unit `minutes`, from prices known in
-/// `view` (its instant is the issue time).
-///
-/// # Errors
-/// [`NoForecast::NoHistory`] when the prices a point or the calibration needs are not known.
-pub fn builtin(
-    model: Model,
-    view: &View<'_>,
-    day: &BusinessDay,
-    minutes: u16,
-) -> Result<Forecast, NoForecast> {
-    if model == Model::Climatology {
-        return climatology(view, day, minutes);
-    }
-    // Errors of the model over the previous days, as known at the issue time, per local hour.
-    let mut by_hour: BTreeMap<u8, Vec<f64>> = BTreeMap::new();
-    let mut date = day.date();
-    for _ in 0..WINDOW_DAYS {
-        let Some(earlier) = date.previous_day() else {
-            break;
-        };
-        date = earlier;
-        let Ok(past) = BusinessDay::new(date) else {
-            break;
-        };
-        for o in view.range(past.start(), past.end()) {
-            let (Some(y), Some(p)) = (o.value.value().to_f64(), model.point(view, o.start)) else {
-                continue;
-            };
-            by_hour.entry(local_hour(o.start)).or_default().push(y - p);
-        }
-    }
-    let mut pooled: Vec<f64> = by_hour.values().flatten().copied().collect();
-    if pooled.len() < 24 {
-        return Err(NoForecast::NoHistory(day.date()));
-    }
-    pooled.sort_by(f64::total_cmp);
-    for errors in by_hour.values_mut() {
-        errors.sort_by(f64::total_cmp);
-    }
-    let step = Duration::minutes(i64::from(minutes));
-    let mut intervals = Vec::new();
-    let mut start = day.start();
-    while start < day.end() {
-        let point = model
-            .point(view, start)
-            .ok_or(NoForecast::NoHistory(day.date()))?;
-        let errors = by_hour
-            .get(&local_hour(start))
-            .filter(|e| e.len() >= MIN_PER_HOUR)
-            .map_or(pooled.as_slice(), Vec::as_slice);
-        let q = LEVELS.map(|level| point + quantile(errors, level));
-        intervals.push(Interval { start, q });
-        start += step;
-    }
-    Ok(Forecast {
-        day: day.date(),
-        model: model.name().to_owned(),
-        issued_at: view.instant(),
-        minutes,
-        intervals,
-    })
-}
-
-/// The climatology: per market time unit, the empirical deciles of the prices at the same Berlin
-/// time on each of the previous [`WINDOW_DAYS`] days known in `view`.
-fn climatology(view: &View<'_>, day: &BusinessDay, minutes: u16) -> Result<Forecast, NoForecast> {
-    let step = Duration::minutes(i64::from(minutes));
-    let mut intervals = Vec::new();
-    let mut start = day.start();
-    while start < day.end() {
-        let mut seen: Vec<f64> = (1..=WINDOW_DAYS)
-            .filter_map(|d| same_local_time(start, d).and_then(|s| price(view, s)))
-            .collect();
-        if seen.len() < 7 {
-            return Err(NoForecast::NoHistory(day.date()));
-        }
-        seen.sort_by(f64::total_cmp);
-        intervals.push(Interval {
-            start,
-            q: LEVELS.map(|l| quantile(&seen, l)),
-        });
-        start += step;
-    }
-    Ok(Forecast {
-        day: day.date(),
-        model: Model::Climatology.name().to_owned(),
-        issued_at: view.instant(),
-        minutes,
-        intervals,
-    })
-}
-
-/// The name of the median ensemble.
-pub const ENSEMBLE: &str = "ensemble";
-
-/// The quarter-hourly median of `members`, each decile on its own (EnergyBench's ensemble). Members
-/// must cover the same intervals; `None` with fewer than two.
-#[must_use]
-pub fn median_of(members: &[Forecast]) -> Option<Forecast> {
-    let first = members.first()?;
-    if members.len() < 2
-        || members.iter().any(|m| {
-            m.day != first.day
-                || m.minutes != first.minutes
-                || m.intervals.len() != first.intervals.len()
-                || m.intervals
-                    .iter()
-                    .zip(&first.intervals)
-                    .any(|(a, b)| a.start != b.start)
-        })
-    {
-        return None;
-    }
-    let intervals = first
-        .intervals
-        .iter()
-        .enumerate()
-        .map(|(t, i)| {
-            let mut q = [0.0; 9];
-            for (k, slot) in q.iter_mut().enumerate() {
-                let mut xs: Vec<f64> = members.iter().map(|m| m.intervals[t].q[k]).collect();
-                xs.sort_by(f64::total_cmp);
-                *slot = quantile(&xs, 0.5);
-            }
-            // Medians of non-decreasing deciles are non-decreasing; the guard keeps it so in floats.
-            for k in 1..q.len() {
-                q[k] = q[k].max(q[k - 1]);
-            }
-            Interval { start: i.start, q }
-        })
-        .collect();
-    Some(Forecast {
-        day: first.day,
-        model: ENSEMBLE.to_owned(),
-        issued_at: members.iter().map(|m| m.issued_at).max()?,
-        minutes: first.minutes,
-        intervals,
-    })
-}
-
-/// The median ensemble of fixed members: whichever of them has a forecast for the day as of the
-/// view's instant. Membership is a rule, never a score.
-pub struct Ensemble<'a> {
-    members: Vec<&'a dyn Forecaster>,
-}
-
-impl<'a> Ensemble<'a> {
-    /// The ensemble of `members`.
-    #[must_use]
-    pub fn new(members: Vec<&'a dyn Forecaster>) -> Self {
-        Self { members }
-    }
-}
-
-impl Forecaster for Ensemble<'_> {
-    fn name(&self) -> &str {
-        ENSEMBLE
-    }
-
-    fn forecast(
-        &self,
-        view: &View<'_>,
-        day: &BusinessDay,
-        minutes: u16,
-    ) -> Result<Forecast, NoForecast> {
-        let forecasts: Vec<Forecast> = self
-            .members
-            .iter()
-            .filter_map(|m| m.forecast(view, day, minutes).ok())
-            .collect();
-        median_of(&forecasts).ok_or(NoForecast::NoHistory(day.date()))
-    }
-}
-
-/// A submitted model: the versions it sent, of which the latest issued by the view's instant counts.
+/// A submitted model: the versions it sent, of which the latest issued by an instant counts.
 #[derive(Debug, Clone)]
 pub struct Submitted {
     /// Its name.
@@ -427,121 +201,269 @@ pub struct Submitted {
     pub versions: Vec<Forecast>,
 }
 
-impl Forecaster for Submitted {
-    fn name(&self) -> &str {
-        &self.name
-    }
+/// A submitted model as it stood at an instant.
+struct AsOf<'a> {
+    model: &'a Submitted,
+    at: OffsetDateTime,
+}
 
-    fn builtin(&self) -> bool {
-        false
+impl Forecaster for AsOf<'_> {
+    fn name(&self) -> &str {
+        &self.model.name
     }
 
     fn forecast(
         &self,
+        _history: Series<'_>,
+        day: &Day,
+        _levels: &Levels,
+    ) -> probcast::Result<Quantiles> {
+        let start = day.start().as_second();
+        self.model
+            .versions
+            .iter()
+            .filter(|f| {
+                f.minutes == day.step_minutes()
+                    && f.issued_at <= self.at
+                    && f.intervals
+                        .first()
+                        .is_some_and(|i| i.start.unix_timestamp() == start)
+            })
+            .max_by_key(|f| f.issued_at)
+            .ok_or_else(|| probcast::Error::NoHistory {
+                model: self.model.name.clone(),
+                day: day.date().to_string(),
+                needed: "a version issued in time",
+            })?
+            .quantiles()
+    }
+}
+
+/// The models of an installation: the built-ins, the submitted ones and the median ensemble.
+///
+/// Each is a [`Forecaster`]. The ensemble's members are fixed by rule, never by score: every other
+/// model that has a forecast for the day as of the instant.
+#[derive(Debug, Clone, Copy)]
+pub struct Models<'a> {
+    submitted: &'a [Submitted],
+}
+
+impl<'a> Models<'a> {
+    /// The built-ins, the ensemble and `submitted`.
+    #[must_use]
+    pub const fn new(submitted: &'a [Submitted]) -> Self {
+        Self { submitted }
+    }
+
+    /// Every name, the ensemble after the built-ins.
+    #[must_use]
+    pub fn names(&self) -> Vec<String> {
+        Model::ALL
+            .iter()
+            .map(|m| m.name())
+            .chain([ENSEMBLE])
+            .chain(self.submitted.iter().map(|s| s.name.as_str()))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Every model's deciles for `day` as of `view`'s instant, in the order of [`Models::names`];
+    /// `None` for a model that has no forecast. The ensemble reuses its members' answers.
+    pub(crate) fn all(&self, known: &Known, at: OffsetDateTime) -> Vec<Option<Quantiles>> {
+        let levels = Levels::deciles();
+        let run = |m: &dyn Forecaster| {
+            known
+                .series()
+                .and_then(|h| m.forecast(h, &known.day, &levels))
+                .ok()
+        };
+        let mut out: Vec<Option<Quantiles>> = Model::ALL.iter().map(|m| run(m)).collect();
+        let submitted: Vec<Option<Quantiles>> = self
+            .submitted
+            .iter()
+            .map(|model| run(&AsOf { model, at }))
+            .collect();
+        let members: Vec<&Quantiles> = out.iter().chain(&submitted).flatten().collect();
+        let ensemble = (members.len() >= 2)
+            .then(|| probcast::median_ensemble(&members).ok())
+            .flatten();
+        out.push(ensemble);
+        out.extend(submitted);
+        out
+    }
+
+    /// The forecast of `name` for `day` with market time unit `minutes`, from what `view` knew.
+    ///
+    /// # Errors
+    /// [`NoForecast`] for an unknown model, or one with nothing to say as of the view's instant.
+    pub fn forecast(
+        &self,
+        name: &str,
         view: &View<'_>,
         day: &BusinessDay,
         minutes: u16,
     ) -> Result<Forecast, NoForecast> {
-        self.versions
+        let none = || NoForecast::NoHistory(day.date());
+        let known = Known::at(view, day, minutes).ok_or_else(none)?;
+        let at = view.instant();
+        let submitted: Vec<AsOf<'_>> = self
+            .submitted
             .iter()
-            .filter(|f| {
-                f.day == day.date() && f.minutes == minutes && f.issued_at <= view.instant()
-            })
-            .max_by_key(|f| f.issued_at)
-            .cloned()
-            .ok_or(NoForecast::NoHistory(day.date()))
+            .map(|model| AsOf { model, at })
+            .collect();
+        let mut models: Vec<&dyn Forecaster> =
+            Model::ALL.iter().map(|m| m as &dyn Forecaster).collect();
+        models.extend(submitted.iter().map(|s| s as &dyn Forecaster));
+        let ensemble = Ensemble::new(models.clone());
+        models.push(&ensemble);
+        let model = models
+            .into_iter()
+            .find(|m| m.name() == name)
+            .ok_or_else(|| NoForecast::Unknown(name.to_owned()))?;
+        let q = known
+            .series()
+            .and_then(|h| model.forecast(h, &known.day, &Levels::deciles()))
+            .map_err(|_| none())?;
+        Ok(Forecast::from_quantiles(
+            day.date(),
+            name,
+            at,
+            minutes,
+            day.start(),
+            &q,
+        ))
     }
 }
 
-/// A forecast of a later auction's prices (030: IDA1) relative to a known `centre` per unit: the
-/// centre plus the empirical deciles of the past differences (later − centre) per local
-/// hour, all hours pooled where an hour has fewer than five; with their lag-1 correlation within a
-/// day, clipped to [0, 0.99] (0.5 without enough). `history` holds one list of (start, difference)
-/// per past day, read as known at `issued_at`; with no history the spread is zero.
+/// The correlation of a model's errors from one unit of `minutes` to the next, as known in `view`:
+/// what the planner's scenarios need. A model without errors of its own (the climatology, the
+/// ensemble, a submission) borrows the blend's. Within [0, 0.99]; 0.9 without enough history.
+///
+/// For an AR(1) process ρ per step scales as ρ^(step ÷ observed step), so hourly history serves a
+/// quarter-hour day.
+#[must_use]
+pub fn error_lag1(model: &str, view: &View<'_>, day: &BusinessDay, minutes: u16) -> f64 {
+    let own = Model::parse(model).filter(|m| *m != Model::Baseline(Baseline::Climatology));
+    let known = Known::at(view, day, minutes);
+    known
+        .as_ref()
+        .and_then(|k| {
+            let history = k.series().ok()?;
+            // On the history's own grid: an hourly price repeated four times is not persistence.
+            let day = Day::new(k.day.date(), k.day.tz().clone(), k.step).ok()?;
+            let rho = own
+                .and_then(|m| m.lag1(&history, &day))
+                .or_else(|| Model::BLEND.lag1(&history, &day))?;
+            Some(
+                rho.clamp(0.0, 0.99)
+                    .powf(f64::from(minutes) / f64::from(k.step)),
+            )
+        })
+        .map_or(DEFAULT_LAG1, |r| r.clamp(0.0, 0.99))
+}
+
+/// The prices before a delivery day as a view knew them, on one grid: NaN where nothing is known.
+pub(crate) struct Known {
+    /// The delivery day.
+    pub day: Day,
+    start: Timestamp,
+    /// Minutes between two values: the finest market time unit in the window.
+    step: u16,
+    values: Vec<f64>,
+}
+
+impl Known {
+    pub fn at(view: &View<'_>, day: &BusinessDay, minutes: u16) -> Option<Self> {
+        let grid = probcast_day(day, minutes)?;
+        let from = day.start() - Duration::days(HISTORY_DAYS);
+        let seen = view.range(from, day.start());
+        let step = seen.iter().map(|o| o.minutes).min().unwrap_or(minutes);
+        let cell = i64::from(step) * 60;
+        let mut values =
+            vec![f64::NAN; usize::try_from((day.start() - from).whole_seconds() / cell).ok()?];
+        for o in seen {
+            let first = usize::try_from((o.start - from).whole_seconds() / cell).ok()?;
+            let price = o.value.value().to_f64()?;
+            let cells = usize::from(o.minutes / step);
+            for v in values.iter_mut().skip(first).take(cells) {
+                *v = price;
+            }
+        }
+        Some(Self {
+            day: grid,
+            start: Timestamp::from_second(from.unix_timestamp()).ok()?,
+            step,
+            values,
+        })
+    }
+
+    pub fn series(&self) -> probcast::Result<Series<'_>> {
+        Series::new(self.start, self.step, &self.values)
+    }
+}
+
+/// `day` on probcast's calendar, cut into units of `minutes`.
+pub(crate) fn probcast_day(day: &BusinessDay, minutes: u16) -> Option<Day> {
+    let berlin = Day::berlin(civil(day.date())?).ok()?;
+    Day::new(berlin.date(), berlin.tz().clone(), minutes).ok()
+}
+
+/// The same civil date for probcast.
+pub(crate) fn civil(d: Date) -> Option<probcast::jiff::civil::Date> {
+    probcast::jiff::civil::Date::new(
+        i16::try_from(d.year()).ok()?,
+        i8::try_from(u8::from(d.month())).ok()?,
+        i8::try_from(d.day()).ok()?,
+    )
+    .ok()
+}
+
+/// A forecast of a later auction's prices (IDA1) around a known `centre` per unit: the centre plus
+/// the empirical deciles of the past differences (later − centre) per local hour, with their lag-1
+/// correlation within [0, 0.99] (0.5 without enough). `history` holds one list of (start,
+/// difference) per past day, read as known at `issued_at`; with fewer than 24 of them the spread is
+/// zero.
 #[must_use]
 pub fn relative(
-    day: Date,
+    day: &BusinessDay,
     model: &str,
     issued_at: OffsetDateTime,
     minutes: u16,
-    centre: &[(OffsetDateTime, f64)],
+    centre: &[f64],
     history: &[Vec<(OffsetDateTime, f64)>],
 ) -> (Forecast, f64) {
-    let mut all: Vec<f64> = history.iter().flatten().map(|(_, d)| *d).collect();
-    all.sort_by(f64::total_cmp);
-    let mut by_hour: BTreeMap<u8, Vec<f64>> = BTreeMap::new();
+    let from = day.start() - Duration::days(HISTORY_DAYS);
+    let cell = i64::from(minutes) * 60;
+    let cells = usize::try_from((day.start() - from).whole_seconds() / cell).unwrap_or(0);
+    let mut errors = vec![f64::NAN; cells];
     for (t, d) in history.iter().flatten() {
-        by_hour.entry(local_hour(*t)).or_default().push(*d);
-    }
-    for v in by_hour.values_mut() {
-        v.sort_by(f64::total_cmp);
-    }
-    let intervals = centre
-        .iter()
-        .map(|(start, c)| {
-            let errors = by_hour
-                .get(&local_hour(*start))
-                .filter(|v| v.len() >= MIN_PER_HOUR)
-                .unwrap_or(&all);
-            let mut q = LEVELS.map(|l| c + quantile(errors, l));
-            // Non-decreasing by construction; the guard keeps it so under rounding.
-            for i in 1..q.len() {
-                q[i] = q[i].max(q[i - 1]);
-            }
-            Interval { start: *start, q }
-        })
-        .collect();
-    let (mut num, mut den) = (0.0, 0.0);
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a few thousand differences at most"
-    )]
-    let mean = all.iter().sum::<f64>() / all.len().max(1) as f64;
-    for d in history {
-        for w in d.windows(2) {
-            num += (w[0].1 - mean) * (w[1].1 - mean);
-        }
-        for (_, x) in d {
-            den += (x - mean) * (x - mean);
+        let i = usize::try_from((*t - from).whole_seconds().div_euclid(cell)).ok();
+        if let Some(e) = i.and_then(|i| errors.get_mut(i)) {
+            *e = *d;
         }
     }
-    let rho = if den > 0.0 && all.len() > 2 * MIN_PER_HOUR {
-        (num / den).clamp(0.0, 0.99)
-    } else {
-        0.5
+    let around = || -> Option<(Quantiles, Option<f64>)> {
+        let start = Timestamp::from_second(from.unix_timestamp()).ok()?;
+        let errors = Series::new(start, minutes, &errors).ok()?;
+        let q = conformal(
+            centre,
+            &probcast_day(day, minutes)?,
+            errors,
+            &Levels::deciles(),
+        );
+        Some((q.ok()?, errors.lag1()))
     };
-    (
-        Forecast {
-            day,
+    let flat = || Quantiles::from_rows(Levels::deciles(), centre.iter().map(|c| [*c; 9])).ok();
+    let (q, rho) = around().map_or_else(|| (flat(), None), |(q, rho)| (Some(q), rho));
+    let forecast = q.map_or_else(
+        || Forecast {
+            day: day.date(),
             model: model.to_owned(),
             issued_at,
             minutes,
-            intervals,
+            intervals: Vec::new(),
         },
-        rho,
-    )
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp, reason = "tests fail loudly")]
-mod relative_tests {
-    use super::*;
-    use time::macros::{date, datetime};
-
-    /// 030 R2: the centre is the median when differences are symmetric; the spread is theirs.
-    #[test]
-    fn the_spread_is_the_past_differences_around_the_centre() {
-        let t0 = datetime!(2025-10-01 22:00 UTC);
-        let centre = vec![(t0, 100.0)];
-        let day: Vec<(OffsetDateTime, f64)> = (-5..=5)
-            .map(|i| (t0 - time::Duration::days(1), f64::from(i)))
-            .collect();
-        let (f, rho) = relative(date!(2025 - 10 - 02), "ida1", t0, 15, &centre, &[day]);
-        assert_eq!(f.intervals[0].q[MEDIAN], 100.0);
-        assert_eq!(f.intervals[0].q[LOW80], 96.0);
-        assert_eq!(f.intervals[0].q[HIGH80], 104.0);
-        assert!((0.0..=0.99).contains(&rho));
-        let (none, _) = relative(date!(2025 - 10 - 02), "ida1", t0, 15, &centre, &[]);
-        assert_eq!(none.intervals[0].q, [100.0; 9]);
-    }
+        |q| Forecast::from_quantiles(day.date(), model, issued_at, minutes, day.start(), &q),
+    );
+    (forecast, rho.map_or(0.5, |r| r.clamp(0.0, 0.99)))
 }

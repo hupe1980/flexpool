@@ -1,13 +1,13 @@
-//! Forecasts: the contract, the models, no look-ahead, the ladder.
+//! Forecasts: the contract, the models, no look-ahead, the board.
 #![expect(clippy::unwrap_used, reason = "tests")]
 
 use flexpool_core::BusinessDay;
 use flexpool_forecast::{
-    Ensemble, Forecaster, LEVELS, Ladder, MEDIAN, Model, Submitted, builtin, median_of, pinball,
-    same_local_time, score,
+    Board, ENSEMBLE, Forecast, Interval, LEVELS, MEDIAN, Model, Models, NoForecast, REFERENCE,
+    RIDGE, Submitted, error_lag1,
 };
 use flexpool_rules::RuleBook;
-use flexpool_sim::{Replay, Scenario};
+use flexpool_sim::{Replay, Scenario, View};
 use time::macros::{date, datetime};
 
 fn replay(day: &str) -> Replay {
@@ -26,39 +26,9 @@ fn replay_with(day: &str, history_days: u16) -> Replay {
     .unwrap()
 }
 
-#[test]
-fn the_pinball_loss_is_asymmetric_by_level() {
-    assert!(
-        (pinball(10.0, 8.0, 0.9) - 1.8).abs() < 1e-12,
-        "under-forecast at a high level costs"
-    );
-    assert!((pinball(10.0, 12.0, 0.9) - 0.2).abs() < 1e-12);
-    assert!((pinball(10.0, 10.0, 0.5)).abs() < 1e-12);
-}
-
-/// Edge case: "the same time yesterday" is Berlin wall-clock time, across both DST switches.
-#[test]
-fn same_local_time_crosses_daylight_saving() {
-    // Autumn: Sunday 26 October 2025 has 25 hours.
-    assert_eq!(
-        same_local_time(datetime!(2025-10-26 18:15 UTC), 1),
-        Some(datetime!(2025-10-25 17:15 UTC)),
-        "19:15 CET ← 19:15 CEST"
-    );
-    assert_eq!(
-        same_local_time(datetime!(2025-10-27 18:15 UTC), 1),
-        Some(datetime!(2025-10-26 18:15 UTC))
-    );
-    // Spring: 02:15 did not exist on Sunday 30 March 2025 — one hour earlier.
-    assert_eq!(
-        same_local_time(datetime!(2025-03-31 00:15 UTC), 1),
-        Some(datetime!(2025-03-30 00:15 UTC)),
-        "02:15 CEST ← 01:15 CET"
-    );
-    assert_eq!(
-        same_local_time(datetime!(2025-10-02 17:00 UTC), 7),
-        Some(datetime!(2025-09-25 17:00 UTC))
-    );
+/// One model's forecast, no submissions.
+fn one(name: &str, view: &View<'_>, d: &BusinessDay, minutes: u16) -> Result<Forecast, NoForecast> {
+    Models::new(&[]).forecast(name, view, d, minutes)
 }
 
 /// Edge case: hourly history (before the 15-minute go-live) serves a quarter-hour forecast.
@@ -67,7 +37,7 @@ fn hourly_history_serves_a_quarter_hour_day() {
     let r = replay("2025-10-02");
     let d = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
     let view = r.series().at(datetime!(2025-10-01 08:00 UTC));
-    let f = builtin(Model::NaiveWeek, &view, &d, 15).unwrap();
+    let f = one("naive-week", &view, &d, 15).unwrap();
     assert_eq!(f.intervals.len(), 96);
     assert!(
         f.intervals
@@ -85,7 +55,7 @@ fn hourly_history_serves_a_quarter_hour_day() {
     assert_eq!(evening.len(), 4);
 }
 
-/// forecast/SR-001: a forecast never reads the delivery day's own prices — not before their
+/// 044-real-price-forecasts/SR-001: a forecast never reads the delivery day's own prices — not before their
 /// publication (the view refuses) and not after it (the models do not look).
 #[test]
 fn sr_001_forecasts_never_look_ahead() {
@@ -97,10 +67,10 @@ fn sr_001_forecasts_never_look_ahead() {
         datetime!(2025-10-01 08:00 UTC),
         datetime!(2025-10-01 11:00 UTC),
     ] {
-        for m in Model::ALL {
-            let a = builtin(m, &with_day.series().at(issue), &d, 15).unwrap();
-            let b = builtin(m, &without_day.series().at(issue), &d, 15).unwrap();
-            assert_eq!(a, b, "{} at {issue}", m.name());
+        for m in Models::new(&[]).names() {
+            let a = one(&m, &with_day.series().at(issue), &d, 15).unwrap();
+            let b = one(&m, &without_day.series().at(issue), &d, 15).unwrap();
+            assert_eq!(a, b, "{m} at {issue}");
             assert_eq!(a.issued_at, issue);
         }
     }
@@ -113,8 +83,8 @@ fn forecasts_are_deterministic() {
     let d = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
     let at = datetime!(2025-10-01 08:00 UTC);
     assert_eq!(
-        builtin(Model::Blend, &r.series().at(at), &d, 15),
-        builtin(Model::Blend, &replay("2025-10-02").series().at(at), &d, 15)
+        one(RIDGE, &r.series().at(at), &d, 15),
+        one(RIDGE, &replay("2025-10-02").series().at(at), &d, 15)
     );
 }
 
@@ -128,98 +98,138 @@ fn without_history_there_is_no_guess() {
     )
     .unwrap();
     let d = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
-    assert!(
-        builtin(
-            Model::Blend,
-            &r.series().at(datetime!(2025-10-01 08:00 UTC)),
+    let view = r.series().at(datetime!(2025-10-01 08:00 UTC));
+    for m in Models::new(&[]).names() {
+        assert_eq!(
+            one(&m, &view, &d, 15),
+            Err(NoForecast::NoHistory(d.date())),
+            "{m}"
+        );
+    }
+    assert!((error_lag1("blend", &view, &d, 15) - 0.9).abs() < 1e-12);
+    assert_eq!(
+        one(
+            "oracle",
+            &replay("2025-10-02").series().at(view.instant()),
             &d,
             15
-        )
-        .is_err()
+        ),
+        Err(NoForecast::Unknown("oracle".into()))
     );
 }
 
-fn baselines() -> Vec<Model> {
-    Model::ALL.to_vec()
+/// 044 US1: the ridge follows both clock changes: an autumn day has 100 quarter hours and a spring
+/// day 92, and the days after them read a history that contains the change.
+#[test]
+fn the_ridge_crosses_daylight_saving() {
+    for (day, at, n) in [
+        (date!(2025 - 10 - 26), datetime!(2025-10-25 08:00 UTC), 100),
+        (date!(2025 - 10 - 27), datetime!(2025-10-26 09:00 UTC), 96),
+        (date!(2026 - 03 - 29), datetime!(2026-03-28 09:00 UTC), 92),
+        (date!(2026 - 03 - 30), datetime!(2026-03-29 08:00 UTC), 96),
+    ] {
+        let r = replay(&day.to_string());
+        let d = BusinessDay::new(day).unwrap();
+        let f = one(RIDGE, &r.series().at(at), &d, 15).unwrap();
+        assert_eq!(f.intervals.len(), n, "{day}");
+        assert!(
+            f.intervals
+                .iter()
+                .all(|i| i.q.windows(2).all(|w| w[0] <= w[1]) && i.q[0].is_finite())
+        );
+        let rho = error_lag1(RIDGE, &r.series().at(at), &d, 15);
+        assert!((0.5..=0.99).contains(&rho), "{day}: {rho}");
+    }
 }
 
-/// SC-001, SC-002, SC-003; 040 US1/AC1: over 14 days the climatology and the median ensemble beat
-/// the reference, the 80 % bands hold between 65 % and 95 % of prices, the reference's
-/// relative scores are exactly 1, and the board takes under a second.
+/// 044 US1: prices that never move are forecast as they are, without a spread.
 #[test]
-fn sc_001_to_003_the_ladder_on_the_demo() {
-    let r = replay("2025-10-02");
+fn constant_prices_are_forecast_exactly() {
+    use flexpool_forecast::probcast::{Day, Forecaster, Levels, Series, jiff};
+    let day = Day::berlin(jiff::civil::date(2026, 6, 30)).unwrap();
+    let mut first = day.clone();
+    for _ in 0..28 {
+        first = first.previous().unwrap();
+    }
+    let values = vec![42.0; 28 * 96];
+    let history = Series::new(first.start(), 15, &values).unwrap();
+    let q = flexpool_forecast::Ridge
+        .forecast(history, &day, &Levels::deciles())
+        .unwrap();
+    assert!(q.values().iter().all(|v| (v - 42.0).abs() < 1e-9));
+    // One unknown quarter hour yesterday, and there is no forecast rather than a guess.
+    let mut gap = values;
+    gap[27 * 96 + 40] = f64::NAN;
+    let history = Series::new(first.start(), 15, &gap).unwrap();
+    assert!(
+        flexpool_forecast::Ridge
+            .forecast(history, &day, &Levels::deciles())
+            .is_err()
+    );
+}
+
+/// SC-001, SC-002, SC-003; 040 US1/AC1; 044 US3: over 14 days the climatology, the ridge and the
+/// ensemble beat the reference, the 80 % bands hold, the reference's relative scores are exactly 1,
+/// and the board says which differences are real.
+#[test]
+fn sc_001_to_003_the_board_on_the_demo() {
+    let r = replay_with("2025-10-02", 60);
     let rules = RuleBook::bundled().unwrap();
     let started = std::time::Instant::now();
     let now = datetime!(2025-10-01 08:00 UTC);
-    let base = baselines();
-    let mut models: Vec<&dyn Forecaster> = base.iter().map(|m| m as &dyn Forecaster).collect();
-    let ensemble = Ensemble::new(models.clone());
-    models.push(&ensemble);
-    let ladder = Ladder::compute(r.series(), &rules, now, 14, &models);
+    let board = Board::compute(r.series(), &rules, now, 14, &Models::new(&[]));
     let elapsed = started.elapsed();
-    assert_eq!(ladder.days.len(), 14);
-    assert_eq!(ladder.cutoff_minutes, 30);
-    assert!(ladder.protocol.contains("offline"));
+    assert_eq!(board.days.len(), 14);
     assert_eq!(
-        *ladder.days.last().unwrap(),
+        *board.days.last().unwrap(),
         date!(2025 - 10 - 01),
         "the newest day with known prices"
     );
-    for row in &ladder.rows {
+    for row in &board.rows {
+        let rel = row.rel_mae.unwrap();
+        let elo = row.elo.unwrap();
         eprintln!(
-            "{:<11} relMAE {:.3} relRMSE {:.3} relWIS {:.3} mae {:6.2} bias {:+6.2} wis {:6.2} wink {:7.2} c80 {:.2} elo {:7.1} [{:7.1}, {:7.1}] races {}",
+            "{:<11} relMAE {:.3} [{:.3}, {:.3}] relWIS {:.3} p {:?} mcs {:.2} gap {:.3} mae {:6.2} bias {:+6.2} c80 {:.2} elo {:7.1}",
             row.model,
-            row.rel_mae.unwrap_or(f64::NAN),
-            row.rel_rmse.unwrap_or(f64::NAN),
-            row.rel_wis.unwrap_or(f64::NAN),
-            row.mae,
-            row.bias,
-            row.wis,
-            row.winkler80,
-            row.coverage80,
-            row.elo.as_ref().map_or(f64::NAN, |e| e.rating),
-            row.elo.as_ref().map_or(f64::NAN, |e| e.low),
-            row.elo.as_ref().map_or(f64::NAN, |e| e.high),
-            row.races,
+            rel.value,
+            rel.low,
+            rel.high,
+            row.rel_wis.unwrap().value,
+            row.p_value,
+            row.mcs.unwrap(),
+            row.calibration.unwrap(),
+            row.means.mae,
+            row.means.bias,
+            row.means.coverage80,
+            elo.elo,
         );
-        assert_eq!(row.days, 14, "{}", row.model);
-        assert_eq!(row.races, 14, "{}", row.model);
+        assert_eq!((row.scores.len(), elo.races), (14, 14), "{}", row.model);
+        assert!(rel.low <= rel.value && rel.value <= rel.high);
+        assert!(elo.low <= elo.elo + 1e-9 && elo.elo <= elo.high + 1e-9);
+        assert!(!elo.provisional);
         assert!(
-            (0.6..=0.97).contains(&row.coverage80),
+            (0.6..=0.97).contains(&row.means.coverage80),
             "{} covers {}",
             row.model,
-            row.coverage80
+            row.means.coverage80
         );
-        let elo = row.elo.as_ref().unwrap();
-        assert!(
-            elo.low <= elo.rating + 1e-9 && elo.rating <= elo.high + 1e-9,
-            "{}",
-            row.model
-        );
-        assert!(!elo.provisional);
     }
-    let get = |m: &str| ladder.rows.iter().find(|r| r.model == m).unwrap();
-    // The board is honest: on this replay the climatology and the ensemble beat the reference,
-    // the blend does not.
-    assert!(get("climatology").rel_mae.unwrap() < 1.0);
-    assert!(get("naive-day").rel_mae.unwrap() > 1.0);
-    let reference = get("naive-week");
+    let get = |m: &str| board.rows.iter().find(|r| r.model == m).unwrap();
+    for m in ["climatology", RIDGE, ENSEMBLE] {
+        assert!(get(m).rel_mae.unwrap().value < 1.0, "{m}");
+    }
+    assert!(get("naive-day").rel_mae.unwrap().value > 1.0);
+    let reference = get(REFERENCE.name());
     for v in [reference.rel_mae, reference.rel_rmse, reference.rel_wis] {
-        assert!(
-            (v.unwrap() - 1.0).abs() < 1e-12,
-            "the reference against itself"
-        );
+        assert!((v.unwrap().value - 1.0).abs() < 1e-12);
     }
+    assert_eq!(reference.p_value, None, "not tested against itself");
+    assert!(board.rows[0].best(), "the first row is in the best set");
     assert!(
-        get("ensemble").rel_mae.unwrap() < 1.0,
-        "the ensemble beats the reference"
-    );
-    assert!(
-        ladder
+        board
             .rows
             .windows(2)
-            .all(|w| w[0].rel_mae.unwrap() <= w[1].rel_mae.unwrap()),
+            .all(|w| w[0].rel_mae.unwrap().value <= w[1].rel_mae.unwrap().value),
         "ordered by relative MAE"
     );
     assert!(elapsed < std::time::Duration::from_secs(5), "{elapsed:?}");
@@ -235,8 +245,8 @@ fn a_late_submission_is_never_scored() {
     let d = BusinessDay::new(date!(2025 - 09 - 30)).unwrap();
     let (gate, _) = rules.gate("da.gate", d.date()).unwrap();
     let (minutes, _) = rules.da_mtu(d.date()).unwrap();
-    let early = builtin(
-        Model::Blend,
+    let early = one(
+        "blend",
         &r.series().at(gate - time::Duration::hours(2)),
         &d,
         minutes,
@@ -252,20 +262,15 @@ fn a_late_submission_is_never_scored() {
         name: "late".into(),
         versions: vec![late],
     };
-    let reference = Model::NaiveWeek;
-    let ladder = Ladder::compute(
-        r.series(),
-        &rules,
-        now,
-        14,
-        &[&reference as &dyn Forecaster, &on_time, &after],
-    );
-    let get = |m: &str| ladder.rows.iter().find(|x| x.model == m).unwrap();
-    assert_eq!(get("on-time").days, 1);
+    let submitted = [on_time, after];
+    let board = Board::compute(r.series(), &rules, now, 14, &Models::new(&submitted));
+    let get = |m: &str| board.rows.iter().find(|x| x.model == m).unwrap();
+    assert_eq!(get("on-time").scores.len(), 1);
     assert!(!get("on-time").builtin);
-    assert_eq!(get("late").days, 0);
+    assert_eq!(get("on-time").mcs, None, "not scored on every day");
+    assert_eq!(get("late").scores.len(), 0);
     assert!(get("late").elo.is_none());
-    assert_eq!(ladder.rows.last().unwrap().model, "late", "unscored last");
+    assert_eq!(board.rows.last().unwrap().model, "late", "unscored last");
 }
 
 /// 040 FR-003: the ensemble is the quarter-hourly median of its members, decile by decile.
@@ -276,59 +281,59 @@ fn the_ensemble_is_the_median_of_its_members() {
     let view = r.series().at(datetime!(2025-10-01 08:00 UTC));
     let members: Vec<_> = Model::ALL
         .iter()
-        .map(|m| builtin(*m, &view, &d, 15).unwrap())
+        .map(|m| one(m.name(), &view, &d, 15).unwrap())
         .collect();
-    let e = median_of(&members).unwrap();
-    assert_eq!(e.model, "ensemble");
+    let e = one(ENSEMBLE, &view, &d, 15).unwrap();
+    assert_eq!(e.model, ENSEMBLE);
     for (t, i) in e.intervals.iter().enumerate() {
-        let mut xs: Vec<f64> = members.iter().map(|m| m.intervals[t].q[MEDIAN]).collect();
-        xs.sort_by(f64::total_cmp);
-        assert!(
-            (i.q[MEDIAN] - 0.5 * (xs[1] + xs[2])).abs() < 1e-9,
-            "four members: mean of the middle two"
-        );
-        assert!(i.q.windows(2).all(|w| w[0] <= w[1]));
+        for k in 0..LEVELS.len() {
+            let mut xs: Vec<f64> = members.iter().map(|m| m.intervals[t].q[k]).collect();
+            xs.sort_by(f64::total_cmp);
+            assert!(
+                (i.q[k] - xs[2]).abs() < 1e-9,
+                "five members: the middle one"
+            );
+        }
     }
-    assert!(
-        median_of(&members[..1]).is_none(),
-        "one member is no ensemble"
-    );
-    let climatology = builtin(Model::Climatology, &view, &d, 15).unwrap();
-    assert_eq!(climatology.intervals.len(), 96);
-    assert!(
-        climatology
-            .intervals
-            .iter()
-            .all(|i| i.q.windows(2).all(|w| w[0] <= w[1]))
+    // A submission issued in time joins; one issued later does not exist yet.
+    let mut high = members[0].clone();
+    for i in &mut high.intervals {
+        i.q = [1000.0; 9];
+    }
+    let with = |issued_at| {
+        let submitted = [Submitted {
+            name: "high".into(),
+            versions: vec![Forecast {
+                issued_at,
+                ..high.clone()
+            }],
+        }];
+        Models::new(&submitted)
+            .forecast(ENSEMBLE, &view, &d, 15)
+            .unwrap()
+    };
+    assert_ne!(with(view.instant()).intervals, e.intervals);
+    assert_eq!(
+        with(view.instant() + time::Duration::seconds(1)).intervals,
+        e.intervals
     );
 }
 
 #[test]
-fn a_score_counts_coverage_and_median_error() {
-    let q = [0.0, 2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 17.5, 20.0];
-    let f = flexpool_forecast::Forecast {
+fn a_forecast_with_decreasing_deciles_is_not_scored() {
+    let interval = |q| Interval {
+        start: datetime!(2025-10-01 22:00 UTC),
+        q,
+    };
+    let f = |q| Forecast {
         day: date!(2025 - 10 - 02),
         model: "x".into(),
         issued_at: datetime!(2025-10-01 08:00 UTC),
         minutes: 60,
-        intervals: vec![
-            flexpool_forecast::Interval {
-                start: datetime!(2025-10-01 22:00 UTC),
-                q,
-            },
-            flexpool_forecast::Interval {
-                start: datetime!(2025-10-01 23:00 UTC),
-                q,
-            },
-        ],
+        intervals: vec![interval(q)],
     };
-    let s = score(&f, &|t| Some(if t.hour() == 22 { 12.0 } else { 30.0 })).unwrap();
-    assert_eq!((s.n, s.covered80), (2, 1));
-    assert!((s.mae() - 11.0).abs() < 1e-12);
-    assert!(
-        (s.err - (-2.0 - 20.0)).abs() < 1e-12,
-        "too low: negative bias"
-    );
-    assert!((s.winkler80 - (20.0 + 20.0 + 10.0 * 10.0)).abs() < 1e-12);
-    assert_eq!(LEVELS.len(), 9);
+    let mut q = LEVELS;
+    assert!(f(q).quantiles().is_ok());
+    q[3] = 0.0;
+    assert!(f(q).quantiles().is_err());
 }

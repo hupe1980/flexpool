@@ -1,6 +1,9 @@
 +++
 title = "Agenten und MCP"
-description = "flexpools Model-Context-Protocol-Endpunkt: dreiundzwanzig nur lesende Werkzeuge, in der API-Beschreibung deklariert, die die Fragen der Leitwarte beantworten und nie handeln, anbieten oder ein Gerät steuern."
+description = "Dreiundzwanzig nur lesende MCP-Werkzeuge, die die Fragen der Leitwarte beantworten und nie handeln, anbieten oder ein Gerät steuern."
+
+[extra]
+seo_title = "MCP-Server für die Leitwarte, nur lesend · flexpool"
 +++
 
 Ein KI-Assistent kann die Fragen einer Bedienerin über flexpool beantworten, etwa „welche

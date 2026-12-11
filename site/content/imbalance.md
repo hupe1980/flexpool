@@ -1,6 +1,9 @@
 +++
 title = "Imbalance"
-description = "The deviation before the quarter ends: the running quarter projected from live values, the next hour from the batteries that do not follow, and what to trade back."
+description = "The deviation before the quarter hour ends: the running quarter from live values, the next hour, and what to trade back."
+
+[extra]
+seo_title = "Imbalance before the quarter ends · flexpool"
 +++
 
 A deviation found when its quarter has ended is already settled at the imbalance price. flexpool

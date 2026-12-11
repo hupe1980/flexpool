@@ -1,6 +1,9 @@
 +++
 title = "Trading controls"
-description = "Every control between plan and market in one place, with the values the checks use right now, gaps first, a fingerprint recorded with each release, and a Markdown document for REMIT Art. 5a control documentation."
+description = "Every control between plan and market with the values in force, gaps first, as a document for REMIT Art. 5a."
+
+[extra]
+seo_title = "Algorithmic trading controls for REMIT · flexpool"
 +++
 
 Every control between plan and market, with the values its checks use now.

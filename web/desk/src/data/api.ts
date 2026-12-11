@@ -8,6 +8,7 @@ import type {
   AssetTelemetryView,
   BacktestView,
   BalancingReplayView,
+  BoardView,
   BookView,
   ClockView,
   ConnectionsView,
@@ -26,7 +27,6 @@ import type {
   HaltView,
   HandoverView,
   Health,
-  LadderView,
   PlanView,
   PortfolioView,
   RecordView,
@@ -130,7 +130,7 @@ export const api = {
     call<ForecastView>(
       `/api/v1/forecasts/day-ahead?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}`,
     ),
-  ladder: () => call<LadderView>("/api/v1/forecasts/day-ahead/ladder"),
+  board: () => call<BoardView>("/api/v1/forecasts/day-ahead/board"),
   book: (day: string, model: string, risk: string) =>
     call<BookView>(
       `/api/v1/book/day-ahead?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}&risk=${encodeURIComponent(risk)}`,

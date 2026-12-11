@@ -2689,6 +2689,7 @@ mod forecast_api {
             "naive-day",
             "blend",
             "climatology",
+            "ridge",
             "ensemble",
         ] {
             assert!(models.iter().any(|x| x == m), "{m}");
@@ -2702,27 +2703,26 @@ mod forecast_api {
         )
         .await;
         assert_eq!(s, 404);
-        let l = get_json(d.addr, "/api/v1/forecasts/day-ahead/ladder").await;
+        let l = get_json(d.addr, "/api/v1/forecasts/day-ahead/board").await;
         assert_eq!(l["reference"], "naive-week");
         assert_eq!(l["cutoff_minutes"], 30);
         assert!(l["protocol"].as_str().unwrap().contains("run offline"));
         let rows = l["rows"].as_array().unwrap();
-        assert_eq!(rows.len(), 5, "four baselines and the ensemble");
+        assert_eq!(rows.len(), 6, "five built-in models and the ensemble");
         for r in rows {
             assert_eq!(r["days"], 14, "{r}");
-            for k in [
-                "rel_mae",
-                "rel_rmse",
-                "rel_wis",
-                "mae",
-                "rmse",
-                "bias",
-                "wis",
-                "winkler80",
-                "coverage80",
-            ] {
-                assert!(r[k].is_number(), "{k}: {r}");
+            for k in ["mae", "rmse", "bias", "wis", "winkler80", "coverage80"] {
+                assert!(r["scores"][k].is_number(), "{k}: {r}");
+                assert!(r["daily"][0][k].is_number(), "{k}: {r}");
             }
+            for k in ["rel_mae", "rel_rmse", "rel_wis"] {
+                let v = &r[k];
+                assert!(
+                    num(&v["low"]) <= num(&v["value"]) && num(&v["value"]) <= num(&v["high"]),
+                    "{k}: {v}"
+                );
+            }
+            assert!(r["mcs"].is_number() && r["calibration"].is_number(), "{r}");
             let elo = &r["elo"];
             assert!(
                 num(&elo["low"]) <= num(&elo["rating"]) && num(&elo["rating"]) <= num(&elo["high"]),
@@ -2730,11 +2730,17 @@ mod forecast_api {
             );
         }
         assert!(
-            num(&rows[0]["rel_mae"]) < 1.0,
+            num(&rows[0]["rel_mae"]["value"]) < 1.0,
             "the best beats the reference"
         );
         let reference = rows.iter().find(|r| r["model"] == "naive-week").unwrap();
-        assert_eq!(num(&reference["rel_mae"]), 1.0);
+        assert_eq!(num(&reference["rel_mae"]["value"]), 1.0);
+        assert!(reference["p_value"].is_null(), "not tested against itself");
+        // 044-real-price-forecasts/SR-005: the best are a set, read off the confidence set.
+        assert_eq!(rows[0]["best"], true);
+        for r in rows {
+            assert_eq!(r["best"].as_bool().unwrap(), num(&r["mcs"]) >= 0.1, "{r}");
+        }
         // After the cut-off the built-in shown is the one made at the cut-off: the one the board scores.
         advance(d.addr, 2).await;
         let after = get_json(d.addr, "/api/v1/forecasts/day-ahead").await;
@@ -2750,6 +2756,9 @@ mod forecast_api {
     async fn sr_001_submissions_are_timed_by_the_server_and_late_ones_never_scored() {
         let d = start(proxied()).await;
         let q = blend_shifted(d.addr, 2.0).await;
+        // Read first, so a board kept from before the submission would show (044 SR-004).
+        let before = get_json(d.addr, "/api/v1/forecasts/day-ahead/board").await;
+        assert_eq!(before["rows"].as_array().unwrap().len(), 6);
         let (s, text) = submit(d.addr, "ext-early", "alice", q.clone()).await;
         assert_eq!(s, 200, "{text}");
         let v = json_body(&text);
@@ -2767,7 +2776,7 @@ mod forecast_api {
         let late = json_body(&text);
         assert_eq!(late["late"], true, "the request's issued_at is ignored");
         assert_ne!(late["issued_at"], "2025-09-01T00:00:00Z");
-        let l = get_json(d.addr, "/api/v1/forecasts/day-ahead/ladder").await;
+        let l = get_json(d.addr, "/api/v1/forecasts/day-ahead/board").await;
         let row = |m: &str| {
             l["rows"]
                 .as_array()
@@ -2784,7 +2793,7 @@ mod forecast_api {
             "a late forecast is never scored"
         );
         assert!(
-            row("blend")["scores"]
+            row("blend")["daily"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -2931,7 +2940,7 @@ mod forecast_api {
         .await;
         for path in [
             "/api/v1/forecasts/day-ahead",
-            "/api/v1/forecasts/day-ahead/ladder",
+            "/api/v1/forecasts/day-ahead/board",
         ] {
             let (s, text) = send(d.addr, "GET", path, None, &[]).await;
             assert_eq!(s, 401, "{path}");
@@ -3182,7 +3191,7 @@ mod plan_api {
         assert_eq!(b["days"].as_array().unwrap().len(), 14);
         // 040 US3: every model's bids over the same days, best capture first.
         let models = b["models"].as_array().unwrap();
-        assert_eq!(models.len(), 5, "{b}");
+        assert_eq!(models.len(), 6, "{b}");
         let perfect = num(&models[0]["perfect"]);
         for m in models {
             assert_eq!(m["days"].as_array().unwrap().len(), 14, "{m}");

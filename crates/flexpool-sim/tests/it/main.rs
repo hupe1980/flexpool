@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use flexpool_core::{BusinessDay, EurPerMwh};
 use flexpool_rules::RuleBook;
-use flexpool_sim::import::day_ahead_csv;
+use flexpool_sim::import::{DayPrices, ImportProblem, PriceFile, SDAC, to_csv};
 use flexpool_sim::{EventKind, Replay, Scenario, Series};
 use rust_decimal::Decimal;
 use time::macros::{date, datetime};
@@ -210,6 +210,20 @@ fn scenario_problems_are_all_reported() {
 
 // ── market-replay/SR-002: strict import ─────────────────────────────────────────────────
 
+const LIMITS: (&str, &str) = ("-500", "4000");
+
+/// One day of a file, as the replay takes it.
+fn taken(
+    file: Result<PriceFile, Vec<ImportProblem>>,
+    minutes: u16,
+    (lo, hi): (&str, &str),
+) -> Result<DayPrices, Vec<ImportProblem>> {
+    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
+    let file = file?;
+    file.day(&day, minutes, (eur(lo), eur(hi)))?
+        .ok_or_else(|| file.without(&day, minutes))
+}
+
 fn csv_day(skip: Option<usize>, override_price: Option<(usize, &str)>) -> String {
     let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
     let mut out = String::from("start_utc,price_eur_mwh\n");
@@ -233,19 +247,12 @@ fn csv_day(skip: Option<usize>, override_price: Option<(usize, &str)>) -> String
 /// market-replay/SR-002: a missing quarter is refused, naming it.
 #[test]
 fn sr_002_a_missing_quarter_is_refused_naming_it() {
-    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
-    let problems = day_ahead_csv(
-        &csv_day(Some(40), None),
-        &day,
-        15,
-        (eur("-500"), eur("4000")),
-    )
-    .unwrap_err();
+    let problems = taken(PriceFile::csv(&csv_day(Some(40), None)), 15, LIMITS).unwrap_err();
     assert_eq!(problems.len(), 1);
     assert!(
         problems[0]
             .message
-            .contains("missing interval 2025-10-02 8:00:00.0 +00:00:00"),
+            .contains("missing interval 2025-10-02T08:00:00Z of 2025-10-02"),
         "{problems:?}"
     );
 }
@@ -253,34 +260,132 @@ fn sr_002_a_missing_quarter_is_refused_naming_it() {
 /// market-replay/SR-002: out-of-limit and unparseable values are refused with lines.
 #[test]
 fn sr_002_out_of_limit_and_garbage_values_are_refused_with_lines() {
-    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
-    let problems = day_ahead_csv(
-        &csv_day(None, Some((3, "5000"))),
-        &day,
-        15,
-        (eur("-500"), eur("4000")),
-    )
-    .unwrap_err();
-    assert_eq!(problems[0].line, 5);
+    let refused = |text: &str| taken(PriceFile::csv(text), 15, LIMITS).unwrap_err();
+    let problems = refused(&csv_day(None, Some((3, "5000"))));
+    assert_eq!(problems[0].line, Some(5));
     assert!(
         problems[0].message.contains("outside the limits"),
         "{problems:?}"
     );
-    let mut dup = csv_day(None, Some((3, "abc")));
-    dup.push_str("2025-10-01T22:00:00Z,1\n");
-    let problems = day_ahead_csv(&dup, &day, 15, (eur("-500"), eur("4000"))).unwrap_err();
-    // The unparseable row also leaves its quarter missing: three problems, each reported.
-    assert_eq!(problems.len(), 3, "{problems:?}");
-    assert!(
-        problems
-            .iter()
-            .any(|p| p.line == 5 && p.message.contains("not a decimal"))
+    let problems = refused(&csv_day(None, Some((3, "abc"))));
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(
+        problems[0].to_string(),
+        "line 5: \"abc\" is not a decimal price"
     );
-    assert!(problems.iter().any(|p| p.message.contains("duplicate")));
+    let mut dup = csv_day(Some(95), None);
+    dup.push_str("2025-10-01T22:00:00Z,1\n2025-10-02T21:50:00Z,1\n");
+    let problems: Vec<String> = refused(&dup).iter().map(ToString::to_string).collect();
+    assert_eq!(
+        problems,
+        [
+            "line 97: duplicate interval 2025-10-01T22:00:00Z",
+            "line 98: 2025-10-02T21:50:00Z is not a 15-minute interval of 2025-10-02",
+            "missing interval 2025-10-02T21:45:00Z of 2025-10-02",
+        ]
+    );
+    // A file of other days says which it holds.
+    let other = "start_utc,price_eur_mwh\n2025-10-03T22:00:00Z,1\n";
+    assert_eq!(
+        refused(other)[0].to_string(),
+        "no prices for 2025-10-02; the file holds 2025-10-04"
+    );
+}
+
+/// The strict CSV of `days` consecutive days up to and including `last`, each at its own rules'
+/// market time unit: 100 plus the day of the month, plus the hour.
+fn many_days(last: time::Date, days: i64) -> String {
+    let rules = RuleBook::bundled().unwrap();
+    let mut rows = Vec::new();
+    for back in (0..days).rev() {
+        let date = last - time::Duration::days(back);
+        let d = BusinessDay::new(date).unwrap();
+        let step = time::Duration::minutes(i64::from(rules.da_mtu(date).unwrap().0));
+        let mut t = d.start();
+        while t < d.end() {
+            rows.push((t, eur(&format!("{}.5", 100 + u32::from(date.day())))));
+            t += step;
+        }
+    }
+    to_csv(&rows)
+}
+
+fn replay_file(text: &str) -> Result<Replay, flexpool_sim::replay::ReplayError> {
+    let scenario =
+        "name = \"f\"\nday = \"2025-10-02\"\n[market]\nsource = \"file\"\nfile = \"d.csv\"\n";
+    Replay::new(
+        Scenario::parse(scenario).unwrap(),
+        RuleBook::bundled().unwrap(),
+        Some(text),
+    )
+}
+
+/// 044 US2: the days before the replayed one are its history, each under its own rules (hourly
+/// until 2025-09-30) and known from its own publication; at most 60 of them.
+#[test]
+fn the_days_before_are_the_history() {
+    let r = replay_file(&many_days(date!(2025 - 10 - 02), 31)).unwrap();
+    assert_eq!(r.history_days(), 30);
+    let at = |t| r.series().at(t);
+    let d = BusinessDay::new(date!(2025 - 10 - 01)).unwrap();
+    let published = datetime!(2025-09-30 12:00 UTC);
+    assert_eq!(at(published).range(d.start(), d.end()).len(), 96);
+    let before = at(datetime!(2025-09-30 08:00 UTC));
     assert!(
-        problems
-            .iter()
-            .any(|p| p.message.contains("missing interval"))
+        before.range(d.start(), d.end()).is_empty(),
+        "not known before its own publication"
+    );
+    let hourly = BusinessDay::new(date!(2025 - 09 - 30)).unwrap();
+    assert_eq!(before.range(hourly.start(), hourly.end()).len(), 24);
+    let long = replay_file(&many_days(date!(2025 - 10 - 02), 70)).unwrap();
+    assert_eq!(long.history_days(), 60);
+    // An absent day ends the history.
+    let text = many_days(date!(2025 - 10 - 02), 31);
+    let gone = BusinessDay::new(date!(2025 - 09 - 20)).unwrap();
+    let without: String = text
+        .lines()
+        .filter(|l| {
+            let t = time::OffsetDateTime::parse(
+                l.split(',').next().unwrap(),
+                &time::format_description::well_known::Rfc3339,
+            );
+            !t.is_ok_and(|t| t >= gone.start() && t < gone.end())
+        })
+        .map(|l| format!("{l}\n"))
+        .collect();
+    assert_eq!(replay_file(&without).unwrap().history_days(), 11);
+}
+
+/// 044-real-price-forecasts/SR-002: an earlier day that is there in part is refused, naming the
+/// interval: no history with a hole in it.
+#[test]
+fn sr_002_a_partial_earlier_day_is_refused() {
+    let text = many_days(date!(2025 - 10 - 02), 10);
+    let holed = text.replace("2025-09-25T10:00:00Z,125.5\n", "");
+    assert_ne!(text, holed);
+    let e = replay_file(&holed).unwrap_err().to_string();
+    assert_eq!(
+        e,
+        "data file: missing interval 2025-09-25T10:00:00Z of 2025-09-25"
+    );
+}
+
+/// 044-real-price-forecasts/SR-001: a file's days after the replayed one are never in any view.
+#[test]
+fn sr_001_later_days_of_a_file_are_never_read() {
+    let r = replay_file(&many_days(date!(2025 - 10 - 05), 13)).unwrap();
+    assert_eq!(r.history_days(), 9);
+    let end = r.business_day().end();
+    let ever = r.series().at(datetime!(2030-01-01 00:00 UTC));
+    assert!(
+        ever.range(end, end + time::Duration::days(30)).is_empty(),
+        "no price after the replayed day"
+    );
+    assert_eq!(
+        r.run_to_end(),
+        replay_file(&many_days(date!(2025 - 10 - 02), 10))
+            .unwrap()
+            .run_to_end()
     );
 }
 
@@ -578,15 +683,7 @@ fn a44(gap: bool) -> String {
 /// 041-entsoe-prices/SR-003: SDAC (sequence 1) is taken by default, alone.
 #[test]
 fn a44_sdac_is_the_default_and_carries_a03_repeats() {
-    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
-    let rows = flexpool_sim::import::day_ahead_a44(
-        &a44(false),
-        &day,
-        15,
-        (eur("-500"), eur("4000")),
-        flexpool_sim::import::SDAC,
-    )
-    .unwrap();
+    let rows = taken(PriceFile::a44(&a44(false), SDAC), 15, LIMITS).unwrap();
     assert_eq!(rows.len(), 96);
     assert_eq!(rows[0], (datetime!(2025-10-01 22:00 UTC), eur("81.25")));
     // Positions 11 and 12 were omitted: A03 carries position 10's price, exactly.
@@ -597,26 +694,19 @@ fn a44_sdac_is_the_default_and_carries_a03_repeats() {
 /// 041-entsoe-prices/SR-003: the second auction alone; a missing auction names what the document holds.
 #[test]
 fn a44_sequence_two_is_the_second_auction_never_merged() {
-    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
-    let rows =
-        flexpool_sim::import::day_ahead_a44(&a44(false), &day, 15, (eur("-500"), eur("4000")), 2)
-            .unwrap();
+    let rows = taken(PriceFile::a44(&a44(false), 2), 15, LIMITS).unwrap();
     assert_eq!(rows.len(), 96);
     assert_eq!(rows[0].1, eur("91.25"));
     // An auction the document does not hold names what it does hold.
-    let problems =
-        flexpool_sim::import::day_ahead_a44(&a44(false), &day, 15, (eur("-500"), eur("4000")), 3)
-            .unwrap_err();
+    let problems = taken(PriceFile::a44(&a44(false), 3), 15, LIMITS).unwrap_err();
     assert!(
         problems[0]
             .message
-            .contains("no series of sequence 3 at 15 minutes; the document holds sequence 1 at PT15M, sequence 2 at PT15M"),
+            .contains("no series of sequence 3 at 15 minutes for 2025-10-02; the document holds sequence 1 at PT15M, sequence 2 at PT15M"),
         "{problems:?}"
     );
     // At the wrong market time unit (an hourly day) nothing is taken either.
-    let problems =
-        flexpool_sim::import::day_ahead_a44(&a44(false), &day, 60, (eur("-500"), eur("4000")), 1)
-            .unwrap_err();
+    let problems = taken(PriceFile::a44(&a44(false), 1), 60, LIMITS).unwrap_err();
     assert!(
         problems[0].message.contains("at 60 minutes"),
         "{problems:?}"
@@ -626,19 +716,11 @@ fn a44_sequence_two_is_the_second_auction_never_merged() {
 /// 041-entsoe-prices/SR-002: every check of the strict CSV, problems named by interval.
 #[test]
 fn a44_a_missing_quarter_and_a_price_over_the_limit_are_refused() {
-    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
-    let problems = flexpool_sim::import::day_ahead_a44(
-        &a44(true),
-        &day,
-        15,
-        (eur("-500"), eur("95")),
-        flexpool_sim::import::SDAC,
-    )
-    .unwrap_err();
+    let problems = taken(PriceFile::a44(&a44(true), SDAC), 15, ("-500", "95")).unwrap_err();
     assert!(
         problems
             .iter()
-            .any(|p| p.message.contains("missing interval 2025-10-02 21:45")),
+            .any(|p| p.message.contains("missing interval 2025-10-02T21:45:00Z")),
         "{problems:?}"
     );
     assert!(
@@ -648,7 +730,7 @@ fn a44_a_missing_quarter_and_a_price_over_the_limit_are_refused() {
         "{problems:?}"
     );
     assert!(
-        problems.iter().all(|p| p.line == 0),
+        problems.iter().all(|p| p.line.is_none()),
         "no line of an intermediate CSV: {problems:?}"
     );
 }
@@ -656,8 +738,6 @@ fn a44_a_missing_quarter_and_a_price_over_the_limit_are_refused() {
 /// 041-entsoe-prices/SR-001, 041-entsoe-prices/SR-002: a DOCTYPE, a CSV and an acknowledgement are refused with the reason.
 #[test]
 fn a44_acknowledgements_and_garbage_are_refused_with_the_reason() {
-    let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
-    let limits = (eur("-500"), eur("4000"));
     let ack = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
         <Acknowledgement_MarketDocument xmlns=\"urn:iec62325.351:tc57wg16:451-1:acknowledgementdocument:7:0\">\
         <mRID>x</mRID><createdDateTime>2025-10-01T11:00:00Z</createdDateTime>\
@@ -668,21 +748,19 @@ fn a44_acknowledgements_and_garbage_are_refused_with_the_reason() {
         <received_MarketDocument.createdDateTime>2025-10-01T11:00:00Z</received_MarketDocument.createdDateTime>\
         <Reason><code>999</code><text>No matching data found for Data item Day-ahead Prices [12.1.D]</text></Reason>\
         </Acknowledgement_MarketDocument>";
-    let problems = flexpool_sim::import::day_ahead_a44(ack, &day, 15, limits, 1).unwrap_err();
+    let problems = taken(PriceFile::a44(ack, 1), 15, LIMITS).unwrap_err();
     assert!(
         problems[0].message.contains("No matching data"),
         "{problems:?}"
     );
-    let problems =
-        flexpool_sim::import::day_ahead_a44("start_utc,price_eur_mwh\n", &day, 15, limits, 1)
-            .unwrap_err();
+    let problems = taken(PriceFile::a44("start_utc,price_eur_mwh\n", 1), 15, LIMITS).unwrap_err();
     assert!(
         problems[0].message.starts_with("not an A44 price document"),
         "{problems:?}"
     );
     // A DOCTYPE (and with it any entity expansion) is refused by the reader.
     let bomb = "<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY a \"aaaa\">]><x>&a;</x>";
-    let problems = flexpool_sim::import::day_ahead_a44(bomb, &day, 15, limits, 1).unwrap_err();
+    let problems = taken(PriceFile::a44(bomb, 1), 15, LIMITS).unwrap_err();
     assert!(
         problems[0].message.starts_with("not an A44 price document"),
         "{problems:?}"

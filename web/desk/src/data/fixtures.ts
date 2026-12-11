@@ -6,6 +6,7 @@ import assetTelemetry from "../../fixtures/asset-telemetry.json";
 import assets from "../../fixtures/assets.json";
 import backtest from "../../fixtures/backtest.json";
 import balancingReplay from "../../fixtures/balancing-replay.json";
+import board from "../../fixtures/board.json";
 import book from "../../fixtures/book.json";
 import clock from "../../fixtures/clock.json";
 import connections from "../../fixtures/connections.json";
@@ -22,7 +23,6 @@ import forecast from "../../fixtures/forecast.json";
 import halt from "../../fixtures/halt.json";
 import handover from "../../fixtures/handover.json";
 import health from "../../fixtures/healthz.json";
-import ladder from "../../fixtures/ladder.json";
 import plan from "../../fixtures/plan.json";
 import portfolio from "../../fixtures/portfolio.json";
 import pqGroups from "../../fixtures/pq-groups.json";
@@ -51,7 +51,7 @@ const recorded: Record<string, unknown> = {
   "/api/v1/handover": handover,
   "/api/v1/deliveries": deliveries,
   "/api/v1/forecasts/day-ahead": forecast,
-  "/api/v1/forecasts/day-ahead/ladder": ladder,
+  "/api/v1/forecasts/day-ahead/board": board,
   "/api/v1/plan/day-ahead": plan,
   "/api/v1/plan/day-ahead/backtest": backtest,
   "/api/v1/book/day-ahead": book,

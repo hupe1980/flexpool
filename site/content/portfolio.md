@@ -1,6 +1,9 @@
 +++
 title = "Portfolio"
-description = "The pool as code: owners, pools, reserve groups, technical units and assets in a TOML file and a CSV."
+description = "Owners, pools, reserve groups, technical units and assets in one TOML file and one CSV, checked line by line."
+
+[extra]
+seo_title = "Battery and flexibility portfolio as code · flexpool"
 +++
 
 The portfolio is two files in one directory, kept in version control next to the rules:

@@ -1,6 +1,9 @@
 +++
 title = "Meldungen"
-description = "Eine Alarmphilosophie als Regeln (ISA-18.2 / EEMUA 191): eine Meldung je Ursache, Quittieren und Zurückstellen in einem fälschungssicheren Journal, die Schichtübergabe und Paging über signierte CloudEvents."
+description = "Eine Meldung je Ursache nach ISA-18.2 und EEMUA 191, quittiert in einem fälschungssicheren Journal, mit Schichtübergabe und signiertem Paging."
+
+[extra]
+seo_title = "Alarmmanagement nach ISA-18.2 · flexpool"
 +++
 
 Eine Meldung in flexpool ist etwas, worauf jemand handeln muss. Jede Meldungsart sagt, was passiert

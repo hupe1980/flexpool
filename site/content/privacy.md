@@ -1,6 +1,9 @@
 +++
 title = "Data protection and erasure"
-description = "Which of flexpool's data is personal, how every event declares it, and how an erasure in another system reaches flexpool and is confirmed truthfully."
+description = "Which data is personal, how every event declares it, and how an erasure in another system reaches flexpool and is confirmed truthfully."
+
+[extra]
+seo_title = "GDPR erasure across energy systems · flexpool"
 +++
 
 Most of flexpool's assets sit in homes: a battery in a cellar, a heat pump, a wallbox.

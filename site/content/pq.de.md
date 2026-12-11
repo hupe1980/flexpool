@@ -1,6 +1,9 @@
 +++
 title = "Präqualifikation"
-description = "Den Betriebstest des ÜNB für FCR und aFRR in der Sandbox proben: neun Phasen, bewertet nach den PQ-Bedingungen, der Doppelhöcker mit seinen Bändern, ein Nachweis, der aus dem Journal neu gerechnet wird, und das Portfolio gegen die KRITIS-Schwellenwerte."
+description = "Den Betriebstest des ÜNB für FCR und aFRR in der Sandbox proben, bewertet nach den PQ-Bedingungen, mit Nachweis aus dem Journal."
+
+[extra]
+seo_title = "FCR- und aFRR-Präqualifikation proben · flexpool"
 +++
 
 Bevor eine Regelreservegruppe FCR oder aFRR anbieten darf, sieht ihr der ÜNB bei einem Programm zu:

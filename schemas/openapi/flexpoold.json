@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT OR Apache-2.0"
     },
-    "version": "0.9.0"
+    "version": "0.10.0"
   },
   "paths": {
     "/api/v1/alarms": {
@@ -1575,13 +1575,13 @@
         }
       }
     },
-    "/api/v1/forecasts/day-ahead/ladder": {
+    "/api/v1/forecasts/day-ahead/board": {
       "get": {
         "tags": [
           "forecast"
         ],
-        "summary": "The forecast board, on EnergyBench's terms: every model (the baselines, the median ensemble and\nthe submitted ones) forecast each day at the cut-off, 30 minutes before the gate, and scored\nonce its prices are published.",
-        "operationId": "ladder",
+        "summary": "The forecast board, on EnergyBench's terms: every model (the built-ins, the median ensemble and\nthe submitted ones) forecast each day at the cut-off, 30 minutes before the gate, and scored\nonce its prices are published. Each relative score carries its 95 % interval, and `best` marks\nthe models these days cannot tell apart.",
+        "operationId": "board",
         "parameters": [
           {
             "name": "days",
@@ -1600,7 +1600,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LadderView"
+                  "$ref": "#/components/schemas/BoardView"
                 }
               }
             }
@@ -3935,6 +3935,167 @@
           }
         }
       },
+      "BoardRowView": {
+        "type": "object",
+        "description": "One model.",
+        "required": [
+          "model",
+          "builtin",
+          "days",
+          "best",
+          "daily"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Model."
+          },
+          "builtin": {
+            "type": "boolean",
+            "description": "Computed here: a built-in model or the ensemble."
+          },
+          "days": {
+            "type": "integer",
+            "description": "Days scored.",
+            "minimum": 0
+          },
+          "best": {
+            "type": "boolean",
+            "description": "In the 90 % model confidence set: these days cannot tell it from the most accurate model.\nWith more than one such model, none of them is the best."
+          },
+          "mcs": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Its model confidence set p-value on daily MAE (Hansen, Lunde & Nason 2011); absent for a\nmodel not scored on every day."
+          },
+          "p_value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Diebold–Mariano p-value of its daily MAE against the reference's; absent for the reference\nand with too few days."
+          },
+          "rel_mae": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RatioView",
+                "description": "Relative MAE."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rel_rmse": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RatioView",
+                "description": "Relative RMSE."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rel_wis": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RatioView",
+                "description": "Relative weighted interval score."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "calibration": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Mean gap between each decile's coverage and its level: 0 is perfectly calibrated."
+          },
+          "scores": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScoresView",
+                "description": "Mean scores; absent without a scored day."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "elo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EloView",
+                "description": "The rating; absent without a race."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayScoreView"
+            },
+            "description": "Per day, oldest first."
+          }
+        }
+      },
+      "BoardView": {
+        "type": "object",
+        "description": "`GET /api/v1/forecasts/day-ahead/board`.",
+        "required": [
+          "at",
+          "protocol",
+          "reference",
+          "cutoff_minutes",
+          "days",
+          "rows"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "As of (RFC 3339)."
+          },
+          "protocol": {
+            "type": "string",
+            "description": "The protocol: EnergyBench's, run offline on flexpool's prices."
+          },
+          "reference": {
+            "type": "string",
+            "description": "The reference model of the relative scores."
+          },
+          "cutoff_minutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Forecasts are taken this many minutes before the day-ahead gate."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Delivery days scored."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardRowView"
+            },
+            "description": "By relative MAE."
+          }
+        }
+      },
       "BookView": {
         "type": "object",
         "description": "The book of a day.",
@@ -4468,53 +4629,25 @@
         }
       },
       "DayScoreView": {
-        "type": "object",
-        "description": "One model on one day.",
-        "required": [
-          "day",
-          "mae",
-          "rmse",
-          "bias",
-          "wis",
-          "winkler80",
-          "coverage80"
-        ],
-        "properties": {
-          "day": {
-            "type": "string",
-            "description": "Delivery day."
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ScoresView",
+            "description": "Its scores."
           },
-          "mae": {
-            "type": "number",
-            "format": "double",
-            "description": "Mean absolute error of the median, €/MWh."
-          },
-          "rmse": {
-            "type": "number",
-            "format": "double",
-            "description": "Root mean squared error of the median, €/MWh."
-          },
-          "bias": {
-            "type": "number",
-            "format": "double",
-            "description": "Mean error of the median, €/MWh; positive when too high."
-          },
-          "wis": {
-            "type": "number",
-            "format": "double",
-            "description": "Mean weighted interval score, €/MWh."
-          },
-          "winkler80": {
-            "type": "number",
-            "format": "double",
-            "description": "Mean Winkler score of the 80 % interval, €/MWh."
-          },
-          "coverage80": {
-            "type": "number",
-            "format": "double",
-            "description": "Share inside the 80 % interval."
+          {
+            "type": "object",
+            "required": [
+              "day"
+            ],
+            "properties": {
+              "day": {
+                "type": "string",
+                "description": "Delivery day."
+              }
+            }
           }
-        }
+        ],
+        "description": "One model on one day."
       },
       "DeliveriesView": {
         "type": "object",
@@ -4797,6 +4930,7 @@
           "rating",
           "low",
           "high",
+          "races",
           "provisional"
         ],
         "properties": {
@@ -4808,12 +4942,17 @@
           "low": {
             "type": "number",
             "format": "double",
-            "description": "2.5th percentile of 200 refits on resampled days."
+            "description": "2.5th percentile of the refits on resampled days."
           },
           "high": {
             "type": "number",
             "format": "double",
             "description": "97.5th percentile."
+          },
+          "races": {
+            "type": "integer",
+            "description": "Races: days scored beside at least one other model.",
+            "minimum": 0
           },
           "provisional": {
             "type": "boolean",
@@ -6023,160 +6162,6 @@
           "clause": {
             "type": "string",
             "description": "The rule's clause."
-          }
-        }
-      },
-      "LadderRowView": {
-        "type": "object",
-        "description": "One model.",
-        "required": [
-          "model",
-          "builtin",
-          "days",
-          "races",
-          "mae",
-          "rmse",
-          "bias",
-          "wis",
-          "winkler80",
-          "coverage80",
-          "scores"
-        ],
-        "properties": {
-          "model": {
-            "type": "string",
-            "description": "Model."
-          },
-          "builtin": {
-            "type": "boolean",
-            "description": "A baseline or the ensemble, computed here."
-          },
-          "days": {
-            "type": "integer",
-            "description": "Days scored.",
-            "minimum": 0
-          },
-          "races": {
-            "type": "integer",
-            "description": "Races: days scored beside at least one other model.",
-            "minimum": 0
-          },
-          "rel_mae": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double",
-            "description": "Relative MAE: Σ|error| ÷ the reference's on the shared days; below 1 beats it."
-          },
-          "rel_rmse": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double",
-            "description": "Relative RMSE."
-          },
-          "rel_wis": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double",
-            "description": "Relative weighted interval score."
-          },
-          "mae": {
-            "type": "number",
-            "format": "double",
-            "description": "Mean absolute error of the median, €/MWh."
-          },
-          "rmse": {
-            "type": "number",
-            "format": "double",
-            "description": "Root mean squared error, €/MWh."
-          },
-          "bias": {
-            "type": "number",
-            "format": "double",
-            "description": "Mean error, €/MWh; positive when too high."
-          },
-          "wis": {
-            "type": "number",
-            "format": "double",
-            "description": "Mean weighted interval score over the deciles, €/MWh."
-          },
-          "winkler80": {
-            "type": "number",
-            "format": "double",
-            "description": "Mean Winkler score of the 80 % interval, €/MWh."
-          },
-          "coverage80": {
-            "type": "number",
-            "format": "double",
-            "description": "Share of prices inside the 80 % interval."
-          },
-          "elo": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/EloView",
-                "description": "The rating; absent without a race."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "scores": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DayScoreView"
-            },
-            "description": "Per day, oldest first."
-          }
-        }
-      },
-      "LadderView": {
-        "type": "object",
-        "description": "`GET /api/v1/forecasts/day-ahead/ladder`.",
-        "required": [
-          "at",
-          "protocol",
-          "reference",
-          "cutoff_minutes",
-          "days",
-          "rows"
-        ],
-        "properties": {
-          "at": {
-            "type": "string",
-            "description": "As of (RFC 3339)."
-          },
-          "protocol": {
-            "type": "string",
-            "description": "The protocol: EnergyBench's, run offline on flexpool's prices."
-          },
-          "reference": {
-            "type": "string",
-            "description": "The reference model of the relative scores."
-          },
-          "cutoff_minutes": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Forecasts are taken this many minutes before the day-ahead gate."
-          },
-          "days": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Delivery days scored."
-          },
-          "rows": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LadderRowView"
-            },
-            "description": "By relative MAE."
           }
         }
       },
@@ -7414,6 +7399,32 @@
             "type": "number",
             "format": "double",
             "description": "Share of the quarter covered by good values, 0–1."
+          }
+        }
+      },
+      "RatioView": {
+        "type": "object",
+        "description": "A ratio to the reference with its 95 % interval; below 1 beats the reference.",
+        "required": [
+          "value",
+          "low",
+          "high"
+        ],
+        "properties": {
+          "value": {
+            "type": "number",
+            "format": "double",
+            "description": "The ratio of the sums over the days both were scored."
+          },
+          "low": {
+            "type": "number",
+            "format": "double",
+            "description": "2.5th percentile over resampled days."
+          },
+          "high": {
+            "type": "number",
+            "format": "double",
+            "description": "97.5th percentile."
           }
         }
       },
@@ -8656,6 +8667,50 @@
           }
         }
       },
+      "ScoresView": {
+        "type": "object",
+        "description": "Mean scores over every price scored.",
+        "required": [
+          "mae",
+          "rmse",
+          "bias",
+          "wis",
+          "winkler80",
+          "coverage80"
+        ],
+        "properties": {
+          "mae": {
+            "type": "number",
+            "format": "double",
+            "description": "Mean absolute error of the median, €/MWh."
+          },
+          "rmse": {
+            "type": "number",
+            "format": "double",
+            "description": "Root mean squared error of the median, €/MWh."
+          },
+          "bias": {
+            "type": "number",
+            "format": "double",
+            "description": "Mean error of the median, €/MWh; positive when too high."
+          },
+          "wis": {
+            "type": "number",
+            "format": "double",
+            "description": "Mean weighted interval score over the deciles, €/MWh."
+          },
+          "winkler80": {
+            "type": "number",
+            "format": "double",
+            "description": "Mean Winkler score of the 80 % interval, €/MWh."
+          },
+          "coverage80": {
+            "type": "number",
+            "format": "double",
+            "description": "Share of prices inside the 80 % interval."
+          }
+        }
+      },
       "SeriesView": {
         "type": "object",
         "description": "The seconds for the chart: setpoint and actual reserve value of the group.",
@@ -9513,7 +9568,7 @@
     },
     {
       "name": "forecast",
-      "description": "Probabilistic day-ahead price forecasts (nine deciles): built-in baselines, the median ensemble, submitted models, and the board on EnergyBench's terms, run offline. Never ahead of the clock."
+      "description": "Probabilistic day-ahead price forecasts (nine deciles): the built-in models, the median ensemble, submitted models, and the board on EnergyBench's terms, run offline. Never ahead of the clock."
     },
     {
       "name": "plan",

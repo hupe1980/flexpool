@@ -1,6 +1,9 @@
 +++
 title = "Plan"
-description = "Von der Prognose zum Day-Ahead-Plan je Batteriepool: Szenarien, ein Optimierer mit Risikoregler, der Wasserwert hinter jedem Gebot und das Ergebnis gegen perfekte Voraussicht. Nur auf Papier."
+description = "Ein Day-Ahead-Plan je Batteriepool: Preisszenarien, ein Optimierer mit Risikoregler und der Wasserwert hinter jedem Gebot. Nur auf Papier."
+
+[extra]
+seo_title = "Day-Ahead-Optimierung für Batteriespeicher · flexpool"
 +++
 
 Die Prognose sagt, welche Preise zu erwarten sind. Der Plan sagt, was daraus folgt: für jeden
@@ -32,6 +35,7 @@ Planung auf der Prognose jedes Modells in den vergangenen zwei Wochen erzielt ha
 das aktuelle markiert. Eine Zeile zu wählen plant auf diesem Modell. Das ist die Wirkung der Prognose
 auf das Gebot, neben ihrem Fehler in der
 [Prognosetabelle](@/forecast.de.md#bewertet-nach-den-regeln-von-energybench).
+Ergebnisse auf echten Preisen stehen bei der [Prognose](@/forecast.de.md#auf-echten-preisen).
 
 ## Wie er entsteht
 

@@ -1,6 +1,9 @@
 +++
 title = "Buch"
-description = "Zwischen Plan und Markt: Vorhandelsprüfungen, die Freigabe mit Prüfsumme im Journal, der Kill-Switch, Positionen nach der Auktion und der Fahrplan. Nur auf Papier."
+description = "Zwischen Plan und Markt: Vorhandelsprüfungen, die Freigabe durch einen Menschen, der Kill-Switch, Positionen und der Fahrplan. Nur auf Papier."
+
+[extra]
+seo_title = "Vorhandelsprüfung, Freigabe und Kill-Switch · flexpool"
 +++
 
 Der Plan sagt, was gut zu tun wäre. Im Buch entscheidet ein Mensch: die Prüfungen, die Freigabe, der

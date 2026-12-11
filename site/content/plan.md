@@ -1,6 +1,9 @@
 +++
 title = "Plan"
-description = "From the forecast to a day-ahead plan per battery pool: scenarios, an optimiser with a risk knob, the water value behind every order, and the result against perfect foresight. Paper only."
+description = "A day-ahead plan per battery pool: price scenarios, an optimiser with a risk setting, and the water value behind every order. Paper only."
+
+[extra]
+seo_title = "Day-ahead battery storage optimisation · flexpool"
 +++
 
 The forecast says what prices to expect. The plan says what to do about it: for every battery pool,
@@ -29,6 +32,7 @@ forecast model by the bids it would have made: how much of perfect foresight the
 on each model's forecast over the past fortnight, best first, the current model marked. Choosing a
 row plans on that model. This is the forecast's effect on the bid, beside its error on the
 [forecast board](@/forecast.md#scored-on-energybench-s-terms).
+Results on real prices are on the [forecast page](@/forecast.md#on-real-prices).
 
 ## How it is made
 

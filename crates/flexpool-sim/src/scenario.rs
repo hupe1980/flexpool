@@ -48,7 +48,8 @@ pub enum MarketSource {
         history_days: u16,
     },
     /// A data file, relative to the scenario file: the strict CSV, or an ENTSO-E A44 document
-    /// (`.xml`) as downloaded from the Transparency Platform.
+    /// (`.xml`) as downloaded from the Transparency Platform. The days it holds before the
+    /// replayed one, without a gap and at most [`MAX_HISTORY_DAYS`], are its history.
     File {
         /// Path as written in the scenario.
         path: PathBuf,
@@ -519,7 +520,7 @@ impl Scenario {
                 (Some("file"), None, Some(_)) if m.history_days.is_some() => {
                     problems.push(problem(
                         "market.history_days",
-                        "applies to source = \"synthetic\" only; a data file holds one day",
+                        "applies to source = \"synthetic\" only; a file's history is the days it holds before the replayed one",
                     ));
                     None
                 }

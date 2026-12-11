@@ -1,6 +1,9 @@
 +++
 title = "Desk"
-description = "The operator's surface: Lage, Zeitstrahl, Plan, Buch, Flexibilität, Präqualifikation, Anlagen, Meldungen, Übergabe and Integrationen — calm by default, loud on exception, in German and English."
+description = "The operator's surface for forecast, plan, book, flexibility and alarms: calm by default, loud on exception, in German and English."
+
+[extra]
+seo_title = "Operator desk for a virtual power plant · flexpool"
 +++
 
 `flexpoold` serves the desk at `/` when `desk.dir` names a built desk — the container image does this
@@ -24,8 +27,8 @@ and how many assets are in those totals; assets without data are one click away.
 The replayed day on one time axis in Berlin time: the day-ahead prices as a step line, a dashed
 marker at every gate, the now line at the test clock. Before publication the chart says when prices
 will be known — flexpool never shows what was not yet known. The axis has 92 or 100 quarters on DST
-days without gap or overlap. Under the prices lies the [forecast](@/forecast.md) fan — the 80 % and
-50 % bands and the dashed median — drawn already before publication; after it, one sentence says how
+days without gap or overlap. Under the prices lies the [forecast](@/forecast.md) fan — the 80, 60,
+40 and 20 % intervals and the dashed median — drawn already before publication; after it, one sentence says how
 the forecast did.
 
 Under the prices, on the same axis and with the same cursor, lies one pool's **position**: what the
@@ -35,7 +38,7 @@ at the edge shows the part promised to the grid operator, so the plan's position
 what is left. Beneath, the planned state of charge between its 10 % and 90 % limits. Beside it the pool's *What if …* buttons, the same as in *Why?*: pressed, the
 variant is drawn dashed over the plan, a lane of bars shows variant minus plan, and one sentence
 names the quarter hour that changes most, the expected revenue and the worst 10 % (`?wi=`). A
-what-if is a question, never a plan. Below: the forecast quality of every model over the last 14 days (choose one there;
+what-if is a question, never a plan. Below: the forecast board, which compares every model over the last 14 days and says whether one is really better (choose one there;
 `?model=` in the URL), and the prices and quantiles as a table — for screen readers and for copying.
 
 ## Plan

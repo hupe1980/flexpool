@@ -1,6 +1,9 @@
 +++
 title = "Ereignisse"
-description = "Jedes CloudEvent, das flexpool sendet und empfängt: ein Katalog mit Schemas und Einstufungen, signierte Webhooks, Auswahl nach Vertrag, Deduplizierung und Trace-Kontext."
+description = "Jedes CloudEvent, das flexpool sendet und empfängt: Schemas, Einstufung, signierte Webhooks, Deduplizierung und Trace-Kontext."
+
+[extra]
+seo_title = "CloudEvents und signierte Webhooks · flexpool"
 +++
 
 flexpool spricht mit anderen Systemen über CloudEvents 1.0 im Structured Mode

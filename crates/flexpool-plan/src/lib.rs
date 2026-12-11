@@ -23,11 +23,14 @@ pub use lp::{
 };
 pub use orders::{Fill, Market, Order, Side, execute, orders};
 pub use reserve::{Bid, Capacity, Offer, Proposal, Tender, pay_as_bid, propose};
-pub use scenarios::{SCENARIOS, draw, inverse_normal, price_at};
+pub use scenarios::{SCENARIOS, draw};
 
 /// Why there is no plan.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PlanError {
+    /// The forecast cannot be drawn from.
+    #[error("the forecast cannot be planned on: {0}")]
+    Forecast(String),
     /// The solver did not report a solution.
     #[error("the optimiser found no solution: {0}")]
     Solver(String),

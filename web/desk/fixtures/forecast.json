@@ -396,5 +396,5 @@
       "q": [74.32, 78.9, 83.51, 90.33, 97.29, 99.77, 102.27, 104.04, 106.62]
     }
   ],
-  "models": ["blend", "climatology", "naive-day", "naive-week", "ensemble"]
+  "models": ["blend", "climatology", "naive-day", "naive-week", "ridge", "ensemble"]
 }

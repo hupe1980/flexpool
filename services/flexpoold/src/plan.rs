@@ -99,6 +99,11 @@ fn r2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0 + 0.0
 }
 
+/// A share, rounded to hundredths of a percent.
+fn r4(v: f64) -> f64 {
+    (v * 10_000.0).round() / 10_000.0 + 0.0
+}
+
 /// A pool's batteries as one storage.
 struct PoolStorage {
     id: String,
@@ -206,7 +211,7 @@ impl Plans {
         market.hi = hi.value().to_f64().unwrap_or(9999.0);
         // Another seed than the day-ahead's: other draws, equally reproducible.
         let seed = u64::try_from(day.to_julian_day()).unwrap_or(0) ^ 0x1DA1;
-        let scenarios = draw(&forecast, rho, seed, market.lo, market.hi);
+        let scenarios = draw(&forecast, rho, seed, market.lo, market.hi).map_err(Problem::Plan)?;
         let starts: Vec<OffsetDateTime> = forecast.intervals.iter().map(|i| i.start).collect();
         let hours = f64::from(forecast.minutes) / 60.0;
         let pools = positions
@@ -371,7 +376,7 @@ impl Plans {
         let market =
             Market::from_rules(rules, day).map_err(|e| Problem::NotFound(e.to_string()))?;
         let seed = u64::try_from(day.to_julian_day()).unwrap_or(0);
-        let scenarios = draw(&forecast, rho, seed, market.lo, market.hi);
+        let scenarios = draw(&forecast, rho, seed, market.lo, market.hi).map_err(Problem::Plan)?;
         let starts: Vec<OffsetDateTime> = forecast.intervals.iter().map(|i| i.start).collect();
         let hours = f64::from(forecast.minutes) / 60.0;
         let mut pools = Vec::new();
@@ -598,7 +603,8 @@ impl Plans {
                 let Ok((forecast, rho)) = self.forecasts.as_of(d, name, gate) else {
                     continue;
                 };
-                let scenarios = draw(&forecast, rho, seed, market.lo, market.hi);
+                let scenarios =
+                    draw(&forecast, rho, seed, market.lo, market.hi).map_err(Problem::Plan)?;
                 let starts: Vec<OffsetDateTime> =
                     forecast.intervals.iter().map(|i| i.start).collect();
                 let hours = f64::from(forecast.minutes) / 60.0;
@@ -619,9 +625,7 @@ impl Plans {
             }
         }
         days.reverse();
-        let capture = |paper: f64, perfect: f64| {
-            (perfect > 1e-6).then(|| r2(paper / perfect * 100.0) / 100.0)
-        };
+        let capture = |paper: f64, perfect: f64| (perfect > 1e-6).then(|| r4(paper / perfect));
         let mut models: Vec<BacktestModelView> = names
             .into_iter()
             .zip(totals)
@@ -746,7 +750,7 @@ fn pool_view(
         result: outcome.map(|o| ResultView {
             paper: r2(o.paper),
             perfect: r2(o.perfect),
-            capture: o.capture.map(|c| r2(c * 100.0) / 100.0),
+            capture: o.capture.map(r4),
         }),
         reserve: Vec::new(),
         what_ifs: Vec::new(),
@@ -992,7 +996,10 @@ pub(crate) fn parse(f: &Forecasts, q: &PlanParams) -> Result<(Date, String, Risk
             crate::forecast::DAY_WINDOW
         )));
     }
-    let model = q.model.clone().unwrap_or_else(|| "blend".to_owned());
+    let model = q
+        .model
+        .clone()
+        .unwrap_or_else(|| flexpool_forecast::Model::BLEND.name().to_owned());
     if !f.model_names().contains(&model) {
         return Err(ClientError::new(
             ErrorCode::NotFound,
@@ -1287,8 +1294,8 @@ impl Plans {
             high: r2(step.high),
             expected_price: r2(step.expected_price),
             water_value: r2(step.water_value),
-            eta_charge: r2(st.eta_charge() * 100.0) / 100.0,
-            eta_discharge: r2(st.eta_discharge() * 100.0) / 100.0,
+            eta_charge: r4(st.eta_charge()),
+            eta_discharge: r4(st.eta_discharge()),
             cycle_cost: st.cycle_cost,
             soc_before_pct: r2(before / e * 100.0),
             soc_after_pct: r2(step.soc_mwh / e * 100.0),

@@ -1,6 +1,9 @@
 +++
 title = "Events"
-description = "Every CloudEvent flexpool sends and receives: one catalogue with schemas and classifications, signed webhooks, selection by contract, deduplication and trace context."
+description = "Every CloudEvent flexpool sends and receives: schemas, data classification, signed webhooks, deduplication and trace context."
+
+[extra]
+seo_title = "CloudEvents and signed webhooks · flexpool"
 +++
 
 flexpool talks to other systems through CloudEvents 1.0 in structured mode

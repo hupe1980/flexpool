@@ -5,7 +5,8 @@
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
  {"@type":"WebSite","name":"flexpool","url":"{{ section.permalink | safe }}","inLanguage":"{{ lang }}","description":{{ section.description | json_encode() | safe }}},
- {"@type":"SoftwareApplication","name":"flexpool","applicationCategory":"BusinessApplication","applicationSubCategory":"Virtual power plant","operatingSystem":"Linux, macOS, Windows (container)","description":{{ section.description | json_encode() | safe }},"url":"{{ section.permalink | safe }}","softwareVersion":"{{ config.extra.version }}","license":"https://spdx.org/licenses/MIT.html","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"codeRepository":"{{ config.extra.repo }}","programmingLanguage":"Rust"}
+ {"@type":"SoftwareApplication","name":"flexpool","applicationCategory":"BusinessApplication","applicationSubCategory":"Virtual power plant","operatingSystem":"Linux, macOS, Windows (container)","description":{{ section.description | json_encode() | safe }},"url":"{{ section.permalink | safe }}","softwareVersion":"{{ config.extra.version }}","license":["https://spdx.org/licenses/MIT.html","https://spdx.org/licenses/Apache-2.0.html"],"isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"codeRepository":"{{ config.extra.repo }}","programmingLanguage":"Rust"},
+ {"@type":"FAQPage","inLanguage":"{{ lang }}","mainEntity":[{% for f in section.extra.faq %}{"@type":"Question","name":{{ f.q | json_encode() | safe }},"acceptedAnswer":{"@type":"Answer","text":{{ f.a | json_encode() | safe }}}}{% if not loop.last %},{% endif %}{% endfor %}]}
 ]}
 </script>
 {% endblock %}
@@ -84,6 +85,14 @@
 
   <section class="band prose wide">
     {{ section.content | safe }}
+  </section>
+
+  <section class="band prose wide" aria-labelledby="faq">
+    <h2 id="faq">{{ x.faq_title }}</h2>
+    {%- for f in x.faq %}
+    <h3>{{ f.q }}</h3>
+    <p>{{ f.a }}</p>
+    {%- endfor %}
   </section>
 </main>
 {% endblock %}

@@ -1,5 +1,4 @@
-//! Forecasts: built-in day-ahead price forecasts, the benchmark ladder, and external
-//! submissions.
+//! Forecasts: built-in day-ahead price forecasts, the forecast board, and external submissions.
 //!
 //! Built-ins read the sandbox's bitemporal prices at the test clock — never ahead of it
 //! (forecast/SR-001). Submissions are validated against the rules (forecast/SR-002), stamped with
@@ -7,6 +6,7 @@
 //! (SR-004). Only a forecast issued before its day's gate is ever scored.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use axum::extract::{Query, State};
@@ -15,8 +15,8 @@ use axum::routing::get;
 use axum::{Extension, Json, Router};
 use flexpool_core::BusinessDay;
 use flexpool_forecast::{
-    CUTOFF_BEFORE_GATE, ENSEMBLE, Ensemble, Forecast, Forecaster, Interval, LEVELS, Ladder, Model,
-    error_lag1,
+    Board, CUTOFF_BEFORE_GATE, ENSEMBLE, Forecast, Interval, LEVELS, Means, Model, Models,
+    PROTOCOL, REFERENCE, error_lag1,
 };
 use flexpool_rules::RuleBook;
 use flexpool_service::auth::Identity;
@@ -31,8 +31,8 @@ use crate::sandbox::Sandbox;
 
 /// External models kept at most (forecast/SR-004).
 pub const MAX_MODELS: usize = 20;
-/// External models one submitter may hold (040-energybench/SR-002): with the four built-in
-/// baselines in every ensemble, no submitter is a majority of its median, and none fills the store.
+/// External models one submitter may hold (040-energybench/SR-002): with the five built-in
+/// models in every ensemble, no submitter is a majority of its median, and none fills the store.
 pub const MAX_MODELS_PER_SUBMITTER: usize = 3;
 /// Versions kept per model and day.
 pub const MAX_VERSIONS: usize = 5;
@@ -57,7 +57,14 @@ pub struct Forecasts {
     sandbox: Option<Arc<Sandbox>>,
     rules: RuleBook,
     external: Mutex<BTreeMap<String, External>>,
+    /// Submissions accepted so far: a board computed before the latest one is out of date.
+    submissions: AtomicU64,
+    /// The last board per window, with what it was computed from (044 SR-004).
+    boards: Mutex<BTreeMap<usize, (BoardKey, Arc<Board>)>>,
 }
+
+/// What a board depends on: the days with published prices, and the submissions.
+type BoardKey = (Vec<Date>, u64);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -87,6 +94,8 @@ impl Forecasts {
             sandbox,
             rules,
             external: Mutex::new(BTreeMap::new()),
+            submissions: AtomicU64::new(0),
+            boards: Mutex::new(BTreeMap::new()),
         }))
     }
 
@@ -111,13 +120,13 @@ impl Forecasts {
             .collect()
     }
 
-    /// Whether `name` is computed here: a baseline or the median ensemble.
+    /// Whether `name` is computed here: a built-in model or the median ensemble.
     pub(crate) fn is_builtin(name: &str) -> bool {
         Model::parse(name).is_some() || name == ENSEMBLE
     }
 
     /// The forecast `model` for `day` as it stood at `at`, with the lag-1 correlation of its errors
-    /// (the blend's for a model without its own): a baseline or the ensemble computed from the
+    /// (the blend's for a model without its own): a built-in or the ensemble computed from the
     /// prices known at `at`, a submitted model's latest version issued at or before `at`
     /// (plan/SR-003). Every model answers through the one trait.
     pub(crate) fn as_of(
@@ -133,34 +142,48 @@ impl Forecasts {
         let bd = BusinessDay::new(day).map_err(|e| e.to_string())?;
         let (minutes, _) = self.rules.da_mtu(day).map_err(|e| e.to_string())?;
         let submitted = self.submitted();
-        let baselines = Model::ALL;
-        let mut models: Vec<&dyn Forecaster> =
-            baselines.iter().map(|m| m as &dyn Forecaster).collect();
-        models.extend(submitted.iter().map(|s| s as &dyn Forecaster));
-        let ensemble = Ensemble::new(models.clone());
-        models.push(&ensemble);
-        let chosen = models
-            .into_iter()
-            .find(|m| m.name() == model)
-            .ok_or_else(|| format!("unknown forecast model {model:?}"))?;
         sandbox.with_replay(|r| {
             let view = r.series().at(at);
-            let own = Model::parse(model).filter(|m| *m != Model::Climatology);
-            let rho = own
-                .and_then(|m| error_lag1(m, &view, &bd, minutes))
-                .or_else(|| error_lag1(Model::Blend, &view, &bd, minutes))
-                .unwrap_or(0.9);
-            let forecast = chosen.forecast(&view, &bd, minutes).map_err(|e| {
-                if chosen.builtin() {
-                    e.to_string()
-                } else {
-                    format!(
-                        "no forecast of model {model:?} for {day} issued by {}",
-                        rfc3339(at)
-                    )
-                }
-            })?;
-            Ok((forecast, rho))
+            let forecast = Models::new(&submitted)
+                .forecast(model, &view, &bd, minutes)
+                .map_err(|e| {
+                    if Self::is_builtin(model) || !submitted.iter().any(|s| s.name == model) {
+                        e.to_string()
+                    } else {
+                        format!(
+                            "no forecast of model {model:?} for {day} issued by {}",
+                            rfc3339(at)
+                        )
+                    }
+                })?;
+            Ok((forecast, error_lag1(model, &view, &bd, minutes)))
+        })
+    }
+
+    /// The board over the last `window` days with published prices at `now`. Computed once per set
+    /// of days and submissions, one at a time (044 SR-004).
+    fn board(&self, sandbox: &Sandbox, now: OffsetDateTime, window: usize) -> Arc<Board> {
+        let mut boards = lock(&self.boards);
+        // Read before the submissions themselves: one that arrives in between recomputes.
+        let revision = self.submissions.load(Ordering::Acquire);
+        let submitted = self.submitted();
+        sandbox.with_replay(|r| {
+            let key = (Board::days(r.series(), now, window), revision);
+            if let Some((k, board)) = boards.get(&window)
+                && *k == key
+            {
+                return Arc::clone(board);
+            }
+            let models = Models::new(&submitted);
+            let board = Arc::new(Board::compute(
+                r.series(),
+                &self.rules,
+                now,
+                window,
+                &models,
+            ));
+            boards.insert(window, (key, Arc::clone(&board)));
+            board
         })
     }
 
@@ -296,10 +319,10 @@ impl Forecasts {
         sandbox.with_replay(|r| {
             let da = r.series().at(at);
             let ida = r.ida1_series().at(at);
-            let centre: Vec<(OffsetDateTime, f64)> = da
+            let centre: Vec<f64> = da
                 .range(bd.start(), bd.end())
                 .into_iter()
-                .filter_map(|o| Some((o.start, o.value.value().to_f64()?)))
+                .filter_map(|o| o.value.value().to_f64())
                 .collect();
             if centre.len() != usize::from(bd.len()) {
                 return Err(format!(
@@ -331,7 +354,7 @@ impl Forecasts {
                 );
             }
             Ok(flexpool_forecast::relative(
-                day, "ida1", at, minutes, &centre, &history,
+                &bd, "ida1", at, minutes, &centre, &history,
             ))
         })
     }
@@ -361,12 +384,7 @@ impl Forecasts {
     }
 
     pub(crate) fn model_names(&self) -> Vec<String> {
-        Model::ALL
-            .iter()
-            .map(|m| m.name().to_owned())
-            .chain(std::iter::once(ENSEMBLE.to_owned()))
-            .chain(lock(&self.external).keys().cloned())
-            .collect()
+        Models::new(&self.submitted()).names()
     }
 
     /// The board's cut-off for `day`: 30 minutes before the day-ahead gate (EnergyBench's 11:30).
@@ -484,7 +502,7 @@ async fn get_forecast(
             None => return bad("day must be a date like 2025-10-02"),
         },
     };
-    let model = q.model.unwrap_or_else(|| Model::Blend.name().to_owned());
+    let model = q.model.unwrap_or_else(|| Model::BLEND.name().to_owned());
     if Forecasts::is_builtin(&model) {
         if f.sandbox.is_none() {
             return ClientError::new(
@@ -654,71 +672,26 @@ async fn submit(
     e.by_day
         .retain(|d, _| (*d - today).whole_days() >= -(DAY_WINDOW + 30));
     drop(ext);
+    f.submissions.fetch_add(1, Ordering::Release);
     Json(f.view(&forecast, false, Some(who))).into_response()
 }
 
-/// The ladder's window.
+/// The board's window.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-pub struct LadderParams {
+pub struct BoardParams {
     /// Delivery days scored, 1–28 (default 14).
     pub days: Option<usize>,
 }
 
-/// One model on one day.
+/// Mean scores over every price scored.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct DayScoreView {
-    /// Delivery day.
-    pub day: String,
+pub struct ScoresView {
     /// Mean absolute error of the median, €/MWh.
     pub mae: f64,
     /// Root mean squared error of the median, €/MWh.
     pub rmse: f64,
     /// Mean error of the median, €/MWh; positive when too high.
-    pub bias: f64,
-    /// Mean weighted interval score, €/MWh.
-    pub wis: f64,
-    /// Mean Winkler score of the 80 % interval, €/MWh.
-    pub winkler80: f64,
-    /// Share inside the 80 % interval.
-    pub coverage80: f64,
-}
-
-/// A rating on the Elo scale.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct EloView {
-    /// Bradley–Terry rating, 1000 = the geometric mean of all models.
-    pub rating: f64,
-    /// 2.5th percentile of 200 refits on resampled days.
-    pub low: f64,
-    /// 97.5th percentile.
-    pub high: f64,
-    /// Fewer races than min(12, a fifth of the most races): read with care.
-    pub provisional: bool,
-}
-
-/// One model.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct LadderRowView {
-    /// Model.
-    pub model: String,
-    /// A baseline or the ensemble, computed here.
-    pub builtin: bool,
-    /// Days scored.
-    pub days: usize,
-    /// Races: days scored beside at least one other model.
-    pub races: usize,
-    /// Relative MAE: Σ|error| ÷ the reference's on the shared days; below 1 beats it.
-    pub rel_mae: Option<f64>,
-    /// Relative RMSE.
-    pub rel_rmse: Option<f64>,
-    /// Relative weighted interval score.
-    pub rel_wis: Option<f64>,
-    /// Mean absolute error of the median, €/MWh.
-    pub mae: f64,
-    /// Root mean squared error, €/MWh.
-    pub rmse: f64,
-    /// Mean error, €/MWh; positive when too high.
     pub bias: f64,
     /// Mean weighted interval score over the deciles, €/MWh.
     pub wis: f64,
@@ -726,15 +699,102 @@ pub struct LadderRowView {
     pub winkler80: f64,
     /// Share of prices inside the 80 % interval.
     pub coverage80: f64,
+}
+
+impl From<Means> for ScoresView {
+    fn from(m: Means) -> Self {
+        Self {
+            mae: r3(m.mae),
+            rmse: r3(m.rmse),
+            bias: r3(m.bias),
+            wis: r3(m.wis),
+            winkler80: r3(m.winkler80),
+            coverage80: r3(m.coverage80),
+        }
+    }
+}
+
+/// One model on one day.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DayScoreView {
+    /// Delivery day.
+    pub day: String,
+    /// Its scores.
+    #[serde(flatten)]
+    pub scores: ScoresView,
+}
+
+/// A ratio to the reference with its 95 % interval; below 1 beats the reference.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RatioView {
+    /// The ratio of the sums over the days both were scored.
+    pub value: f64,
+    /// 2.5th percentile over resampled days.
+    pub low: f64,
+    /// 97.5th percentile.
+    pub high: f64,
+}
+
+fn ratio(e: Option<flexpool_forecast::probcast::Estimate>) -> Option<RatioView> {
+    e.map(|e| RatioView {
+        value: r3(e.value),
+        low: r3(e.low),
+        high: r3(e.high),
+    })
+}
+
+/// A rating on the Elo scale.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EloView {
+    /// Bradley–Terry rating, 1000 = the geometric mean of all models.
+    pub rating: f64,
+    /// 2.5th percentile of the refits on resampled days.
+    pub low: f64,
+    /// 97.5th percentile.
+    pub high: f64,
+    /// Races: days scored beside at least one other model.
+    pub races: usize,
+    /// Fewer races than min(12, a fifth of the most races): read with care.
+    pub provisional: bool,
+}
+
+/// One model.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BoardRowView {
+    /// Model.
+    pub model: String,
+    /// Computed here: a built-in model or the ensemble.
+    pub builtin: bool,
+    /// Days scored.
+    pub days: usize,
+    /// In the 90 % model confidence set: these days cannot tell it from the most accurate model.
+    /// With more than one such model, none of them is the best.
+    pub best: bool,
+    /// Its model confidence set p-value on daily MAE (Hansen, Lunde & Nason 2011); absent for a
+    /// model not scored on every day.
+    pub mcs: Option<f64>,
+    /// Diebold–Mariano p-value of its daily MAE against the reference's; absent for the reference
+    /// and with too few days.
+    pub p_value: Option<f64>,
+    /// Relative MAE.
+    pub rel_mae: Option<RatioView>,
+    /// Relative RMSE.
+    pub rel_rmse: Option<RatioView>,
+    /// Relative weighted interval score.
+    pub rel_wis: Option<RatioView>,
+    /// Mean gap between each decile's coverage and its level: 0 is perfectly calibrated.
+    pub calibration: Option<f64>,
+    /// Mean scores; absent without a scored day.
+    pub scores: Option<ScoresView>,
     /// The rating; absent without a race.
     pub elo: Option<EloView>,
     /// Per day, oldest first.
-    pub scores: Vec<DayScoreView>,
+    pub daily: Vec<DayScoreView>,
 }
 
-/// `GET /api/v1/forecasts/day-ahead/ladder`.
+/// `GET /api/v1/forecasts/day-ahead/board`.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct LadderView {
+pub struct BoardView {
     /// As of (RFC 3339).
     pub at: String,
     /// The protocol: EnergyBench's, run offline on flexpool's prices.
@@ -746,23 +806,24 @@ pub struct LadderView {
     /// Delivery days scored.
     pub days: Vec<String>,
     /// By relative MAE.
-    pub rows: Vec<LadderRowView>,
+    pub rows: Vec<BoardRowView>,
 }
 
 /// Rounded to thousandths, never `-0.0`.
-fn r2(v: f64) -> f64 {
+fn r3(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0 + 0.0
 }
 
-/// The forecast board, on EnergyBench's terms: every model (the baselines, the median ensemble and
+/// The forecast board, on EnergyBench's terms: every model (the built-ins, the median ensemble and
 /// the submitted ones) forecast each day at the cut-off, 30 minutes before the gate, and scored
-/// once its prices are published.
-#[utoipa::path(get, path = "/api/v1/forecasts/day-ahead/ladder", tag = "forecast", params(LadderParams),
-    responses((status = 200, description = "The board", body = LadderView),
+/// once its prices are published. Each relative score carries its 95 % interval, and `best` marks
+/// the models these days cannot tell apart.
+#[utoipa::path(get, path = "/api/v1/forecasts/day-ahead/board", tag = "forecast", params(BoardParams),
+    responses((status = 200, description = "The board", body = BoardView),
               (status = 400, description = "Days outside 1–28", body = crate::ProblemSchema),
               (status = 404, description = "No price history", body = crate::ProblemSchema)),
     extensions(("x-mcp" = json!({"tool": "get_forecast_board", "level": "read"}))))]
-async fn ladder(State(f): State<Arc<Forecasts>>, Query(q): Query<LadderParams>) -> Response {
+async fn board(State(f): State<Arc<Forecasts>>, Query(q): Query<BoardParams>) -> Response {
     let window = q.days.unwrap_or(14);
     if !(1..=28).contains(&window) {
         return bad("days must be 1–28");
@@ -775,70 +836,52 @@ async fn ladder(State(f): State<Arc<Forecasts>>, Query(q): Query<LadderParams>) 
         .into_response();
     };
     let now = f.now();
-    let submitted = f.submitted();
-    let f2 = Arc::clone(&f);
-    let l = tokio::task::spawn_blocking(move || {
-        let baselines = Model::ALL;
-        let mut models: Vec<&dyn Forecaster> =
-            baselines.iter().map(|m| m as &dyn Forecaster).collect();
-        models.extend(submitted.iter().map(|s| s as &dyn Forecaster));
-        let ensemble = Ensemble::new(models.clone());
-        models.push(&ensemble);
-        sandbox.with_replay(|r| Ladder::compute(r.series(), &f2.rules, now, window, &models))
-    })
-    .await;
-    let Ok(l) = l else {
+    let b = tokio::task::spawn_blocking(move || f.board(&sandbox, now, window)).await;
+    let Ok(b) = b else {
         return ClientError::new(ErrorCode::Internal, "the board failed").into_response();
     };
-    Json(LadderView {
+    Json(BoardView {
         at: rfc3339(now),
-        protocol: l.protocol,
-        reference: l.reference,
-        cutoff_minutes: l.cutoff_minutes,
-        days: l.days.iter().map(ToString::to_string).collect(),
-        rows: l
-            .rows
-            .into_iter()
-            .map(|r| LadderRowView {
-                model: r.model,
-                builtin: r.builtin,
-                days: r.days,
-                races: r.races,
-                rel_mae: r.rel_mae.map(r2),
-                rel_rmse: r.rel_rmse.map(r2),
-                rel_wis: r.rel_wis.map(r2),
-                mae: r2(r.mae),
-                rmse: r2(r.rmse),
-                bias: r2(r.bias),
-                wis: r2(r.wis),
-                winkler80: r2(r.winkler80),
-                coverage80: r2(r.coverage80),
-                elo: r.elo.map(|e| EloView {
-                    rating: e.rating.round(),
-                    low: e.low.round(),
-                    high: e.high.round(),
-                    provisional: e.provisional,
-                }),
-                scores: r
-                    .scores
-                    .into_iter()
-                    .map(|s| {
-                        let n = f64::from(s.n.max(1));
-                        DayScoreView {
-                            day: s.day.to_string(),
-                            mae: r2(s.abs / n),
-                            rmse: r2((s.sq / n).sqrt()),
-                            bias: r2(s.err / n),
-                            wis: r2(s.wis / n),
-                            winkler80: r2(s.winkler80 / n),
-                            coverage80: r2(f64::from(s.covered80) / n),
-                        }
-                    })
-                    .collect(),
-            })
-            .collect(),
+        protocol: PROTOCOL.to_owned(),
+        reference: REFERENCE.name().to_owned(),
+        cutoff_minutes: CUTOFF_BEFORE_GATE.whole_minutes(),
+        days: b.days.iter().map(ToString::to_string).collect(),
+        rows: b.rows.iter().map(BoardRowView::from).collect(),
     })
     .into_response()
+}
+
+impl From<&flexpool_forecast::Row> for BoardRowView {
+    fn from(r: &flexpool_forecast::Row) -> Self {
+        Self {
+            model: r.model.clone(),
+            builtin: r.builtin,
+            days: r.scores.len(),
+            best: r.best(),
+            mcs: r.mcs.map(r3),
+            p_value: r.p_value.map(r3),
+            rel_mae: ratio(r.rel_mae),
+            rel_rmse: ratio(r.rel_rmse),
+            rel_wis: ratio(r.rel_wis),
+            calibration: r.calibration.map(r3),
+            scores: (!r.scores.is_empty()).then(|| r.means.into()),
+            elo: r.elo.map(|e| EloView {
+                rating: e.elo.round(),
+                low: e.low.round(),
+                high: e.high.round(),
+                races: e.races,
+                provisional: e.provisional,
+            }),
+            daily: r
+                .scores
+                .iter()
+                .map(|s| DayScoreView {
+                    day: s.day.to_string(),
+                    scores: Means::of([&s.scores]).into(),
+                })
+                .collect(),
+        }
+    }
 }
 
 /// The routes.
@@ -848,12 +891,42 @@ pub fn routes(forecasts: Arc<Forecasts>) -> Router {
             "/api/v1/forecasts/day-ahead",
             get(get_forecast).post(submit),
         )
-        .route("/api/v1/forecasts/day-ahead/ladder", get(ladder))
+        .route("/api/v1/forecasts/day-ahead/board", get(board))
         .with_state(forecasts)
 }
 
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(get_forecast, submit, ladder),
-    components(schemas(ForecastView, IntervalView, SubmitRequest, LadderView, LadderRowView, DayScoreView, EloView)),
-    tags((name = "forecast", description = "Probabilistic day-ahead price forecasts (nine deciles): built-in baselines, the median ensemble, submitted models, and the board on EnergyBench's terms, run offline. Never ahead of the clock.")))]
+#[openapi(paths(get_forecast, submit, board),
+    components(schemas(ForecastView, IntervalView, SubmitRequest, BoardView, BoardRowView, RatioView, ScoresView, DayScoreView, EloView)),
+    tags((name = "forecast", description = "Probabilistic day-ahead price forecasts (nine deciles): the built-in models, the median ensemble, submitted models, and the board on EnergyBench's terms, run offline. Never ahead of the clock.")))]
 pub(crate) struct ForecastDoc;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use flexpool_sim::{Replay, Scenario};
+
+    /// 044-real-price-forecasts/SR-004: the board is computed once per set of published days and
+    /// submissions: asking again, later the same morning, answers from memory.
+    #[test]
+    fn sr_004_an_unchanged_board_is_not_computed_again() {
+        let text =
+            "name = \"t\"\nday = \"2025-10-02\"\n[market]\nsource = \"synthetic\"\nseed = 7\n";
+        let scenario = Scenario::parse(text).expect("a scenario");
+        let replay = Replay::new(scenario, RuleBook::bundled().expect("rules"), None);
+        let sandbox = Sandbox::new(replay.expect("a replay"));
+        let f = Forecasts::new(Some(Arc::clone(&sandbox))).expect("forecasts");
+        let morning = time::macros::datetime!(2025-10-01 08:00 UTC);
+        let first = f.board(&sandbox, morning, 7);
+        let later = morning + time::Duration::hours(1);
+        assert!(Arc::ptr_eq(&first, &f.board(&sandbox, later, 7)));
+        // Another window, the day's prices and a submission each make a new one.
+        assert_eq!(f.board(&sandbox, later, 5).days.len(), 5);
+        let published = morning + time::Duration::hours(6);
+        let next = f.board(&sandbox, published, 7);
+        assert!(!Arc::ptr_eq(&first, &next));
+        assert_eq!(next.days.last(), Some(&time::macros::date!(2025 - 10 - 02)));
+        f.submissions.fetch_add(1, Ordering::Release);
+        assert!(!Arc::ptr_eq(&next, &f.board(&sandbox, published, 7)));
+    }
+}

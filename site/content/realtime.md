@@ -1,6 +1,9 @@
 +++
 title = "Real-time reserve"
-description = "flexrtd, the real-time core: it follows the TSO's aFRR setpoint second by second from a signed plan it holds, ramps to 0 when the setpoint goes missing, keeps a 1-second archive, and keeps delivering when flexpoold is gone. Sandbox only."
+description = "flexrtd follows the TSO's aFRR setpoint each second from a signed plan, ramps to 0 when it goes missing and fails over in seconds. Sandbox only."
+
+[extra]
+seo_title = "aFRR controller for battery pools · flexpool"
 +++
 
 `flexpoold` plans the day and bids the reserve. `flexrtd`, the **real-time core**, holds the day's

@@ -1,6 +1,9 @@
 +++
 title = "Ungleichgewicht"
-description = "Die Abweichung, bevor die Viertelstunde endet: die laufende Viertelstunde aus Live-Werten hochgerechnet, die nächste Stunde aus den Batterien, die nicht folgen, und was nachzuhandeln ist."
+description = "Die Abweichung, bevor die Viertelstunde endet: die laufende aus Live-Werten, die nächste Stunde und was nachzuhandeln ist."
+
+[extra]
+seo_title = "Ungleichgewicht vor Ende der Viertelstunde · flexpool"
 +++
 
 Eine Abweichung, die erst nach ihrer Viertelstunde auffällt, ist schon zum Ausgleichsenergiepreis

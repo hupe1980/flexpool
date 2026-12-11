@@ -109,6 +109,17 @@ fn prices_url_prints_the_request_and_never_a_token() {
         "the shell expands it, not flexpool: {text}"
     );
     assert!(!text.contains("secret-token-value"), "{text}");
+    // 044 US2: one request covers the history too.
+    let out = flexpool()
+        .args(["prices", "url", "2025-10-30", "--days", "61"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.contains("periodStart=202508302200&periodEnd=202510302300")
+            && text.contains("--day 2025-10-30 --days 61"),
+        "{text}"
+    );
     let bad = flexpool()
         .args(["prices", "url", "2025-13-02"])
         .output()
@@ -178,7 +189,7 @@ fn prices_import_writes_the_strict_csv_a_scenario_replays() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    // The wrong day: every quarter missing, none taken from the document's day.
+    // The wrong day, or more days than it holds: refused, naming the day it has.
     let out = flexpool()
         .args(["prices", "import"])
         .arg(&xml)
@@ -186,4 +197,229 @@ fn prices_import_writes_the_strict_csv_a_scenario_replays() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
+    let out = flexpool()
+        .args(["prices", "import"])
+        .arg(&xml)
+        .args(["--day", "2025-10-02", "--days", "2"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("for 2025-10-01; the document holds sequence 1 at PT15M; its prices of sequence 1 are for 2025-10-02"),
+        "{err}"
+    );
+}
+
+// ── 044: forecast ──────────────────────────────────────────────────────────────────────────
+
+/// `days` days of synthetic prices from 2025-11-01 00:00 Berlin (all in winter time), one row per
+/// `step` minutes: a daily wave that drifts from day to day.
+fn price_csv(days: u32, step: u32) -> String {
+    let start = time::macros::datetime!(2025-10-31 23:00 UTC);
+    let per_day = 24 * 60 / step;
+    let mut csv = String::from("start_utc,price_eur_mwh\n");
+    for i in 0..days * per_day {
+        let (day, unit) = (i / per_day, i % per_day);
+        let hour = f64::from(unit * step) / 60.0;
+        let price = 80.0
+            + 30.0 * (hour / 24.0 * std::f64::consts::TAU).sin()
+            + f64::from((day * day * 7) % 11)
+            + f64::from(day % 7) * 2.0;
+        let t = start + time::Duration::minutes(i64::from(i * step));
+        csv.push_str(&format!(
+            "{},{price:.2}\n",
+            t.format(&time::format_description::well_known::Rfc3339)
+                .unwrap()
+        ));
+    }
+    csv
+}
+
+/// Runs `flexpool forecast …` with `input` on standard input.
+fn forecast(args: &[&str], input: &str) -> (Option<i32>, String, String) {
+    use std::io::Write as _;
+    let mut child = flexpool()
+        .arg("forecast")
+        .args(args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    // A refusal may come before everything is read.
+    let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
+    let out = child.wait_with_output().unwrap();
+    (
+        out.status.code(),
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+    )
+}
+
+/// 044 US4: the day after the last one, nine deciles per market time unit of the file, the same
+/// from a file and from standard input.
+#[test]
+fn forecast_day_answers_the_next_day() {
+    for (step, rows) in [(15, 96), (60, 24)] {
+        let csv = price_csv(28, step);
+        let (code, out, err) = forecast(&["day"], &csv);
+        assert_eq!(code, Some(0), "{err}");
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines[0], "start_utc,q10,q20,q30,q40,q50,q60,q70,q80,q90");
+        assert_eq!(lines.len(), rows + 1);
+        assert!(
+            lines[1].starts_with("2025-11-28T23:00:00Z,"),
+            "{}",
+            lines[1]
+        );
+        for l in &lines[1..] {
+            let q: Vec<f64> = l.split(',').skip(1).map(|v| v.parse().unwrap()).collect();
+            assert!(q.len() == 9 && q.windows(2).all(|w| w[0] <= w[1]), "{l}");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("p.csv");
+        std::fs::write(&file, &csv).unwrap();
+        assert_eq!(forecast(&["day", file.to_str().unwrap()], "").1, out);
+        assert_ne!(forecast(&["day", "--model", "ensemble"], &csv).1, out);
+    }
+}
+
+/// 044 US4: every built-in model on the last days, with what the days can tell apart.
+#[test]
+fn forecast_board_ranks_the_models() {
+    let (code, out, err) = forecast(&["board", "--days", "10"], &price_csv(60, 60));
+    assert_eq!(code, Some(0), "{err}");
+    assert!(
+        out.contains("against naive-week · 1 series · 10 days"),
+        "{out}"
+    );
+    for m in ["ridge", "ensemble", "blend", "climatology", "naive-day"] {
+        assert!(out.contains(m), "{m}: {out}");
+    }
+    assert!(out.contains("90 % model confidence set"), "{out}");
+    let (code, _, err) = forecast(&["board"], &price_csv(1, 60));
+    assert_eq!(code, Some(2));
+    assert!(err.contains("no day could be scored"), "{err}");
+}
+
+/// 044-real-price-forecasts/SR-002, 044-real-price-forecasts/SR-003: bad rows are refused with
+/// their line, and two far instants before anything is allocated for what lies between.
+#[test]
+fn sr_002_sr_003_forecast_refuses_bad_and_unbounded_input() {
+    let good = price_csv(28, 60);
+    let with = |row: &str| format!("{good}{row}\n");
+    for (input, want) in [
+        (String::new(), "header must be"),
+        ("start_utc,price_eur_mwh\n".to_owned(), "no prices"),
+        (
+            with("2025-11-28T22:00:00Z,1"),
+            "line 674: duplicate interval",
+        ),
+        (with("2025-11-28T22:07:00Z,1"), "line 674: 2025-11-28 22:07"),
+        (
+            with("2025-11-28T22:15:00Z,x"),
+            "line 674: \"x\" is not a decimal price",
+        ),
+        (
+            with("2025-11-28T23:00:00Z,1"),
+            "the prices end within 2025-11-29",
+        ),
+        (with("9999-01-01T00:00:00Z,1"), "at most 1500 days"),
+    ] {
+        let (code, out, err) = forecast(&["day"], &input);
+        assert_eq!((code, out.as_str()), (Some(2), ""), "{want}: {err}");
+        assert!(err.contains(want), "{want}: {err}");
+    }
+    let mut huge = good.clone();
+    huge.extend(std::iter::repeat_n('\n', 16 * 1024 * 1024));
+    let (code, _, err) = forecast(&["board"], &huge);
+    assert_eq!(code, Some(2));
+    assert!(err.contains("more than 16777216 bytes"), "{err}");
+    let (code, _, err) = forecast(&["day", "--model", "oracle"], &good);
+    assert_eq!(code, Some(2));
+    assert!(err.contains("built in are blend, climatology"), "{err}");
+}
+
+/// 044-real-price-forecasts/SR-007: the EnergyBench entry installs the pinned binary and no other.
+#[cfg(unix)]
+#[test]
+fn sr_007_the_energybench_entry_refuses_another_binary() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let entry = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/energybench/flexpool_ridge/install.sh"
+    );
+    let script = std::fs::read_to_string(entry).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let at = |p: &str| dir.path().join(p);
+    let sh = |command: &str| {
+        let out = Command::new("sh")
+            .args(["-c", command])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned()
+                + &String::from_utf8_lossy(&out.stderr),
+        )
+    };
+    if !sh("command -v bash && command -v sha256sum").0 {
+        eprintln!("skipped: no bash or sha256sum");
+        return;
+    }
+    // A release archive whose `flexpool` only says so, on a pretended x86-64 Linux.
+    let version = script
+        .lines()
+        .find_map(|l| l.strip_prefix("VERSION="))
+        .unwrap();
+    let name = format!("flexpool-{version}-x86_64-unknown-linux-gnu");
+    std::fs::create_dir_all(at(&name)).unwrap();
+    std::fs::create_dir_all(at("shim")).unwrap();
+    for (file, body) in [
+        (format!("{name}/flexpool"), "#!/bin/sh\necho installed\n"),
+        ("shim/uname".to_owned(), "#!/bin/sh\necho x86_64\n"),
+    ] {
+        std::fs::write(at(&file), body).unwrap();
+        std::fs::set_permissions(at(&file), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let (ok, sum) = sh(&format!("tar -czf a.tar.gz {name} && sha256sum a.tar.gz"));
+    assert!(ok, "{sum}");
+    let sum = sum.split_whitespace().next().unwrap();
+    let pinned = |sum: &str| {
+        let lines: Vec<String> = script
+            .lines()
+            .map(|l| {
+                if l.starts_with("SHA256_x86_64=") {
+                    format!("SHA256_x86_64={sum}")
+                } else {
+                    l.to_owned()
+                }
+            })
+            .collect();
+        std::fs::write(at("install.sh"), lines.join("\n")).unwrap();
+    };
+    let install = |archive: &str| {
+        sh(&format!(
+            "PATH=\"$PWD/shim:$PATH\" bash install.sh {archive}"
+        ))
+    };
+
+    pinned("");
+    let (ok, text) = install("a.tar.gz");
+    assert!(!ok && text.contains("no SHA-256 is pinned"), "{text}");
+
+    pinned(sum);
+    let mut bytes = std::fs::read(at("a.tar.gz")).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    std::fs::write(at("b.tar.gz"), bytes).unwrap();
+    let (ok, text) = install("b.tar.gz");
+    assert!(!ok && text.contains("not the pinned one"), "{text}");
+    assert!(!at("bin").exists(), "nothing installed");
+
+    let (ok, text) = install("a.tar.gz");
+    assert!(ok && text.contains("installed"), "{text}");
+    assert!(at("bin/flexpool").exists());
 }

@@ -21,7 +21,7 @@ dark_theme = "github-dark"
 [extra]
 repo = "https://github.com/hupe1980/flexpool"
 author = "hupe1980"
-version = "0.9.0"
+version = "0.10.0"
 keywords = "virtual power plant, VPP, aggregator, flexibility, battery storage, day-ahead, EPEX, UFTP, Redispatch, CloudEvents, MCP, open source, Rust"
 
 # Every documentation page in reading order, for previous and next; the groups below list

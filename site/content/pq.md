@@ -1,6 +1,9 @@
 +++
 title = "Prequalification"
-description = "Rehearse the TSO's operating test for FCR and aFRR on the sandbox: nine phases judged by the PQ conditions, the double peak with its bands, evidence recomputed from the journal, and the portfolio against the KRITIS thresholds."
+description = "Rehearse the TSO's operating test for FCR and aFRR in the sandbox, judged by the German PQ conditions, with evidence from the journal."
+
+[extra]
+seo_title = "FCR and aFRR prequalification, rehearsed · flexpool"
 +++
 
 Before a reserve group may bid FCR or aFRR, the TSO watches it run a programme: nine phases of

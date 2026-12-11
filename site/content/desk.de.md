@@ -1,6 +1,9 @@
 +++
 title = "Desk"
-description = "Die Arbeitsfläche der Leitwarte: Lage, Zeitstrahl, Plan, Buch, Flexibilität, Präqualifikation, Anlagen, Meldungen, Übergabe und Integrationen – ruhig im Normalfall, laut bei Abweichung, auf Deutsch und Englisch."
+description = "Die Arbeitsfläche der Leitwarte für Prognose, Plan, Buch, Flexibilität und Meldungen: ruhig im Normalfall, laut bei Abweichung."
+
+[extra]
+seo_title = "Leitstand für ein virtuelles Kraftwerk · flexpool"
 +++
 
 `flexpoold` liefert die Desk unter `/` aus, wenn `desk.dir` auf eine gebaute Desk zeigt — das
@@ -21,7 +24,7 @@ Werte oder Werte bei getrennter Verbindung erscheinen als veraltet, nie als aktu
 Der nachgespielte Tag auf einer Zeitachse in Berliner Zeit: Day-Ahead-Preise als Stufenlinie,
 gestrichelte Marken an jedem Gate, die Jetzt-Linie an der Testuhr. Vor der Veröffentlichung sagt der
 Zeitstrahl, wann die Preise bekannt werden. Unter den Preisen liegt der Fächer der
-[Prognose](@/forecast.de.md) — 80-%- und 50-%-Band, der Median gestrichelt —, schon vor der
+[Prognose](@/forecast.de.md) — die 80-, 60-, 40- und 20-%-Intervalle, der Median gestrichelt —, schon vor der
 Veröffentlichung; danach sagt ein Satz, wie gut sie war.
 
 Unter den Preisen, auf derselben Achse und mit demselben Cursor, liegt die **Position** eines Pools:
@@ -33,8 +36,8 @@ Position des Plans bleibt sichtbar im Rest. Darunter der geplante Ladestand zwis
 dieselben wie in *Warum?*: gedrückt, liegt die Variante gestrichelt über dem Plan, eine Spur aus
 Balken zeigt Variante minus Plan, und ein Satz nennt die Viertelstunde, die sich am meisten ändert,
 den erwarteten Erlös und die schlechtesten 10 % (`?wi=`). Ein Was-wäre-wenn ist eine Frage, nie ein
-Plan. Darunter: die Prognosegüte aller Modelle der
-letzten 14 Tage (dort wählbar; `?model=` in der URL) und Preise und Quantile als Tabelle.
+Plan. Darunter: die Prognosetabelle, die alle Modelle der
+letzten 14 Tage vergleicht und sagt, ob eines wirklich besser ist (dort wählbar; `?model=` in der URL) und Preise und Quantile als Tabelle.
 
 ## Plan
 

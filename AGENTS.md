@@ -18,7 +18,7 @@ agent may read and explain them, never make one.
 | `web/desk/` | The operator desk (React, TypeScript, Playwright) |
 | `schemas/openapi/` | The daemon's OpenAPI document, generated (`just openapi`) |
 | `deploy/` | `compose.yaml` (the demo stack) and the Dockerfile, one final stage per daemon |
-| `examples/` | Demo data: `portfolios/demo`, `portfolios/edge`, `scenarios/demo.toml` |
+| `examples/` | Demo data: `portfolios/demo`, `portfolios/edge`, `scenarios/demo.toml`; `energybench/`, a ready entry of `ridge` for the public benchmark (a person sends it) |
 | `rules/` | Dated market and alarm rules, each citing its source |
 | `site/` | The Zola site; event schemas under `site/static/schemas/events/v1/` |
 

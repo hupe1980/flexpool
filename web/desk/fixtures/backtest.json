@@ -49,8 +49,8 @@
           "pool": "nord"
         },
         {
-          "capture": 0.9434999999999999,
-          "name": "Pool S\u00fcd",
+          "capture": 0.9435,
+          "name": "Pool Süd",
           "paper": 42853.19,
           "perfect": 45419.34,
           "pool": "sued"
@@ -59,7 +59,7 @@
     },
     {
       "builtin": true,
-      "capture": 0.9357,
+      "capture": 0.9001,
       "current": false,
       "days": [
         "2025-09-18",
@@ -78,20 +78,20 @@
         "2025-10-01"
       ],
       "model": "ensemble",
-      "paper": 189915.33,
+      "paper": 182696.0,
       "perfect": 202975.87,
       "pools": [
         {
-          "capture": 0.9368000000000001,
+          "capture": 0.9011,
           "name": "Pool Nord",
-          "paper": 147601.82,
+          "paper": 141981.47,
           "perfect": 157556.53,
           "pool": "nord"
         },
         {
-          "capture": 0.9316,
-          "name": "Pool S\u00fcd",
-          "paper": 42313.51,
+          "capture": 0.8964,
+          "name": "Pool Süd",
+          "paper": 40714.52,
           "perfect": 45419.34,
           "pool": "sued"
         }
@@ -99,7 +99,47 @@
     },
     {
       "builtin": true,
-      "capture": 0.8554999999999999,
+      "capture": 0.8803,
+      "current": false,
+      "days": [
+        "2025-09-18",
+        "2025-09-19",
+        "2025-09-20",
+        "2025-09-21",
+        "2025-09-22",
+        "2025-09-23",
+        "2025-09-24",
+        "2025-09-25",
+        "2025-09-26",
+        "2025-09-27",
+        "2025-09-28",
+        "2025-09-29",
+        "2025-09-30",
+        "2025-10-01"
+      ],
+      "model": "ridge",
+      "paper": 178688.35,
+      "perfect": 202975.87,
+      "pools": [
+        {
+          "capture": 0.8816,
+          "name": "Pool Nord",
+          "paper": 138901.35,
+          "perfect": 157556.53,
+          "pool": "nord"
+        },
+        {
+          "capture": 0.876,
+          "name": "Pool Süd",
+          "paper": 39787.0,
+          "perfect": 45419.34,
+          "pool": "sued"
+        }
+      ]
+    },
+    {
+      "builtin": true,
+      "capture": 0.8555,
       "current": false,
       "days": [
         "2025-09-18",
@@ -130,7 +170,7 @@
         },
         {
           "capture": 0.852,
-          "name": "Pool S\u00fcd",
+          "name": "Pool Süd",
           "paper": 38697.29,
           "perfect": 45419.34,
           "pool": "sued"
@@ -139,7 +179,7 @@
     },
     {
       "builtin": true,
-      "capture": 0.8482999999999999,
+      "capture": 0.8483,
       "current": true,
       "days": [
         "2025-09-18",
@@ -162,7 +202,7 @@
       "perfect": 202975.87,
       "pools": [
         {
-          "capture": 0.8493999999999999,
+          "capture": 0.8494,
           "name": "Pool Nord",
           "paper": 133833.67,
           "perfect": 157556.53,
@@ -170,7 +210,7 @@
         },
         {
           "capture": 0.8443,
-          "name": "Pool S\u00fcd",
+          "name": "Pool Süd",
           "paper": 38346.28,
           "perfect": 45419.34,
           "pool": "sued"
@@ -210,7 +250,7 @@
         },
         {
           "capture": 0.7979,
-          "name": "Pool S\u00fcd",
+          "name": "Pool Süd",
           "paper": 36238.92,
           "perfect": 45419.34,
           "pool": "sued"

@@ -24,23 +24,23 @@
       "model": "climatology",
       "builtin": true,
       "days": 14,
-      "races": 14,
-      "rel_mae": 0.629,
-      "rel_rmse": 0.648,
-      "rel_wis": 0.636,
-      "mae": 11.68,
-      "rmse": 15.917,
-      "bias": -1.71,
-      "wis": 9.276,
-      "winkler80": 51.356,
-      "coverage80": 0.788,
-      "elo": {
-        "rating": 1157.0,
-        "low": 1050.0,
-        "high": 1333.0,
-        "provisional": false
+      "best": true,
+      "mcs": 1.0,
+      "p_value": 0.079,
+      "rel_mae": { "value": 0.633, "low": 0.5, "high": 0.953 },
+      "rel_rmse": { "value": 0.641, "low": 0.494, "high": 0.968 },
+      "rel_wis": { "value": 0.638, "low": 0.482, "high": 0.926 },
+      "calibration": 0.024,
+      "scores": {
+        "mae": 11.68,
+        "rmse": 15.917,
+        "bias": -1.71,
+        "wis": 9.276,
+        "winkler80": 51.356,
+        "coverage80": 0.788
       },
-      "scores": [
+      "elo": { "rating": 1137.0, "low": 1018.0, "high": 1309.0, "races": 14, "provisional": false },
+      "daily": [
         {
           "day": "2025-09-19",
           "mae": 15.983,
@@ -170,151 +170,300 @@
       ]
     },
     {
-      "model": "ensemble",
+      "model": "ridge",
       "builtin": true,
       "days": 14,
-      "races": 14,
-      "rel_mae": 0.836,
-      "rel_rmse": 0.826,
-      "rel_wis": 0.806,
-      "mae": 15.513,
-      "rmse": 20.289,
-      "bias": -4.412,
-      "wis": 11.743,
-      "winkler80": 63.645,
-      "coverage80": 0.767,
-      "elo": {
-        "rating": 1043.0,
-        "low": 1010.0,
-        "high": 1082.0,
-        "provisional": false
+      "best": true,
+      "mcs": 0.275,
+      "p_value": 0.153,
+      "rel_mae": { "value": 0.79, "low": 0.613, "high": 0.997 },
+      "rel_rmse": { "value": 0.799, "low": 0.643, "high": 1.008 },
+      "rel_wis": { "value": 0.809, "low": 0.641, "high": 1.022 },
+      "calibration": 0.106,
+      "scores": {
+        "mae": 14.589,
+        "rmse": 19.851,
+        "bias": -7.231,
+        "wis": 11.76,
+        "winkler80": 73.157,
+        "coverage80": 0.894
       },
-      "scores": [
+      "elo": { "rating": 1062.0, "low": 967.0, "high": 1185.0, "races": 14, "provisional": false },
+      "daily": [
         {
           "day": "2025-09-19",
-          "mae": 7.849,
-          "rmse": 13.563,
-          "bias": 6.176,
-          "wis": 6.825,
-          "winkler80": 44.219,
+          "mae": 6.841,
+          "rmse": 10.286,
+          "bias": 4.042,
+          "wis": 6.974,
+          "winkler80": 59.755,
           "coverage80": 1.0
         },
         {
           "day": "2025-09-20",
-          "mae": 31.22,
-          "rmse": 37.192,
-          "bias": -31.22,
-          "wis": 25.022,
-          "winkler80": 142.581,
+          "mae": 36.545,
+          "rmse": 39.386,
+          "bias": -36.545,
+          "wis": 31.236,
+          "winkler80": 211.002,
           "coverage80": 0.125
         },
         {
           "day": "2025-09-21",
-          "mae": 7.91,
-          "rmse": 9.86,
-          "bias": 0.241,
-          "wis": 6.455,
-          "winkler80": 44.391,
+          "mae": 7.437,
+          "rmse": 8.732,
+          "bias": -1.662,
+          "wis": 6.712,
+          "winkler80": 60.969,
           "coverage80": 1.0
         },
         {
           "day": "2025-09-22",
-          "mae": 13.977,
-          "rmse": 14.999,
-          "bias": 8.332,
-          "wis": 9.886,
-          "winkler80": 49.432,
-          "coverage80": 0.75
+          "mae": 12.304,
+          "rmse": 14.139,
+          "bias": 5.412,
+          "wis": 9.398,
+          "winkler80": 57.74,
+          "coverage80": 1.0
         },
         {
           "day": "2025-09-23",
-          "mae": 27.831,
-          "rmse": 29.9,
-          "bias": -27.831,
-          "wis": 22.448,
-          "winkler80": 123.44,
-          "coverage80": 0.042
+          "mae": 34.793,
+          "rmse": 37.407,
+          "bias": -34.793,
+          "wis": 27.365,
+          "winkler80": 164.474,
+          "coverage80": 0.167
         },
         {
           "day": "2025-09-24",
-          "mae": 9.711,
-          "rmse": 11.224,
-          "bias": 9.149,
-          "wis": 7.869,
-          "winkler80": 48.744,
-          "coverage80": 0.75
+          "mae": 7.764,
+          "rmse": 8.934,
+          "bias": 5.953,
+          "wis": 7.788,
+          "winkler80": 61.946,
+          "coverage80": 1.0
         },
         {
           "day": "2025-09-25",
-          "mae": 20.95,
-          "rmse": 22.813,
-          "bias": -9.876,
-          "wis": 14.372,
-          "winkler80": 64.47,
-          "coverage80": 0.625
+          "mae": 19.571,
+          "rmse": 22.255,
+          "bias": -6.352,
+          "wis": 13.126,
+          "winkler80": 59.334,
+          "coverage80": 1.0
         },
         {
           "day": "2025-09-26",
-          "mae": 18.414,
-          "rmse": 22.815,
-          "bias": 1.86,
-          "wis": 12.742,
-          "winkler80": 56.832,
-          "coverage80": 0.667
+          "mae": 10.244,
+          "rmse": 13.407,
+          "bias": -1.953,
+          "wis": 8.714,
+          "winkler80": 57.194,
+          "coverage80": 1.0
         },
         {
           "day": "2025-09-27",
-          "mae": 8.07,
-          "rmse": 9.266,
-          "bias": -7.223,
-          "wis": 7.069,
-          "winkler80": 48.204,
+          "mae": 4.839,
+          "rmse": 5.632,
+          "bias": -3.633,
+          "wis": 5.783,
+          "winkler80": 54.825,
           "coverage80": 1.0
         },
         {
           "day": "2025-09-28",
-          "mae": 9.988,
-          "rmse": 14.408,
-          "bias": 3.752,
-          "wis": 8.123,
-          "winkler80": 47.553,
+          "mae": 11.926,
+          "rmse": 16.294,
+          "bias": 0.921,
+          "wis": 8.977,
+          "winkler80": 52.266,
           "coverage80": 1.0
         },
         {
           "day": "2025-09-29",
-          "mae": 12.12,
-          "rmse": 14.848,
-          "bias": -0.158,
-          "wis": 8.834,
-          "winkler80": 45.434,
+          "mae": 8.0,
+          "rmse": 11.532,
+          "bias": -7.057,
+          "wis": 7.106,
+          "winkler80": 49.708,
           "coverage80": 1.0
         },
         {
           "day": "2025-09-30",
-          "mae": 19.91,
-          "rmse": 27.619,
-          "bias": 19.91,
-          "wis": 14.965,
-          "winkler80": 82.933,
-          "coverage80": 0.667
+          "mae": 21.669,
+          "rmse": 26.786,
+          "bias": 21.669,
+          "wis": 15.67,
+          "winkler80": 70.045,
+          "coverage80": 0.75
         },
         {
           "day": "2025-10-01",
-          "mae": 18.141,
-          "rmse": 23.067,
-          "bias": -18.016,
-          "wis": 13.735,
-          "winkler80": 70.394,
-          "coverage80": 0.729
+          "mae": 16.065,
+          "rmse": 19.564,
+          "bias": -15.962,
+          "wis": 12.356,
+          "winkler80": 65.422,
+          "coverage80": 0.958
         },
         {
           "day": "2025-10-02",
-          "mae": 12.437,
-          "rmse": 14.812,
-          "bias": 2.676,
-          "wis": 8.828,
-          "winkler80": 48.272,
-          "coverage80": 0.948
+          "mae": 11.398,
+          "rmse": 16.696,
+          "bias": -6.694,
+          "wis": 9.231,
+          "winkler80": 60.546,
+          "coverage80": 1.0
+        }
+      ]
+    },
+    {
+      "model": "ensemble",
+      "builtin": true,
+      "days": 14,
+      "best": true,
+      "mcs": 0.235,
+      "p_value": 0.163,
+      "rel_mae": { "value": 0.802, "low": 0.636, "high": 1.024 },
+      "rel_rmse": { "value": 0.782, "low": 0.635, "high": 0.993 },
+      "rel_wis": { "value": 0.8, "low": 0.631, "high": 1.026 },
+      "calibration": 0.081,
+      "scores": {
+        "mae": 14.801,
+        "rmse": 19.412,
+        "bias": -5.437,
+        "wis": 11.628,
+        "winkler80": 66.875,
+        "coverage80": 0.815
+      },
+      "elo": { "rating": 1044.0, "low": 1009.0, "high": 1080.0, "races": 14, "provisional": false },
+      "daily": [
+        {
+          "day": "2025-09-19",
+          "mae": 6.61,
+          "rmse": 10.219,
+          "bias": 4.055,
+          "wis": 6.659,
+          "winkler80": 46.788,
+          "coverage80": 1.0
+        },
+        {
+          "day": "2025-09-20",
+          "mae": 33.296,
+          "rmse": 37.275,
+          "bias": -33.296,
+          "wis": 28.496,
+          "winkler80": 194.347,
+          "coverage80": 0.125
+        },
+        {
+          "day": "2025-09-21",
+          "mae": 8.428,
+          "rmse": 9.907,
+          "bias": -0.699,
+          "wis": 6.557,
+          "winkler80": 48.084,
+          "coverage80": 1.0
+        },
+        {
+          "day": "2025-09-22",
+          "mae": 13.857,
+          "rmse": 14.908,
+          "bias": 7.284,
+          "wis": 9.642,
+          "winkler80": 48.087,
+          "coverage80": 0.833
+        },
+        {
+          "day": "2025-09-23",
+          "mae": 29.212,
+          "rmse": 31.198,
+          "bias": -29.212,
+          "wis": 23.95,
+          "winkler80": 142.768,
+          "coverage80": 0.042
+        },
+        {
+          "day": "2025-09-24",
+          "mae": 8.172,
+          "rmse": 9.281,
+          "bias": 7.004,
+          "wis": 7.664,
+          "winkler80": 53.149,
+          "coverage80": 0.875
+        },
+        {
+          "day": "2025-09-25",
+          "mae": 20.578,
+          "rmse": 22.685,
+          "bias": -8.932,
+          "wis": 13.758,
+          "winkler80": 62.151,
+          "coverage80": 0.708
+        },
+        {
+          "day": "2025-09-26",
+          "mae": 16.079,
+          "rmse": 20.355,
+          "bias": 0.486,
+          "wis": 11.217,
+          "winkler80": 53.29,
+          "coverage80": 0.833
+        },
+        {
+          "day": "2025-09-27",
+          "mae": 6.81,
+          "rmse": 8.028,
+          "bias": -6.012,
+          "wis": 6.219,
+          "winkler80": 48.778,
+          "coverage80": 1.0
+        },
+        {
+          "day": "2025-09-28",
+          "mae": 10.504,
+          "rmse": 14.887,
+          "bias": 2.715,
+          "wis": 8.356,
+          "winkler80": 48.539,
+          "coverage80": 1.0
+        },
+        {
+          "day": "2025-09-29",
+          "mae": 10.647,
+          "rmse": 12.923,
+          "bias": -1.194,
+          "wis": 8.087,
+          "winkler80": 46.021,
+          "coverage80": 1.0
+        },
+        {
+          "day": "2025-09-30",
+          "mae": 20.375,
+          "rmse": 26.605,
+          "bias": 20.375,
+          "wis": 14.846,
+          "winkler80": 73.279,
+          "coverage80": 0.75
+        },
+        {
+          "day": "2025-10-01",
+          "mae": 16.652,
+          "rmse": 20.341,
+          "bias": -16.559,
+          "wis": 12.743,
+          "winkler80": 66.472,
+          "coverage80": 0.823
+        },
+        {
+          "day": "2025-10-02",
+          "mae": 11.214,
+          "rmse": 15.15,
+          "bias": -1.27,
+          "wis": 9.032,
+          "winkler80": 51.585,
+          "coverage80": 0.958
         }
       ]
     },
@@ -322,23 +471,23 @@
       "model": "blend",
       "builtin": true,
       "days": 14,
-      "races": 14,
-      "rel_mae": 0.94,
-      "rel_rmse": 0.928,
-      "rel_wis": 0.902,
-      "mae": 17.441,
-      "rmse": 22.778,
-      "bias": -5.359,
-      "wis": 13.151,
-      "winkler80": 70.732,
-      "coverage80": 0.775,
-      "elo": {
-        "rating": 913.0,
-        "low": 808.0,
-        "high": 1013.0,
-        "provisional": false
+      "best": false,
+      "mcs": 0.01,
+      "p_value": 0.636,
+      "rel_mae": { "value": 0.937, "low": 0.715, "high": 1.221 },
+      "rel_rmse": { "value": 0.921, "low": 0.715, "high": 1.223 },
+      "rel_wis": { "value": 0.902, "low": 0.692, "high": 1.177 },
+      "calibration": 0.086,
+      "scores": {
+        "mae": 17.295,
+        "rmse": 22.866,
+        "bias": -6.05,
+        "wis": 13.106,
+        "winkler80": 70.824,
+        "coverage80": 0.775
       },
-      "scores": [
+      "elo": { "rating": 911.0, "low": 809.0, "high": 1018.0, "races": 14, "provisional": false },
+      "daily": [
         {
           "day": "2025-09-19",
           "mae": 5.015,
@@ -458,11 +607,11 @@
         },
         {
           "day": "2025-10-02",
-          "mae": 13.733,
-          "rmse": 15.466,
-          "bias": 5.033,
-          "wis": 9.412,
-          "winkler80": 51.236,
+          "mae": 12.999,
+          "rmse": 16.109,
+          "bias": 1.579,
+          "wis": 9.191,
+          "winkler80": 51.697,
           "coverage80": 0.938
         }
       ]
@@ -471,23 +620,23 @@
       "model": "naive-week",
       "builtin": true,
       "days": 14,
-      "races": 14,
-      "rel_mae": 1.0,
-      "rel_rmse": 1.0,
-      "rel_wis": 1.0,
-      "mae": 18.556,
-      "rmse": 24.548,
-      "bias": -5.64,
-      "wis": 14.575,
-      "winkler80": 85.518,
-      "coverage80": 0.733,
-      "elo": {
-        "rating": 1032.0,
-        "low": 890.0,
-        "high": 1172.0,
-        "provisional": false
+      "best": true,
+      "mcs": 0.16,
+      "p_value": null,
+      "rel_mae": { "value": 1.0, "low": 1.0, "high": 1.0 },
+      "rel_rmse": { "value": 1.0, "low": 1.0, "high": 1.0 },
+      "rel_wis": { "value": 1.0, "low": 1.0, "high": 1.0 },
+      "calibration": 0.092,
+      "scores": {
+        "mae": 18.462,
+        "rmse": 24.838,
+        "bias": -6.291,
+        "wis": 14.536,
+        "winkler80": 85.184,
+        "coverage80": 0.738
       },
-      "scores": [
+      "elo": { "rating": 992.0, "low": 874.0, "high": 1135.0, "races": 14, "provisional": false },
+      "daily": [
         {
           "day": "2025-09-19",
           "mae": 11.555,
@@ -607,12 +756,12 @@
         },
         {
           "day": "2025-10-02",
-          "mae": 22.352,
-          "rmse": 26.31,
-          "bias": 3.84,
-          "wis": 16.966,
-          "winkler80": 81.333,
-          "coverage80": 0.708
+          "mae": 21.882,
+          "rmse": 27.637,
+          "bias": 0.586,
+          "wis": 16.77,
+          "winkler80": 79.666,
+          "coverage80": 0.729
         }
       ]
     },
@@ -620,23 +769,23 @@
       "model": "naive-day",
       "builtin": true,
       "days": 14,
-      "races": 14,
-      "rel_mae": 1.036,
-      "rel_rmse": 1.072,
-      "rel_wis": 1.028,
-      "mae": 19.231,
-      "rmse": 26.316,
-      "bias": -4.08,
-      "wis": 14.99,
-      "winkler80": 81.763,
-      "coverage80": 0.727,
-      "elo": {
-        "rating": 855.0,
-        "low": 677.0,
-        "high": 999.0,
-        "provisional": false
+      "best": false,
+      "mcs": 0.0,
+      "p_value": 0.627,
+      "rel_mae": { "value": 1.023, "low": 0.629, "high": 1.619 },
+      "rel_rmse": { "value": 1.056, "low": 0.685, "high": 1.672 },
+      "rel_wis": { "value": 1.021, "low": 0.681, "high": 1.557 },
+      "calibration": 0.034,
+      "scores": {
+        "mae": 18.887,
+        "rmse": 26.218,
+        "bias": -4.633,
+        "wis": 14.837,
+        "winkler80": 82.161,
+        "coverage80": 0.727
       },
-      "scores": [
+      "elo": { "rating": 853.0, "low": 624.0, "high": 975.0, "races": 14, "provisional": false },
+      "daily": [
         {
           "day": "2025-09-19",
           "mae": 13.229,
@@ -756,11 +905,11 @@
         },
         {
           "day": "2025-10-02",
-          "mae": 7.791,
-          "rmse": 9.13,
-          "bias": 7.279,
-          "wis": 8.158,
-          "winkler80": 58.831,
+          "mae": 6.069,
+          "rmse": 7.581,
+          "bias": 4.516,
+          "wis": 7.39,
+          "winkler80": 60.82,
           "coverage80": 1.0
         }
       ]

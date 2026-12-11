@@ -1,6 +1,9 @@
 +++
 title = "Build your own service"
-description = "flexpoold is the reference implementation. Build a service of your own on flexpool-service and flexpool-events: the same configuration, probes, problem documents, trace context and events."
+description = "Build a service of your own on flexpool-service and flexpool-events: the same configuration, probes, problem documents and events."
+
+[extra]
+seo_title = "Build your own energy service in Rust · flexpool"
 +++
 
 flexpool's daemons are the reference implementation: run them as they are, or build your own
@@ -31,7 +34,7 @@ In a project of your own, copy [`examples/heartbeat.rs`](https://github.com/hupe
 
 ```toml
 [dependencies]
-flexpool-service = "0.9"
+flexpool-service = "0.10"
 axum       = { version = "0.8", features = ["json"] }
 tokio      = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde_json = "1"
@@ -57,7 +60,7 @@ Its parts, in the order it uses them:
 
 ```toml
 [dependencies]
-flexpool-events = { version = "0.9", features = ["envelope"] }
+flexpool-events = { version = "0.10", features = ["envelope"] }
 ```
 
 ```rust

@@ -64,8 +64,8 @@ nothing reaches a market until a person releases it. In German and English, ligh
 
 | | |
 |---|---|
-| <a href="site/static/img/desk-book.en.webp"><img width="420" src="site/static/img/desk-book.en.webp" alt="The Book view during delivery: 76 released orders with their digest, positions per pool, and a battery trip in Pool Nord with buy proposals for the next hour."></a> | <a href="site/static/img/desk-timeline.en.webp"><img width="420" src="site/static/img/desk-timeline.en.webp" alt="The Timeline view: the day's prices inside the forecast's 50 % and 80 % bands, the gates as markers, and a table scoring three forecast models."></a> |
-| 📒 **Book and delivery:** the release with its digest, positions after the auction, the Fahrplan against measured power | 📈 **Timeline:** prices, the forecast fan and every model scored over 14 days |
+| <a href="site/static/img/desk-book.en.webp"><img width="420" src="site/static/img/desk-book.en.webp" alt="The Book view during delivery: 76 released orders with their digest, positions per pool, and a battery trip in Pool Nord with buy proposals for the next hour."></a> | <a href="site/static/img/desk-timeline.en.webp"><img width="420" src="site/static/img/desk-timeline.en.webp" alt="The Timeline view: the day's prices inside the forecast's fan of central intervals, the gates as markers, and below it Pool Nord's planned position and state of charge."></a> |
+| 📒 **Book and delivery:** the release with its digest, positions after the auction, the Fahrplan against measured power | 📈 **Timeline:** prices, the forecast fan and a pool's planned position on one axis |
 | <a href="site/static/img/desk-flex.en.webp"><img width="420" src="site/static/img/desk-flex.en.webp" alt="The Flexibility view: a grid operator's request, the offered 0.28 MW against the requested band, the offer sent and ordered, and the settlement disputed at ISP 72."></a> | <a href="site/static/img/desk-overview.en.webp"><img width="420" src="site/static/img/desk-overview.en.webp" alt="The Overview: the open alarm, the connection, the sandbox scenario, the next gate and the portfolio's feed-in and stored energy."></a> |
 | 🤝 **Flexibility:** a grid operator's request answered, sent by a person, the settlement recomputed | 🧭 **Overview:** what matters now, readable in five seconds |
 
@@ -76,7 +76,7 @@ nothing reaches a market until a person releases it. In German and English, ligh
 | 📋 | **Portfolio as code** | Owners, pools, technical units and assets in `portfolio.toml` and `assets.csv`, checked down to every MaLo check digit |
 | 📡 | **Telemetry** | Simulated in the sandbox, or read from SunSpec and IEC 60870-5-104 devices, read-only, with a quality on every value |
 | 🚨 | **Alarms** | One alarm per cause (ISA-18.2), acknowledged on a hash-chained journal, handed over between shifts, paged as signed CloudEvents |
-| 🔮 | **Forecast** | Nine day-ahead price deciles per quarter hour, a median ensemble and your own model beside them, scored on EnergyBench's protocol (MAE, WIS, Elo) and by the bids each would have made |
+| 🔮 | **Forecast** | Nine day-ahead price deciles per quarter hour, your own model beside the built-in ones, scored by error and by the bids each would have made ([results on real prices](https://hupe1980.github.io/flexpool/forecast/#on-real-prices)) |
 | 🧮 | **Plan** | Scenarios and a storage optimiser with a risk knob: a schedule, water values and protective orders per battery pool |
 | 📒 | **Book** | Pre-trade checks, a release a person makes, a kill switch, positions and the Fahrplan nomination for mako |
 | 🔋 | **Balancing reserve** | FCR and aFRR capacity bids chosen in the same storage model as the energy, priced from their opportunity cost, secured N-1, released by a person and kept free in every later plan |

@@ -1,6 +1,9 @@
 +++
 title = "Telemetrie"
-description = "Was jede Anlage gerade tut: in der Sandbox simuliert, im Betrieb von SunSpec- und IEC-104-Geräten gelesen — nur lesend, mit einer Qualität, der man trauen kann."
+description = "Was jede Anlage gerade tut, simuliert oder von SunSpec- und IEC-60870-5-104-Geräten gelesen: nur lesend, mit Qualität an jedem Wert."
+
+[extra]
+seo_title = "Speicher-Telemetrie über SunSpec und IEC 104 · flexpool"
 +++
 
 flexpool kennt von jeder Anlage die **Leistung** (kW; Einspeisung und Entladung positiv, Bezug und

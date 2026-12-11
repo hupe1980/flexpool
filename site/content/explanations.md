@@ -1,6 +1,9 @@
 +++
 title = "Explanations"
-description = "Every order explainable, every release replayable: why an order is there, from the facts; what if one setting were different; and Recompute, which recomputes a release from its journal record alone."
+description = "Why an order is there, what if a setting were different, and Recompute, which rebuilds any release from its journal record alone."
+
+[extra]
+seo_title = "Explainable battery trading decisions · flexpool"
 +++
 
 flexpool keeps the facts every decision was made from.

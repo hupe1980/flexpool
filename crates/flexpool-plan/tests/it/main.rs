@@ -2,10 +2,9 @@
 #![expect(clippy::unwrap_used, reason = "tests")]
 
 use flexpool_core::BusinessDay;
-use flexpool_forecast::{Forecast, Interval, Model, builtin, error_lag1};
+use flexpool_forecast::{Forecast, Interval, Models, error_lag1};
 use flexpool_plan::{
-    Market, Risk, SCENARIOS, SOC_MAX, SOC_MIN, Side, Storage, draw, evaluate, inverse_normal, plan,
-    price_at, solve,
+    Market, Risk, SCENARIOS, SOC_MAX, SOC_MIN, Side, Storage, draw, evaluate, plan, solve,
 };
 use flexpool_rules::RuleBook;
 use flexpool_sim::{Replay, Scenario};
@@ -36,10 +35,10 @@ fn inputs(r: &Replay, day: Date, at: OffsetDateTime) -> (Forecast, f64, Vec<Vec<
     let rules = RuleBook::bundled().unwrap();
     let d = BusinessDay::new(day).unwrap();
     let view = r.series().at(at);
-    let f = builtin(Model::Blend, &view, &d, 15).unwrap();
-    let rho = error_lag1(Model::Blend, &view, &d, 15).unwrap();
+    let f = Models::new(&[]).forecast("blend", &view, &d, 15).unwrap();
+    let rho = error_lag1("blend", &view, &d, 15);
     let market = Market::from_rules(&rules, day).unwrap();
-    let s = draw(&f, rho, 42, market.lo, market.hi);
+    let s = draw(&f, rho, 42, market.lo, market.hi).unwrap();
     (f, rho, s, market)
 }
 
@@ -64,19 +63,6 @@ fn check_limits(p: &flexpool_plan::PoolPlan, s: &Storage) {
 
 #[test]
 fn scenarios_reproduce_the_forecast_quantiles() {
-    let q = [10.0, 25.0, 35.0, 45.0, 50.0, 55.0, 65.0, 90.0, 120.0];
-    for (z, want) in [
-        (-1.281_551_565_544_600_4, 10.0),
-        (0.0, 50.0),
-        (1.281_551_565_544_600_4, 120.0),
-    ] {
-        assert!((price_at(&q, z) - want).abs() < 1e-9);
-    }
-    assert!(
-        price_at(&q, -3.0) < 10.0 && price_at(&q, 3.0) > 120.0,
-        "linear tails"
-    );
-    assert!((inverse_normal(0.975) - 1.959_963_985).abs() < 1e-8);
     // Over all scenarios the share below each quantile is close to its level.
     let r = replay_with("2025-10-02", 28);
     let (f, rho, s, market) = inputs(&r, date!(2025 - 10 - 02), datetime!(2025-10-01 08:00 UTC));
@@ -98,7 +84,7 @@ fn scenarios_reproduce_the_forecast_quantiles() {
     }
     assert_eq!(
         s,
-        draw(&f, rho, 42, market.lo, market.hi),
+        draw(&f, rho, 42, market.lo, market.hi).unwrap(),
         "deterministic for a seed"
     );
 }
@@ -255,7 +241,7 @@ fn a_flat_forecast_leaves_the_storage_idle() {
             .collect(),
     };
     let market = Market::from_rules(&RuleBook::bundled().unwrap(), day.date()).unwrap();
-    let s = draw(&f, 0.9, 1, market.lo, market.hi);
+    let s = draw(&f, 0.9, 1, market.lo, market.hi).unwrap();
     let p = plan(&POOL, &s, &starts(&f), 0.25, Risk::Neutral, &market, None).unwrap();
     assert!(p.idle && p.orders.is_empty(), "{:?}", p.orders);
 }
@@ -330,10 +316,12 @@ fn backtest_captures_most_of_perfect_foresight() {
         let gate = rules.gate("da.gate", day).unwrap().0;
         let (minutes, _) = rules.da_mtu(day).unwrap();
         let view = r.series().at(gate);
-        let f = builtin(Model::Blend, &view, &d, minutes).unwrap();
-        let rho = error_lag1(Model::Blend, &view, &d, minutes).unwrap();
+        let f = Models::new(&[])
+            .forecast("blend", &view, &d, minutes)
+            .unwrap();
+        let rho = error_lag1("blend", &view, &d, minutes);
         let market = Market::from_rules(&rules, day).unwrap();
-        let s = draw(&f, rho, u64::try_from(back).unwrap(), market.lo, market.hi);
+        let s = draw(&f, rho, u64::try_from(back).unwrap(), market.lo, market.hi).unwrap();
         let hours = f64::from(minutes) / 60.0;
         let p = plan(&POOL, &s, &starts(&f), hours, Risk::Balanced, &market, None).unwrap();
         let prices: Vec<f64> = r

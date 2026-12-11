@@ -1,6 +1,9 @@
 +++
 title = "Flexibilitätsmarkt"
-description = "Wie flexpool einem Netzbetreiber antwortet: Aus einer Anfrage wird ein Angebot aus den Speichern hinter dem Engpass, ein Mensch versendet es, und jede Abrechnung wird nachgerechnet, bevor sie gilt."
+description = "Aus der UFTP-Anfrage eines Netzbetreibers wird ein Angebot der Speicher hinter dem Engpass; ein Mensch versendet es, flexpool rechnet nach."
+
+[extra]
+seo_title = "Lokaler Flexibilitätsmarkt mit UFTP · flexpool"
 +++
 
 Ein Verteilnetzbetreiber (VNB), der einen Engpass erwartet, fragt Aggregatoren nach

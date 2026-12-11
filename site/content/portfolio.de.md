@@ -1,6 +1,9 @@
 +++
 title = "Portfolio"
-description = "Der Pool als Code: Eigentümer, Pools, Reservegruppen, technische Einheiten und Anlagen in einer TOML-Datei und einer CSV."
+description = "Eigentümer, Pools, Reservegruppen, technische Einheiten und Anlagen in einer TOML-Datei und einer CSV, Zeile für Zeile geprüft."
+
+[extra]
+seo_title = "Speicher-Portfolio als Code · flexpool"
 +++
 
 Das Portfolio sind zwei Dateien in einem Verzeichnis, versioniert neben den Regeln:

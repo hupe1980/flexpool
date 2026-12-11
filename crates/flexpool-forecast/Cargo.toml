@@ -1,6 +1,6 @@
 [package]
 name        = "flexpool-forecast"
-description = "flexpool day-ahead price forecasts: nine deciles per quarter hour behind one trait, seasonal baselines and a median ensemble, scored on EnergyBench's protocol (MAE, RMSE, WIS, Winkler, coverage, Bradley-Terry Elo). No I/O; reads history only through the bitemporal view."
+description = "Probabilistic day-ahead electricity price forecasts for flexpool: naive baselines, a ridge model, a median ensemble, and a board that says which differences are real. No I/O."
 version.workspace      = true
 edition.workspace      = true
 rust-version.workspace = true
@@ -16,6 +16,7 @@ categories  = ["science", "mathematics"]
 flexpool-core = { workspace = true }
 flexpool-rules = { workspace = true }
 flexpool-sim  = { workspace = true }
+probcast      = { workspace = true }
 rust_decimal  = { workspace = true }
 serde         = { workspace = true }
 time          = { workspace = true }

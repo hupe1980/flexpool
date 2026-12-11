@@ -407,24 +407,14 @@ pub fn solve_with(
     ) {
         return Err(PlanError::Solver(format!("{:?}", sol.status)));
     }
-    // Interior-point solutions sit within a tolerance of the bounds: clamp, but refuse real violations.
-    let tol = 1e-5 * (1.0 + storage.power_mw.max(storage.energy_mwh));
-    let clamp = |v: f64, lo: f64, hi: f64, what: &str| {
-        if v < lo - tol || v > hi + tol || !v.is_finite() {
-            Err(PlanError::Limits(format!(
-                "{what} = {v} outside [{lo}, {hi}]"
-            )))
-        } else {
-            Ok(v.clamp(lo, hi))
-        }
-    };
-    let small = 1e-4 * storage.power_mw;
-    let mut schedule = Schedule {
-        charge: Vec::with_capacity(t_len),
-        discharge: Vec::with_capacity(t_len),
-        soc: Vec::with_capacity(t_len),
-        water_value: sol.z[..t_len].to_vec(),
-    };
+    let tol = tolerance(storage);
+    let schedule = rounded(
+        storage,
+        hours,
+        &sol.x[c..c + t_len],
+        &sol.x[d..d + t_len],
+        sol.z[..t_len].to_vec(),
+    )?;
     let held: Vec<[f64; 3]> = (0..nb)
         .map(|blk| match reserve.map(|r| &r.kind) {
             Some(ReserveKind::Hold(h)) => h[blk],
@@ -440,34 +430,6 @@ pub fn solve_with(
             .map(|rows| [0, 1, 2].map(|k| -sol.z[rows[k]]))
             .collect()
     };
-    for t in 0..t_len {
-        let mut ct = clamp(sol.x[c + t], 0.0, storage.power_mw, "charge")?;
-        let mut dt = clamp(sol.x[d + t], 0.0, storage.power_mw, "discharge")?;
-        if ct < small {
-            ct = 0.0;
-        }
-        if dt < small {
-            dt = 0.0;
-        }
-        if ct + dt > storage.power_mw + tol {
-            return Err(PlanError::Limits(format!(
-                "charge + discharge = {} above {}",
-                ct + dt,
-                storage.power_mw
-            )));
-        }
-        schedule.charge.push(ct);
-        schedule.discharge.push(dt);
-    }
-    // The state of charge follows from the rounded flows, so it is exactly consistent with them.
-    let mut level = storage.start_mwh();
-    for t in 0..t_len {
-        level += eta_c * hours * schedule.charge[t] - hours / eta_d * schedule.discharge[t];
-        let lo = SOC_MIN * storage.energy_mwh;
-        let hi = SOC_MAX * storage.energy_mwh;
-        level = clamp(level, lo, hi, "state of charge")?;
-        schedule.soc.push(level);
-    }
     if let Some(r) = reserve {
         check_reserve(storage, &schedule, r, &held, tol)?;
     }
@@ -476,6 +438,89 @@ pub fn solve_with(
         reserve: held,
         cost,
     })
+}
+
+/// How far an interior-point solution may sit outside a bound, MW or MWh.
+fn tolerance(storage: &Storage) -> f64 {
+    1e-5 * (1.0 + storage.power_mw.max(storage.energy_mwh))
+}
+
+/// Flows below this are the solver's noise, not a plan, MW.
+fn noise(storage: &Storage) -> f64 {
+    1e-4 * storage.power_mw
+}
+
+/// How far the state of charge can move when every flow below [`noise`] is dropped, MWh.
+#[expect(clippy::cast_precision_loss, reason = "about a hundred units")]
+fn drift(storage: &Storage, hours: f64, units: usize) -> f64 {
+    noise(storage) * hours / storage.eta_discharge() * units as f64
+}
+
+/// The solver's flows as a schedule: noise dropped, each flow within the power, and the state of
+/// charge exactly the one the flows give. Dropping noise can push a flow past the energy window by a
+/// hair; that flow is then shortened to end on it. A violation larger than solver tolerance and
+/// dropped noise explain is refused.
+fn rounded(
+    storage: &Storage,
+    hours: f64,
+    charge: &[f64],
+    discharge: &[f64],
+    water_value: Vec<f64>,
+) -> Result<Schedule, PlanError> {
+    let (power, tol) = (storage.power_mw, tolerance(storage));
+    let outside = |what: &str, v: f64, lo: f64, hi: f64| {
+        PlanError::Limits(format!("{what} = {v} outside [{lo}, {hi}]"))
+    };
+    let flow = |v: f64, what: &str| {
+        if (-tol..=power + tol).contains(&v) {
+            Ok(if v < noise(storage) {
+                0.0
+            } else {
+                v.min(power)
+            })
+        } else {
+            Err(outside(what, v, 0.0, power))
+        }
+    };
+    let units = charge.len();
+    let (lo, hi) = (SOC_MIN * storage.energy_mwh, SOC_MAX * storage.energy_mwh);
+    #[expect(clippy::cast_precision_loss, reason = "about a hundred units")]
+    let slack = drift(storage, hours, units) + tol * hours * units as f64;
+    // Energy stored per MW charged, and drawn per MW discharged, in one unit.
+    let (stored, drawn) = (
+        storage.eta_charge() * hours,
+        hours / storage.eta_discharge(),
+    );
+    let mut schedule = Schedule {
+        charge: Vec::with_capacity(units),
+        discharge: Vec::with_capacity(units),
+        soc: Vec::with_capacity(units),
+        water_value,
+    };
+    let mut level = storage.start_mwh();
+    for (c, d) in charge.iter().zip(discharge) {
+        let (mut c, mut d) = (flow(*c, "charge")?, flow(*d, "discharge")?);
+        if c + d > power + tol {
+            return Err(PlanError::Limits(format!(
+                "charge + discharge = {} above {power}",
+                c + d
+            )));
+        }
+        let next = level + stored * c - drawn * d;
+        if !(lo - slack..=hi + slack).contains(&next) {
+            return Err(outside("state of charge", next, lo, hi));
+        }
+        if next > hi {
+            c = (c - (next - hi) / stored).max(0.0);
+        } else if next < lo {
+            d = (d - (lo - next) / drawn).max(0.0);
+        }
+        level = (level + stored * c - drawn * d).clamp(lo, hi);
+        schedule.charge.push(c);
+        schedule.discharge.push(d);
+        schedule.soc.push(level);
+    }
+    Ok(schedule)
 }
 
 /// Whether `schedule` keeps `held` (MW per block and product) as [`solve_with`] promises — the check
@@ -493,11 +538,9 @@ pub fn check_reserve(
     let (eta_c, eta_d) = (storage.eta_charge(), storage.eta_discharge());
     let (lo, hi) = (SOC_MIN * storage.energy_mwh, SOC_MAX * storage.energy_mwh);
     let [tf, tp, tn] = reserve.endurance_h;
-    // Rounding tiny flows to zero moves the state of charge by at most about this much.
-    #[expect(clippy::cast_precision_loss, reason = "about a hundred units")]
-    let e_tol = tol
-        + 1e-3 * storage.energy_mwh.max(1.0)
-        + 1e-4 * storage.power_mw * 0.3 * schedule.charge.len() as f64;
+    // Dropping the solver's noise moves the state of charge by at most about this much.
+    let e_tol =
+        tol + 1e-3 * storage.energy_mwh.max(1.0) + drift(storage, 0.25, schedule.charge.len());
     let mut before = storage.start_mwh();
     for t in 0..schedule.charge.len() {
         let Some(h) = reserve.block.get(t).and_then(|b| held.get(*b)) else {
@@ -527,4 +570,47 @@ pub fn check_reserve(
         before = schedule.soc[t];
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const POOL: Storage = Storage {
+        power_mw: 30.0,
+        energy_mwh: 60.0,
+        round_trip: 0.88,
+        cycle_cost: 0.0,
+    };
+
+    /// Found on real prices (DE-LU, 2026-05-08): flows too small to keep add up over a day, and
+    /// without them a flow that ended exactly on the energy window ends a hair past it. The plan
+    /// stands, with that flow a hair shorter.
+    #[test]
+    fn dropped_noise_never_costs_the_plan() {
+        // 90 units of a charge below the noise floor, then 2 units down to the bottom.
+        let hair = 0.9 * noise(&POOL);
+        let mut charge = vec![hair; 90];
+        let mut discharge = vec![0.0; 90];
+        let held = POOL.start_mwh() + 90.0 * hair * POOL.eta_charge() * 0.25;
+        let down = (held - SOC_MIN * POOL.energy_mwh) * POOL.eta_discharge() / 0.25;
+        for share in [0.25; 4] {
+            charge.push(0.0);
+            discharge.push(share * down);
+        }
+        let s = rounded(&POOL, 0.25, &charge, &discharge, Vec::new()).expect("a plan");
+        let mut level = POOL.start_mwh();
+        for ((c, d), soc) in s.charge.iter().zip(&s.discharge).zip(&s.soc) {
+            level += 0.25 * (POOL.eta_charge() * c - d / POOL.eta_discharge());
+            assert!((level - soc).abs() < 1e-9, "the flows give the level");
+            assert!((6.0 - 1e-9..=54.0 + 1e-9).contains(&level), "{level}");
+        }
+        assert!((level - 6.0).abs() < 1e-9 && s.charge.iter().all(|c| *c == 0.0));
+        // Half a MWh past the window is no rounding: refused.
+        discharge[93] += 2.0;
+        assert!(matches!(
+            rounded(&POOL, 0.25, &charge, &discharge, Vec::new()),
+            Err(PlanError::Limits(_))
+        ));
+    }
 }

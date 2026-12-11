@@ -1,6 +1,9 @@
 +++
 title = "Alarms"
-description = "An alarm philosophy as rules (ISA-18.2 / EEMUA 191): one alarm per cause, acknowledgement and shelving on a tamper-evident record, the shift handover, and paging through signed CloudEvents."
+description = "One alarm per cause by ISA-18.2 and EEMUA 191, acknowledged on a tamper-evident journal, handed over between shifts, paged as signed events."
+
+[extra]
+seo_title = "Alarm management by ISA-18.2 · flexpool"
 +++
 
 An alarm in flexpool is something an operator must act on. Every alarm type says what happened, what

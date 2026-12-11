@@ -1,6 +1,9 @@
 +++
 title = "Delivery"
-description = "Did each pool deliver what was traded? The Fahrplan against the batteries' measured power, quarter by quarter, the deviation and its value, and an alarm when a pool is off."
+description = "Did each pool deliver what was traded? The Fahrplan against measured power, quarter by quarter, with the deviation and its value."
+
+[extra]
+seo_title = "Schedule against measured battery power · flexpool"
 +++
 
 flexpool puts the traded schedule next to what the batteries did, quarter by quarter, while an

@@ -1,6 +1,9 @@
 +++
 title = "Eigenen Dienst bauen"
-description = "flexpoold ist die Referenzimplementierung. Baue einen eigenen Dienst auf flexpool-service und flexpool-events: dieselbe Konfiguration, dieselben Proben, Problemdokumente, Trace-Kontexte und Ereignisse."
+description = "Einen eigenen Dienst auf flexpool-service und flexpool-events bauen: dieselbe Konfiguration, Proben, Problemdokumente und Ereignisse."
+
+[extra]
+seo_title = "Eigenen Energie-Dienst in Rust bauen · flexpool"
 +++
 
 flexpools Daemons sind die Referenzimplementierung: Betreibe sie, wie sie sind, oder baue einen
@@ -33,7 +36,7 @@ In einem eigenen Projekt kopierst du [`examples/heartbeat.rs`](https://github.co
 
 ```toml
 [dependencies]
-flexpool-service = "0.9"
+flexpool-service = "0.10"
 axum       = { version = "0.8", features = ["json"] }
 tokio      = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde_json = "1"
@@ -60,7 +63,7 @@ Seine Teile, in der Reihenfolge, in der es sie nutzt:
 
 ```toml
 [dependencies]
-flexpool-events = { version = "0.9", features = ["envelope"] }
+flexpool-events = { version = "0.10", features = ["envelope"] }
 ```
 
 ```rust

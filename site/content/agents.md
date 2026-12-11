@@ -1,6 +1,9 @@
 +++
 title = "Agents and MCP"
-description = "flexpool's Model Context Protocol endpoint: twenty-three read-only tools, declared in the API description, that answer the desk's questions and never trade, offer or control a device."
+description = "Twenty-three read-only MCP tools that answer the desk's questions and never trade, offer or control a device."
+
+[extra]
+seo_title = "Read-only MCP server for energy operations · flexpool"
 +++
 
 An AI assistant can answer an operator's questions about flexpool, such as "which
