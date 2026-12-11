@@ -4,9 +4,9 @@
 set -euo pipefail
 
 VERSION=v0.10.0
-# From SHA256SUMS of the release; empty until it is out, and then nothing is installed.
-SHA256_x86_64=
-SHA256_aarch64=
+# From the release's SHA256SUMS. Without a pin nothing is installed.
+SHA256_x86_64=11457a8ea851b963c3af5fb25a19b45d62bffbd5b7814f4dd593a49ade90c9b4
+SHA256_aarch64=8bc6db17208d7ca445af7180c3705e554e5685acab2a53120c68d1150498f62d
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 arch=$(uname -m)

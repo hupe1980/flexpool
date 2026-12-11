@@ -12,8 +12,8 @@ price series: flexpool's `ridge` model behind EnergyBench's subprocess contract.
 
 ## Send it
 
-1. Release flexpool, then pin the two SHA-256 values from the release's `SHA256SUMS` in `install.sh`
-   and check that `VERSION` is that release.
+1. `install.sh` pins a release and the SHA-256 of its two Linux archives. For a newer release, change
+   `VERSION` and take both values from its `SHA256SUMS`.
 2. In a clone of EnergyBench, copy the folder to `models/flexpool_ridge`, add `bin/` to its
    `.gitignore`, run `install.sh` and try it offline:
    `foretec-live --source synthetic forecast --models flexpool_ridge naive_weekly`.
