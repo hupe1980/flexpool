@@ -74,12 +74,13 @@ Siehe [Plan](@/plan.de.md). Nur auf Papier.
 |---|---|---|
 | `GET` | `/api/v1/plan/day-ahead?day=&model=&risk=` | Je Batteriepool: Fahrplan, Ladezustand, Wasserwerte, Gebote mit Schutzlimit, Erlös über die Szenarien; `committed` ab dem Gate; `result` je Pool nach der Veröffentlichung |
 | `GET` | `/api/v1/plan/day-ahead/backtest?model=&risk=` | Die letzten 14 Tage mit Preisen, jeder zu seinem Gate geplant: Papier, perfekte Voraussicht, Anteil je Pool |
+| `GET` | `/api/v1/plan/intraday/backtest?day=&model=&risk=` | Je [Intraday-Auktion](@/book.de.md#erwartet-und-verdient) die letzten 14 Tage auf Papier: erwartet und verdient |
 | `GET` | `/api/v1/plan/day-ahead/why?pool=&start=` | Die Fakten und bindenden Grenzen hinter einer Einheit ([Erklärungen](@/explanations.de.md)) |
 | `GET` | `/api/v1/plan/day-ahead/what-if?pool=&change=[&start=]` | Der Pool mit einer geänderten Einstellung neu gelöst; ohne `start` ist `at` die größte Änderung ([Erklärungen](@/explanations.de.md)) |
 
 ## Buch
 
-Siehe [Buch](@/book.de.md): Vorhandelsprüfungen, die Day-Ahead-, Regelleistungs- und IDA1-Freigaben,
+Siehe [Buch](@/book.de.md): Vorhandelsprüfungen, die Day-Ahead-, Regelleistungs- und Intraday-Freigaben,
 Nachrechnen, Kill-Switch, Positionen, der Fahrplan als CSV, die Nominierung und die
 Handelskontrollen unter `/api/v1/book/…`. Handlungen nehmen nur JSON an.
 

@@ -23,6 +23,7 @@ import forecast from "../../fixtures/forecast.json";
 import halt from "../../fixtures/halt.json";
 import handover from "../../fixtures/handover.json";
 import health from "../../fixtures/healthz.json";
+import intradayBacktest from "../../fixtures/intraday-backtest.json";
 import plan from "../../fixtures/plan.json";
 import portfolio from "../../fixtures/portfolio.json";
 import pqGroups from "../../fixtures/pq-groups.json";
@@ -54,6 +55,7 @@ const recorded: Record<string, unknown> = {
   "/api/v1/forecasts/day-ahead/board": board,
   "/api/v1/plan/day-ahead": plan,
   "/api/v1/plan/day-ahead/backtest": backtest,
+  "/api/v1/plan/intraday/backtest": intradayBacktest,
   "/api/v1/book/day-ahead": book,
   "/api/v1/book/intraday/release": book,
   "/api/v1/book/balancing/release": book,

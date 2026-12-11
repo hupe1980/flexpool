@@ -50,7 +50,7 @@ has one bar per unit of the day: the variant minus the plan, above the line sell
 less, with the asked unit outlined. The answer is in the URL (`why=` and `wi=`), so it can be sent to
 a colleague.
 
-On the *Zeitstrahl* the same what-ifs run on the real timeline: without a unit, the answer names
+On the *Timeline* the same what-ifs run on the real timeline: without a unit, the answer names
 the quarter hour whose position changes most (`start` is optional; each pool's offered changes are
 `what_ifs` in the plan).
 

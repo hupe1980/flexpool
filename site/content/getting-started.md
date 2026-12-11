@@ -12,7 +12,7 @@ seo_title = "Run a virtual power plant locally · flexpool"
 git clone https://github.com/hupe1980/flexpool && cd flexpool
 just demo                 # docker compose -f deploy/compose.yaml up -d --build --wait
 curl -s localhost:8380/healthz
-# {"status":"ok","version":"0.10.0","service":"flexpoold"}
+# {"status":"ok","version":"0.11.0","service":"flexpoold"}
 ```
 
 The stack runs both services: `flexpoold` on `127.0.0.1:8380` and the real-time core `flexrtd`
@@ -32,6 +32,24 @@ The demo stack replays a market day on a test clock — see [Sandbox and scenari
 
 {{ <screenshot view="overview" alt="Overview: the open alarm, the connection to flexpoold, the sandbox scenario, the next gate with the time remaining, and the portfolio's feed-in, consumption and stored energy." dark={true} lang="en" /> }}
 
+## Container images
+
+Each release publishes one image per daemon for x86-64 and ARM: `ghcr.io/hupe1980/flexpoold` with the
+desk, and `ghcr.io/hupe1980/flexrtd`. They hold no shell, run as a non-root user and carry an SBOM and
+build provenance. The demo day and desk without building anything:
+
+```sh
+docker run --rm -p 127.0.0.1:8380:8380 \
+  -e FLEXPOOL_SANDBOX_SCENARIO=/usr/share/flexpool/scenarios/demo.toml \
+  -e FLEXPOOL_PORTFOLIO_DIR=/usr/share/flexpool/portfolios/demo \
+  -e FLEXPOOL_SANDBOX_ALLOW_REMOTE=true \
+  -e FLEXPOOL_AUTH_TRUSTED_NETWORKS=172.16.0.0/12,192.168.0.0/16 \
+  ghcr.io/hupe1980/flexpoold:latest
+```
+
+Inside a container the daemon listens on all interfaces, so it asks for trusted networks or API tokens.
+The command trusts Docker's own networks and publishes the port on loopback only.
+
 ## From source
 
 With Rust 1.100 and [`just`](https://just.systems):
@@ -41,14 +59,15 @@ just dev                 # flexpoold on 127.0.0.1:8380
 just ci                  # the full gate
 ```
 
-## Two binaries
+## Binaries
 
 | Binary | What it does |
 |---|---|
 | `flexpoold` | The daemon: `flexpoold` (or `flexpoold serve`), `flexpoold check-config`, `flexpoold health` |
-| `flexpool` | Offline tools: `portfolio check`, `portfolio summary`, `portfolio demo`, `scenario check`, `scenario run`, `prices url`, `prices import` ([real prices](@/sandbox.md#real-data)), `forecast day`, `forecast board` ([on real prices](@/forecast.md#on-real-prices)), `alarms verify`, `alarms secret`, `token new`, `health` |
+| `flexrtd` | The real-time core ([Real-time reserve](@/realtime.md)): `flexrtd` (or `flexrtd serve`), `flexrtd check-config`, `flexrtd keygen`, `flexrtd pair`, `flexrtd health` |
+| `flexpool` | Offline tools: `portfolio check`, `portfolio summary`, `portfolio demo`, `scenario check`, `scenario run`, `prices url`, `prices import` ([real prices](@/sandbox.md#real-data)), `forecast day`, `forecast board` ([on real prices](@/forecast.md#on-real-prices)), `backtest` ([what each auction earned](@/book.md#expected-and-earned)), `alarms verify`, `alarms secret`, `token new`, `health` |
 
-`just install` puts `flexpool` on your path. It reads files only and never starts the daemon.
+`just install` puts `flexpool` on your path. It reads files only and never starts a daemon.
 
 ## Configuration
 
@@ -103,7 +122,7 @@ forms is refused; `check-config` names the source, never the value.
 | `erasure.webhook_secret` | — | Standard Webhooks secret signing them (secret) |
 | `plan.round_trip_percent` | `88` | Battery round-trip efficiency, 50–100 % ([Plan](@/plan.md#settings)) |
 | `plan.cycle_cost` | `0` | Cost per MWh discharged, 0–1,000 €/MWh |
-| `plan.ida_min_gain_eur` | `50` | Least expected gain per pool for an IDA1 change, € |
+| `plan.ida_min_gain_eur` | `50` | Least expected gain per pool for an intraday auction to be traded, € |
 | `plan.reserve_n_minus_1` | `on` | Reserve per direction at most the group's power without its largest battery |
 | `rt.signing_key` | — | Ed25519 key signing the plans `flexrtd` fetches (secret) ([Real-time reserve](@/realtime.md)) |
 | `rt.core_public_key` | — | `flexrtd`'s public key; its reports must verify against it |

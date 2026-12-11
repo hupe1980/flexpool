@@ -50,7 +50,7 @@ zeigt jeder Pool, was er gegen perfekte Voraussicht erzielt hat. Siehe [Plan](@/
 
 ## Buch
 
-{{ <screenshot view="book" alt="Buch während der Lieferung: die bezuschlagte Regelleistung auf eine Zeile gefaltet, die Day-Ahead-Freigabe von 76 Geboten mit Prüfsumme, die Positionen nach der Auktion je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde." lang="de" /> }}
+{{ <screenshot view="book" alt="Buch während der Lieferung: die drei Intraday-Auktionen freigegeben, die Position je Pool und Auktion und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde." lang="de" /> }}
 
 Die Vorhandelsprüfungen des gewählten Plans, die Freigabe mit Prüfsumme, der Kill-Switch (ein rotes Band
 auf jeder Ansicht, solange angehalten) und nach der Auktion die Positionen je Pool, wohin jeder Fahrplan

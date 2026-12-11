@@ -6,10 +6,37 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-11
+
+### Added
+
+- All three intraday auctions. IDA2 and IDA3 follow IDA1: each re-plans every pool against the results
+  before it, is checked, released by a person, journaled (`released-ida2`, `released-ida3`),
+  recomputed and withdrawn by a halt. IDA3 trades 12:00 to 24:00. A cancelled auction trades nothing.
+- A track record per intraday auction: the last 14 days on paper, expected beside earned, in the desk,
+  at `GET /api/v1/plan/intraday/backtest` and as the read-only MCP tool `get_intraday_backtest`.
+- `flexpool backtest`: what a battery would have earned in the day-ahead and each intraday auction, from
+  price CSVs.
+- Real intraday prices: `flexpool prices url|import --auction ida1|ida2|ida3`, up to 365 days, and the
+  scenario keys `ida1`, `ida2` and `ida3`.
+- The image `ghcr.io/hupe1980/flexrtd`, beside `flexpoold`'s.
+
 ### Changed
 
+- **Breaking:** `POST /api/v1/book/intraday/release` takes `{auction, day}`. In the book and its replay the
+  field `ida1` is now the list `intraday`, one entry per auction.
+- **Breaking:** `--auction sdac|exaa` replaces `--sequence 1|2`, and `auction` replaces `sequence` in a
+  scenario.
+- **Breaking:** an IDA1 release recorded by an earlier version is not restored from the journal.
 - The default forecast model is `ensemble` instead of `blend`, for the forecast, the plan and the
   release. It includes submitted models; `model=blend` keeps the old behaviour.
+- probcast 0.4. In `flexpool-forecast`, `submitted()` makes a submitted model from its versions and
+  replaces the `Submitted` struct. The scores are unchanged.
+
+### Fixed
+
+- After a halt that withdrew the day-ahead release, a restart no longer brings its intraday release back.
+- A price file with an instant no UTC date can hold is refused with its line instead of a panic.
 
 ## [0.10.0] - 2026-12-11
 
@@ -523,7 +550,8 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/hupe1980/flexpool/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/hupe1980/flexpool/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/hupe1980/flexpool/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/hupe1980/flexpool/compare/v0.7.0...v0.8.0

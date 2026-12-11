@@ -19,15 +19,15 @@ orders that would go to the day-ahead auction. Nothing is sent to a market: the 
 - **Figures** — expected revenue, the range 80 % of scenarios fall in, and the mean of the worst 10 %.
   After publication: what the orders earned on paper, the perfect-foresight revenue, and the share
   captured.
-- **One sentence why** — *Lädt 02:45–04:45, 12:00–14:00 bei erwartet 60 €/MWh, entlädt 07:15–09:00
-  und 18:30–20:00 bei 128 €/MWh. Wasserwert 98 €/MWh.*
+- **One sentence why** — *Charges 02:45–04:45, 12:00–14:00 at an expected 60 €/MWh, discharges
+  07:15–09:00 and 18:30–20:00 at 128 €/MWh. Water value 98 €/MWh: what one stored MWh is worth.*
 - **Three aligned charts** — expected (and published) price, charge and discharge power, state of
   charge.
 - **The orders** as a table: quarter hour, side, MW, limit, expected price, water value; after
   publication the price and whether each was filled — and *Why?* on each ([Explanations](@/explanations.md)).
 
-The risk (*neutral*, *ausgewogen*, *vorsichtig*) and the forecast model are in the URL
-(`?view=plan&risk=cautious&model=naive-week`). Above the pools, *Letzte 14 Tage* compares every
+The risk (*neutral*, *balanced*, *cautious*) and the forecast model are in the URL
+(`?view=plan&risk=cautious&model=naive-week`). Above the pools, *Last 14 days* compares every
 forecast model by the bids it would have made: how much of perfect foresight the same planning earned
 on each model's forecast over the past fortnight, best first, the current model marked. Choosing a
 row plans on that model. This is the forecast's effect on the bid, beside its error on the
@@ -41,7 +41,7 @@ Results on real prices are on the [forecast page](@/forecast.md#on-real-prices).
    (a Gaussian copula; the correlation is shown with the plan).
 2. **The optimiser.** One linear programme per pool — its batteries summed to one storage — maximises
    (1 − β) × expected revenue + β × the mean of the worst 10 % of scenarios (CVaR). β is 0 for
-   *neutral*, 0.5 for *ausgewogen*, 0.9 for *vorsichtig*. Hard limits, never traded for money: rated
+   *neutral*, 0.5 for *balanced*, 0.9 for *cautious*. Hard limits, never traded for money: rated
    power (charge plus discharge), 10–90 % of usable energy, round-trip losses, start at half full and
    end at least as full. Solved by [Clarabel](https://clarabel.org), an interior-point solver.
 3. **The water value** — what one more stored MWh is worth at each moment — comes straight from the
@@ -65,7 +65,7 @@ for limits at the water value and 95–96 % for price-taking, without ever buyin
 |---|---|---|
 | `plan.round_trip_percent` | `88` | Round-trip efficiency at the grid connection, 50–100 % |
 | `plan.cycle_cost` | `0` | Cost of discharging one MWh (wear, warranty), 0–1,000 €/MWh |
-| `plan.ida_min_gain_eur` | `50` | Least expected gain per pool for an IDA1 change, 0–100,000 € ([IDA1](@/book.md#ida1-the-first-intraday-auction)) |
+| `plan.ida_min_gain_eur` | `50` | Least expected gain per pool for an intraday auction to be traded, 0–100,000 € ([Intraday auctions](@/book.md#intraday-auctions)) |
 | `plan.reserve_n_minus_1` | `on` | Reserve per direction at most the reserve group's power without its largest battery |
 
 The settings in force are shown under the plan.
@@ -82,6 +82,6 @@ An unknown risk is a `400`, an unknown model or a day without forecast a `404`. 
 
 ## Limits
 
-Day-ahead and IDA1, per pool, batteries only; a pool's units are dispatched together. One day at a
-time: the storage starts half full and ends at least as full. No continuous intraday, no linked
+Day-ahead and the three intraday auctions, per pool, batteries only; a pool's units are dispatched together. One day at a
+time: the storage starts half full and ends at least as full. No continuous intraday trading, no linked
 orders, no split per unit.

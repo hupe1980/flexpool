@@ -1,9 +1,9 @@
 +++
 title = "Book"
-description = "Between plan and market: pre-trade checks, a release a person makes, the kill switch, positions after the auction and the Fahrplan. Paper only."
+description = "Between plan and market: pre-trade checks, a release a person makes, the three intraday auctions, the kill switch and the Fahrplan. Paper only."
 
 [extra]
-seo_title = "Pre-trade checks, release and kill switch · flexpool"
+seo_title = "Intraday auctions, pre-trade checks, kill switch · flexpool"
 +++
 
 The plan says what would be good to do. The book is where a person decides it: the checks, the
@@ -12,7 +12,7 @@ release is a journaled record.
 
 ## In the desk
 
-{{ <screenshot view="book" alt="Book during delivery: the awarded balancing reserve folded to one line, the day-ahead release of 76 orders with its digest, positions after the auction per pool, and a battery trip in Pool Nord with buy proposals for the next hour." eager={true} lang="en" /> }}
+{{ <screenshot view="book" alt="Book during delivery: the three intraday auctions released, each pool's position per auction, and a battery trip in Pool Nord with buy proposals for the next hour." eager={true} lang="en" /> }}
 
 *Book* (<kbd>g</kbd> <kbd>b</kbd>):
 
@@ -31,12 +31,11 @@ release is a journaled record.
   resumes, again with a reason. Withdrawn orders stay withdrawn.
 - **After the auction** — per pool MWh bought and sold, the paper result and how many orders filled,
   the **Fahrplan** as CSV and the **nomination** as JSON, and per pool where its Fahrplan goes.
-  Without a release: *Nicht freigegeben — es wurde nichts gehandelt.*
-- **IDA1** — after the day-ahead results, the plan is solved again against them and offered as a
-  correction for the first intraday auction (gate 15:00 the day before): per pool the change, its
-  expected gain with P10–P90, the checks on the position after it, and *Release IDA1 orders*
-  ([IDA1](#ida1-the-first-intraday-auction)). After its results each position shows the day-ahead
-  and the IDA1 part.
+  Without a release: *Not released — nothing was traded.*
+- **Intraday auctions** — IDA1, IDA2 and IDA3 side by side with their gates, opened on the one that is
+  open: per pool the change worth trading, its expected gain with P10–P90, the checks on the position
+  after it, the release, and what that auction earned on the last 14 days
+  ([Intraday auctions](#intraday-auctions)). After each auction's results the positions show its part.
 - **Trading controls** — every control between plan and market with its values now, gaps first,
   and a Markdown download for the control documentation ([Trading controls](@/controls.md)).
 
@@ -61,7 +60,8 @@ that records the release — the desk's preview is a courtesy, not the control.
 | `POST` | `/api/v1/book/day-ahead/release` | `{day, model, risk}` → released, or [`409 conflict`](@/problems/conflict.md) naming the halt, the gate or the failing check |
 | `POST` | `/api/v1/book/balancing/release` | `{day, model, risk}` → the bids whose gate is open released, or [`409 conflict`](@/problems/conflict.md) naming an earlier release, the halt, both gates passed or the failing check |
 | `GET` | `/api/v1/book/balancing/replay?day=` | The balancing release recomputed from its journal record: `identical` and both digests |
-| `POST` | `/api/v1/book/intraday/release` | `{day}` → the IDA1 change released, or [`409 conflict`](@/problems/conflict.md) naming the missing day-ahead release, an earlier IDA1 release, the halt, the gate or the failing check |
+| `POST` | `/api/v1/book/intraday/release` | `{auction, day}` (`ida1`, `ida2`, `ida3`) → that auction's change released, or [`409 conflict`](@/problems/conflict.md) naming the missing day-ahead release, an earlier release for it, the halt, the gate or the failing check |
+| `GET` | `/api/v1/plan/intraday/backtest?day=&model=&risk=` | Per auction over the last 14 days on paper: expected and earned, days won and lost, cancellations |
 | `GET` | `/api/v1/book/halt` | `{halted, since, by, reason}` |
 | `POST` | `/api/v1/book/halt` · `/api/v1/book/resume` | `{reason}` (1–500 characters) |
 | `GET` | `/api/v1/book/day-ahead/delivery?day=` | Fahrplan against measured delivery per pool and quarter ([Delivery](@/delivery.md)) |
@@ -102,24 +102,63 @@ same storage plan as its energy:
 |---|---|---|
 | `plan.reserve_n_minus_1` | `on` | Reserve per direction at most the group's power without its largest battery |
 
-## IDA1: the first intraday auction
+## Intraday auctions
 
-IDA1 closes at 15:00 the day before. After the day-ahead results, each pool is re-planned against
-them and the IDA1 price scenarios, starting from its released position:
+Europe's three coupled intraday auctions (SIDC) trade quarter hours after the day-ahead. In each of
+them every pool is re-planned against the results of the auction before, starting from the position
+it holds:
 
-- **Only the change.** The orders are the difference between re-plan and day-ahead position.
+{{ <screenshot view="intraday" alt="The intraday auctions in Book: IDA1 released, IDA2 open with the change and expected gain per pool, the checks on the position after it and the last 14 days' result, IDA3 waiting." lang="en" /> }}
+
+| Auction | Gate | Trades | Decided on the results of |
+|---|---|---|---|
+| IDA1 | 15:00 the day before | the whole day | the day-ahead |
+| IDA2 | 22:00 the day before | the whole day | IDA1 |
+| IDA3 | 10:00 on the day | 12:00–24:00 | IDA2 |
+
+- **Only the change.** The orders are the difference between the re-plan and the position before it.
+  Units the auction does not trade stay as they are.
 - **Only when it pays.** A pool whose expected gain is below `plan.ida_min_gain_eur` keeps its
   position.
-- **Deterministic.** Decided as of the day-ahead publication, so every read is the same plan.
-- **Checked after the change.** Net order size per quarter, day-ahead plus IDA1 purchases, the IDA
-  price range (±9,999 €/MWh), the IDA1 gate, the halt.
-- **Released once, by a person.** The journal line `released-ida1` names the day-ahead digest it
-  corrects; a halt before 15:00 withdraws it. After the IDA1 results, Fahrplan, nomination and
-  delivery follow both auctions.
+- **Deterministic.** Decided as of the results before it, so every read is the same plan.
+- **Checked after the change.** Net order size per quarter, purchases across every auction, the
+  intraday price range (±9,999 €/MWh), the auction's gate, the halt.
+- **Released by a person, once per auction.** The journal lines `released-ida1`, `released-ida2` and
+  `released-ida3` name the position each starts from, and *Recompute* checks every one. A halt
+  withdraws each release whose gate is still open.
+- **A cancelled auction trades nothing.** The position before it stands, and the next auction starts
+  from the latest results there are.
+
+After each auction's results, Fahrplan, nomination and delivery follow every auction so far.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `plan.ida_min_gain_eur` | `50` | Least expected gain per pool for an IDA1 change, € (0–100,000) |
+| `plan.ida_min_gain_eur` | `50` | Least expected gain per pool for an intraday auction to be traded, € (0–100,000) |
+
+### Expected and earned
+
+A re-plan picks the quarter hours that look best, and part of what makes them look best is noise. Its
+expected gain is therefore optimistic. Under each auction the desk shows the last 14 days on paper:
+what the re-plans expected and what they earned.
+
+`flexpool backtest` answers the same question for any battery and any stretch of prices, offline:
+
+```sh
+flexpool backtest da.csv --ida1 ida1.csv --ida2 ida2.csv --ida3 ida3.csv \
+  --days 365 --power 20 --energy 40 --cycle-cost 10
+```
+
+A 20 MW, 40 MWh battery on Slovak prices ([OKTE](https://www.okte.sk)), 365 days to 10 December 2026:
+
+| Auction | Earned, €/day | Without the best and worst 2 % of days | Expected, €/day | Days won–lost |
+|---|---|---|---|---|
+| Day-ahead | 3,558 ± 294 | 3,423 | – | 351–10 |
+| IDA1 | +1,247 ± 159 | +1,196 | 1,746 | 321–26 |
+| IDA2 | +432 ± 143 | +364 | 855 | 205–120 |
+| IDA3 | +1,732 ± 1,071 | +637 | 3,938 | 202–87 |
+
+The ranges are 95 % intervals. Every order fills at the auction's price and moves no market, which is
+optimistic in a small zone; a few extreme days carry IDA3's mean.
 
 ## The Fahrplan
 

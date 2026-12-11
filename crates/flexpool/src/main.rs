@@ -9,6 +9,7 @@
 //!
 //! Exit codes: 0 success, 1 unhealthy or no randomness, 2 a file has problems.
 
+mod backtest;
 mod forecast;
 
 use std::io::{Read as _, Write as _};
@@ -19,12 +20,13 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use clap::{Parser, Subcommand};
+use flexpool_sim::Auction;
 use sha2::{Digest as _, Sha256};
 
 /// A file has problems.
 const EXIT_PROBLEMS: u8 = 2;
-/// The replayed day and the history a scenario keeps.
-const MAX_PRICE_DAYS: i64 = flexpool_sim::scenario::MAX_HISTORY_DAYS as i64 + 1;
+/// A year of prices: the longest period the platform answers in one request.
+const MAX_PRICE_DAYS: i64 = 365;
 
 /// flexpool: the open market-side virtual power plant.
 #[derive(Debug, Parser)]
@@ -57,7 +59,7 @@ enum Command {
         #[command(subcommand)]
         action: PortfolioAction,
     },
-    /// Real day-ahead prices from the ENTSO-E Transparency Platform, for a scenario.
+    /// Real day-ahead and intraday auction prices from the ENTSO-E Transparency Platform, for a scenario.
     Prices {
         #[command(subcommand)]
         action: PricesAction,
@@ -67,6 +69,8 @@ enum Command {
         #[command(subcommand)]
         action: forecast::ForecastAction,
     },
+    /// What a battery would have earned on past days: the day-ahead, then each intraday auction.
+    Backtest(backtest::Options),
     /// API tokens for remote clients.
     Token {
         #[command(subcommand)]
@@ -107,13 +111,13 @@ enum PricesAction {
     Url {
         /// Delivery day (YYYY-MM-DD), Berlin.
         day: String,
-        /// Days of prices, the delivery day last: 61 give the forecasts and the board their full
-        /// history.
+        /// Days of prices, the delivery day last: 61 give a scenario its full history, 365 a
+        /// backtest its year.
         #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u16).range(1..=MAX_PRICE_DAYS))]
         days: u16,
-        /// Auction: 1 the SDAC coupling, 2 the second auction (EXAA for DE-LU and AT).
-        #[arg(long, default_value_t = flexpool_sim::import::SDAC)]
-        sequence: u32,
+        /// Auction: sdac, exaa (DE-LU and AT), ida1, ida2 or ida3.
+        #[arg(long, default_value_t = Auction::Sdac)]
+        auction: Auction,
         /// Bidding zone EIC.
         #[arg(long, default_value = "10Y1001A1001A82H")]
         area: String,
@@ -125,12 +129,13 @@ enum PricesAction {
         /// Delivery day (YYYY-MM-DD), Berlin.
         #[arg(long)]
         day: String,
-        /// Days of prices, the delivery day last; each must be complete.
+        /// Days of prices, the delivery day last; each must be complete. A day without an intraday
+        /// auction was cancelled and is left out.
         #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u16).range(1..=MAX_PRICE_DAYS))]
         days: u16,
-        /// Auction: 1 the SDAC coupling, 2 the second auction (EXAA). Never merged.
-        #[arg(long, default_value_t = flexpool_sim::import::SDAC)]
-        sequence: u32,
+        /// Auction: sdac, exaa, ida1, ida2 or ida3. Never merged.
+        #[arg(long, default_value_t = Auction::Sdac)]
+        auction: Auction,
         /// Write the CSV here instead of to standard output.
         #[arg(long, short)]
         out: Option<PathBuf>,
@@ -200,21 +205,22 @@ fn main() -> ExitCode {
                 PricesAction::Url {
                     day,
                     days,
-                    sequence,
+                    auction,
                     area,
                 },
-        } => prices_url(&day, days, sequence, &area),
+        } => prices_url(&day, days, auction, &area),
         Command::Prices {
             action:
                 PricesAction::Import {
                     file,
                     day,
                     days,
-                    sequence,
+                    auction,
                     out,
                 },
-        } => prices_import(&file, &day, days, sequence, out.as_deref()),
+        } => prices_import(&file, &day, days, auction, out.as_deref()),
         Command::Forecast { action } => forecast::run(&action),
+        Command::Backtest(options) => backtest::run(&options),
         Command::Token {
             action: TokenAction::New,
         } => token_new(),
@@ -232,7 +238,7 @@ fn main() -> ExitCode {
 
 /// `prices url`: the request for the market days, built by entsoe; the token goes in a header the
 /// operator adds, never in the URL and never through flexpool.
-fn prices_url(day: &str, days: u16, sequence: u32, area: &str) -> ExitCode {
+fn prices_url(day: &str, days: u16, auction: Auction, area: &str) -> ExitCode {
     let date = match day.parse::<entsoe::jiff::civil::Date>() {
         Ok(d) => d,
         Err(e) => {
@@ -251,28 +257,35 @@ fn prices_url(day: &str, days: u16, sequence: u32, area: &str) -> ExitCode {
     for _ in 1..days {
         first = first.yesterday().unwrap_or(first);
     }
+    let (contract, sequence) = auction.a44();
     let query = entsoe::Query::day_ahead_prices(area, entsoe::TimeRange::market_days(first, date))
+        .param("contract_MarketAgreement.type", contract)
         .sequence(sequence);
+    // One file per auction, so the files of a day do not overwrite each other.
+    let name = match auction {
+        Auction::Sdac => day.to_owned(),
+        other => format!("{day}-{other}"),
+    };
     for request in query.requests() {
         println!("{}", request.url());
         println!();
         println!("# With your Transparency Platform token in a header, never in the URL:");
         println!(
-            "curl -sS -H \"{}: $ENTSOE_TOKEN\" '{}' -o {day}.xml",
+            "curl -sS -H \"{}: $ENTSOE_TOKEN\" '{}' -o {name}.xml",
             entsoe::TOKEN_HEADER,
             request.url()
         );
         println!(
-            "flexpool prices import {day}.xml --day {day}{}{} --out {day}.csv",
+            "flexpool prices import {name}.xml --day {day}{}{} --out {name}.csv",
             if days == 1 {
                 String::new()
             } else {
                 format!(" --days {days}")
             },
-            if sequence == flexpool_sim::import::SDAC {
+            if auction == Auction::Sdac {
                 String::new()
             } else {
-                format!(" --sequence {sequence}")
+                format!(" --auction {auction}")
             }
         );
     }
@@ -283,7 +296,13 @@ fn prices_url(day: &str, days: u16, sequence: u32, area: &str) -> ExitCode {
 
 /// `prices import`: the A44 document checked against each day's dated rules (market time unit,
 /// price limits), written as the strict CSV a scenario replays and `forecast` reads.
-fn prices_import(file: &Path, day: &str, days: u16, sequence: u32, out: Option<&Path>) -> ExitCode {
+fn prices_import(
+    file: &Path,
+    day: &str,
+    days: u16,
+    auction: Auction,
+    out: Option<&Path>,
+) -> ExitCode {
     let fail = |ps: Vec<String>| problems(file, &ps);
     let date = match time::Date::parse(
         day,
@@ -308,29 +327,45 @@ fn prices_import(file: &Path, day: &str, days: u16, sequence: u32, out: Option<&
         let shown = |ps: Vec<flexpool_sim::import::ImportProblem>| {
             ps.iter().map(ToString::to_string).collect::<Vec<_>>()
         };
-        let document = flexpool_sim::import::PriceFile::a44(&text, sequence).map_err(shown)?;
+        let document = flexpool_sim::import::PriceFile::a44(&text, auction).map_err(shown)?;
         let mut rows = Vec::new();
-        let mut unit = 0;
+        let (mut unit, mut cancelled) = (0, 0);
+        let mut last = None;
         for back in (0..i64::from(days)).rev() {
             let date = date
                 .checked_sub(time::Duration::days(back))
                 .ok_or_else(|| vec!["the first day is out of range".to_owned()])?;
             let d = flexpool_core::BusinessDay::new(date).map_err(|e| vec![e.to_string()])?;
-            let (mtu, _) = rules.da_mtu(date).map_err(|e| vec![e.to_string()])?;
-            let (lo, hi, _) = rules
-                .da_price_limits(date)
-                .map_err(|e| vec![e.to_string()])?;
-            rows.extend(
-                document
-                    .day(&d, mtu, (lo, hi))
-                    .map_err(shown)?
-                    .ok_or_else(|| shown(document.without(&d, mtu)))?,
-            );
+            let missing = |e: flexpool_rules::Missing| vec![e.to_string()];
+            let (from, mtu, (lo, hi, _)) = match auction {
+                Auction::Sdac | Auction::Exaa => (
+                    d.start(),
+                    rules.da_mtu(date).map_err(missing)?.0,
+                    rules.da_price_limits(date).map_err(missing)?,
+                ),
+                // The intraday auctions trade quarter hours.
+                Auction::Ida(a) => (
+                    rules.ida(a, date).map_err(missing)?.from,
+                    15,
+                    rules
+                        .price_limits("ida.price-limits", date)
+                        .map_err(missing)?,
+                ),
+            };
+            match document.day(&d, from, mtu, (lo, hi)).map_err(shown)? {
+                Some(day) => rows.extend(day),
+                None if matches!(auction, Auction::Ida(_)) => cancelled += 1,
+                None => return Err(shown(document.without(&d, mtu))),
+            }
             unit = mtu;
+            last = Some(d);
         }
-        Ok((rows, unit))
+        match last {
+            Some(d) if rows.is_empty() => Err(shown(document.without(&d, unit))),
+            _ => Ok((rows, unit, cancelled)),
+        }
     })();
-    let (rows, mtu) = match checked {
+    let (rows, mtu, cancelled) = match checked {
         Ok(c) => c,
         Err(ps) => return fail(ps),
     };
@@ -346,23 +381,36 @@ fn prices_import(file: &Path, day: &str, days: u16, sequence: u32, out: Option<&
     let (min, max) = rows.iter().fold((rows[0].1, rows[0].1), |(a, b), (_, p)| {
         (a.min(*p), b.max(*p))
     });
-    let auction = if sequence == flexpool_sim::import::SDAC {
-        "SDAC".to_owned()
-    } else {
-        format!("sequence {sequence}")
-    };
     let span = if days == 1 {
         day.to_owned()
     } else {
         format!("{days} days to {day}")
     };
     eprintln!(
-        "✓ {} prices of {span} ({auction}, {mtu} minutes), {min} … {max}{}",
+        "✓ {} prices of {span} ({auction}, {mtu} minutes), {min} … {max}{}{}",
         rows.len(),
+        match cancelled {
+            0 => String::new(),
+            n => format!(", {n} day(s) without the auction"),
+        },
         out.map_or_else(String::new, |p| format!(" → {}", p.display()))
     );
-    eprintln!("  In a scenario: [market] source = \"file\", file = \"<the CSV>\"");
-    eprintln!("  Tomorrow's prices: flexpool forecast day <the CSV>");
+    match auction {
+        Auction::Sdac | Auction::Exaa => {
+            eprintln!("  In a scenario: [market] source = \"file\", file = \"<the CSV>\"");
+            eprintln!("  Tomorrow's prices: flexpool forecast day <the CSV>");
+        }
+        Auction::Ida(a) => {
+            eprintln!(
+                "  In a scenario: [market] {a} = \"<the CSV>\", next to file",
+                a = a.name()
+            );
+            eprintln!(
+                "  What it was worth: flexpool backtest <day-ahead CSV> --{} <the CSV>",
+                a.name()
+            );
+        }
+    }
     ExitCode::SUCCESS
 }
 
@@ -449,12 +497,12 @@ fn scenario_check(path: &Path, portfolio_dir: Option<&Path>) -> ExitCode {
     let s = replay.scenario();
     let source = match &s.market {
         flexpool_sim::MarketSource::Synthetic { seed, .. } => format!("synthetic, seed {seed}"),
-        flexpool_sim::MarketSource::File { path, sequence } => {
+        flexpool_sim::MarketSource::File { path, auction, .. } => {
             if path
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("xml"))
             {
-                format!("ENTSO-E A44 {}, sequence {sequence}", path.display())
+                format!("ENTSO-E A44 {}, {auction}", path.display())
             } else {
                 format!("file {}", path.display())
             }
@@ -471,6 +519,22 @@ fn scenario_check(path: &Path, portfolio_dir: Option<&Path>) -> ExitCode {
         flexpool_sim::replay::berlin(s.start),
         flexpool_sim::replay::berlin(s.end)
     );
+    let day = replay.business_day();
+    let intraday: Vec<String> = flexpool_rules::Ida::ALL
+        .into_iter()
+        .filter(|a| replay.offers(*a))
+        .map(|a| {
+            let held = replay.auctions().ida(a).at(day.end());
+            if held.range(day.start(), day.end()).is_empty() {
+                format!("{} (cancelled that day)", a.label())
+            } else {
+                a.label().to_owned()
+            }
+        })
+        .collect();
+    if !intraday.is_empty() {
+        println!("  intraday auctions: {}", intraday.join(", "));
+    }
     let wanted = flexpool_sim::scenario::DEFAULT_HISTORY_DAYS;
     if replay.history_days() < wanted {
         println!(

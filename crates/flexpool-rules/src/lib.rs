@@ -434,6 +434,68 @@ fn value(raw: &RawEntry) -> Result<Value, String> {
 
 const SHAPES: &str = "exactly one of minutes, local_time, min/max, step, alarm, count, seconds, share, mw or pricing must be given";
 
+/// The three pan-European intraday auctions of a delivery day, in the order they clear.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Ida {
+    /// IDA1: the afternoon before, all of the day.
+    First,
+    /// IDA2: the evening before, all of the day.
+    Second,
+    /// IDA3: the morning of the day, its second half.
+    Third,
+}
+
+impl Ida {
+    /// In clearing order.
+    pub const ALL: [Self; 3] = [Self::First, Self::Second, Self::Third];
+
+    /// `ida1`, `ida2` or `ida3`: the prefix of its rules.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::First => "ida1",
+            Self::Second => "ida2",
+            Self::Third => "ida3",
+        }
+    }
+
+    /// `IDA1`, `IDA2` or `IDA3`: how traders write it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::First => "IDA1",
+            Self::Second => "IDA2",
+            Self::Third => "IDA3",
+        }
+    }
+
+    /// Its place in [`Ida::ALL`].
+    #[must_use]
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    /// Parses a name.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|a| a.name() == s)
+    }
+}
+
+/// The instants of an intraday auction for one delivery day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IdaTimes {
+    /// Orders are accepted before it.
+    pub gate: OffsetDateTime,
+    /// Its final prices are known from then on.
+    pub results: OffsetDateTime,
+    /// The start of the first unit it trades.
+    pub from: OffsetDateTime,
+    /// The results of the auction before it: from then on nothing new arrives until its gate, so
+    /// this is what a decision for it is made on.
+    pub decided: OffsetDateTime,
+}
+
 impl RuleBook {
     /// The bundled source register and packs as `(path, text)`, in a fixed order — for a
     /// fingerprint of the rules a decision was made under.
@@ -634,6 +696,25 @@ impl RuleBook {
             return Err(missing());
         }
         Ok((instant, e))
+    }
+
+    /// When `auction` closes, when its results are out and which instant of `day` it trades from.
+    ///
+    /// # Errors
+    /// [`Missing`] if no entry applies.
+    pub fn ida(&self, auction: Ida, day: Date) -> Result<IdaTimes, Missing> {
+        let at = |what: &str| Ok(self.gate(&format!("{}.{what}", auction.name()), day)?.0);
+        let before = match auction {
+            Ida::First => "da.publication",
+            Ida::Second => "ida1.publication",
+            Ida::Third => "ida2.publication",
+        };
+        Ok(IdaTimes {
+            gate: at("gate")?,
+            results: at("publication")?,
+            from: at("delivery")?,
+            decided: self.gate(before, day)?.0,
+        })
     }
 
     /// The harmonised day-ahead price limits for `day`.

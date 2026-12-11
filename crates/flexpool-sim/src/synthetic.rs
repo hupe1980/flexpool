@@ -6,6 +6,7 @@
 //! The same seed gives the same day on every platform and version (own SplitMix64, no `rand`).
 
 use flexpool_core::{BusinessDay, EurPerMwh, Granularity, quantize};
+use flexpool_rules::Ida;
 use time::{Duration, OffsetDateTime};
 
 /// SplitMix64 — tiny, deterministic, good enough for synthetic data.
@@ -74,30 +75,45 @@ pub fn day_ahead(
     out
 }
 
-/// The first intraday auction's (IDA1) price of each `day_ahead` interval: the day-ahead price plus
-/// a difference with a day-level bias and AR(1) noise (ρ 0.7, about 8 €/MWh), deterministic for
-/// `seed`, on the same grid, quantised and clamped like the day-ahead. Synthetic, like the day it
-/// follows: a stand-in for recorded IDA1 results.
+/// How much of an earlier intraday auction's move away from the day-ahead a later one keeps. On the
+/// median day from October 2025 to December 2026 Slovakia's IDA2 kept 0.57 of IDA1's, its IDA3 0.80
+/// of IDA2's.
+const KEPT: f64 = 0.7;
+
+/// An intraday auction's price of each `day_ahead` interval, deterministic for `seed`: the day-ahead
+/// price, seven tenths of the move of the `earlier` auction (on the same grid), a day-level bias and
+/// AR(1) noise (ρ 0.7, about 8 €/MWh), quantised and clamped like the day-ahead. Synthetic, like the
+/// day it follows: a stand-in for recorded results.
 #[must_use]
-pub fn ida1(
+pub fn intraday(
+    auction: Ida,
     day: &BusinessDay,
     day_ahead: &[(OffsetDateTime, EurPerMwh)],
+    earlier: Option<&[(OffsetDateTime, EurPerMwh)]>,
     seed: u64,
     price_step: Granularity,
     limits: (EurPerMwh, EurPerMwh),
 ) -> Vec<(OffsetDateTime, EurPerMwh)> {
     use rust_decimal::prelude::ToPrimitive as _;
-    let mut rng = SplitMix64::new(
-        seed ^ u64::from(day.date().to_julian_day().unsigned_abs()) ^ 0x1DA1_1DA1_1DA1_1DA1,
-    );
+    let salt: u64 = match auction {
+        Ida::First => 0x1DA1_1DA1_1DA1_1DA1,
+        Ida::Second => 0x1DA2_1DA2_1DA2_1DA2,
+        Ida::Third => 0x1DA3_1DA3_1DA3_1DA3,
+    };
+    let mut rng =
+        SplitMix64::new(seed ^ u64::from(day.date().to_julian_day().unsigned_abs()) ^ salt);
     let bias = (rng.unit() - 0.5) * 8.0;
     let mut ar = 0.0;
     day_ahead
         .iter()
-        .map(|(start, da)| {
+        .enumerate()
+        .map(|(i, (start, da))| {
             ar = 0.7 * ar + (rng.unit() - 0.5) * 20.0;
-            let v = da.value().to_f64().unwrap_or(0.0) + bias + ar;
-            let price = quantize(v, price_step)
+            let da = da.value().to_f64().unwrap_or(0.0);
+            let moved = earlier
+                .and_then(|e| e.get(i)?.1.value().to_f64())
+                .map_or(0.0, |p| KEPT * (p - da));
+            let price = quantize(da + moved + bias + ar, price_step)
                 .map(|q| EurPerMwh::new(q.value))
                 .unwrap_or(EurPerMwh::ZERO)
                 .clamp(limits.0, limits.1);

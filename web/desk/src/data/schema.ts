@@ -163,9 +163,29 @@ export type AssetTelemetryView = {
   recent: RecentView[];
 };
 
+/** One intraday auction over the backtest's days, all pools. */
+export type AuctionBacktestView = {
+  /** `ida1`, `ida2` or `ida3`. */
+  auction: string;
+  /** Days it took place. */
+  held: number;
+  /** Days it was cancelled. */
+  cancelled: number;
+  /** Days at least one pool traded; on the others every pool kept its position. */
+  traded: number;
+  /** The gain the re-plans expected, €. */
+  expected: number;
+  /** What the orders earned on top of the position before them, €. */
+  earned: number;
+  /** Days it earned money. */
+  won: number;
+  /** Days it lost money. */
+  lost: number;
+};
+
 /** One auction of a pool's position. */
 export type AuctionView = {
-  /** `da` or `ida1`. */
+  /** `da`, `ida1`, `ida2` or `ida3`. */
   auction: string;
   /** MWh bought. */
   bought_mwh: number;
@@ -432,7 +452,8 @@ export type BookView = {
   release?: ReleaseView | null;
   /** After publication: positions from the released orders. */
   positions: PositionView[];
-  ida1?: IdaView | null;
+  /** The intraday auctions in order (030, 045); none without their rules for the day. */
+  intraday: IdaView[];
   balancing?: BalancingView | null;
 };
 
@@ -967,7 +988,7 @@ export type Health = {
   service: string;
 };
 
-/** One pool's IDA1 change. */
+/** One pool's change in an intraday auction. */
 export type IdaPoolView = {
   /** Pool id. */
   pool: string;
@@ -977,19 +998,21 @@ export type IdaPoolView = {
   orders: number;
   /** Energy of the change, MWh. */
   mwh: number;
-  /** Gain of the re-plan over keeping the day-ahead position. */
+  /** Gain of the re-plan over keeping the position before it. */
   gain: GainView;
   /** The expected gain is below the threshold: the pool keeps its position. */
   kept: boolean;
 };
 
-/** An IDA1 release. */
+/** An intraday release. */
 export type IdaReleaseRequest = {
+  /** `ida1`, `ida2` or `ida3`. */
+  auction: string;
   /** Delivery day (default: the replayed day). */
   day?: string | null;
 };
 
-/** The IDA1 release of a day. */
+/** An intraday release of a day. */
 export type IdaReleaseView = {
   /** Released at. */
   at: string;
@@ -1009,41 +1032,49 @@ export type IdaReleaseView = {
   withdrawn_by?: string | null;
 };
 
-/** *Recompute* of the IDA1 release. */
+/** *Recompute* of an intraday release. */
 export type IdaReplayView = {
+  /** `ida1`, `ida2` or `ida3`. */
+  auction: string;
   /** The record's sequence number. */
   seq: number;
   /** The change's fingerprint then. */
   digest_recorded: string;
-  /** Recomputed from the record and the day-ahead position, if it still can be. */
-  digest_recomputed?: string | null;
-  /** The change is the same. */
+  /** Recomputed from the record and the position before it, the change is the same. */
   identical: boolean;
+  /** What differs, or why it can no longer be recomputed. */
+  problem?: string | null;
 };
 
-/** Where IDA1 stands for the day. */
-export type IdaState = "waiting" | "open" | "closed" | "unavailable";
+/** Where an intraday auction stands for the day. */
+export type IdaState = "waiting" | "open" | "closed" | "cancelled" | "unavailable";
 
-/** The first intraday auction of the day (030). */
+/** An intraday auction of the day (030, 045). */
 export type IdaView = {
-  /** The IDA1 gate (RFC 3339). */
+  /** `ida1`, `ida2` or `ida3`. */
+  auction: string;
+  /** Its gate (RFC 3339). */
   gate: string;
+  /** When its results are due. */
+  results: string;
+  /** The start of the first unit it trades. */
+  from: string;
   /** Where it stands. */
   state: IdaState;
-  /** Why IDA1 is unavailable. */
+  /** Why it is unavailable. */
   reason?: string | null;
-  /** The re-plan's decision instant: the day-ahead publication. */
+  /** The re-plan's decision instant: the results of the auction before it. */
   issued_at?: string | null;
   /** The least expected gain per pool to trade, €. */
   min_gain_eur: number;
   /** The change per pool. */
   pools: IdaPoolView[];
-  /** The pre-trade checks on the position after IDA1. */
+  /** The pre-trade checks on the position after it. */
   checks: CheckView[];
   /** Every check passes, the gate is open and there are orders. */
   can_release: boolean;
   release?: IdaReleaseView | null;
-  /** The IDA1 results are known. */
+  /** Its results are known. */
   published: boolean;
 };
 
@@ -1065,6 +1096,18 @@ export type IntervalView = {
   start: string;
   /** The deciles q10…q90, €/MWh. */
   q: number[];
+};
+
+/** What re-planning in each intraday auction was worth on the last 14 days. */
+export type IntradayBacktestView = {
+  /** The day-ahead forecast model. */
+  model: string;
+  /** Risk setting. */
+  risk: string;
+  /** The days traded on paper, oldest first. */
+  days: string[];
+  /** Per auction the scenario has. */
+  auctions: AuctionBacktestView[];
 };
 
 /** Power in one ISP. */
@@ -1478,7 +1521,7 @@ export type PositionView = {
   orders: number;
   route?: RouteView | null;
   next_route?: RouteView | null;
-  /** Per auction: the day-ahead, and IDA1 once its results are known (030). The totals above are
+  /** Per auction: the day-ahead, and each intraday one once its results are known (030). The totals above are
 their sums. */
   auctions: AuctionView[];
   /** The awarded balancing capacity payment, once any results are known, € (031). */
@@ -1761,7 +1804,9 @@ the release stays nominated as released, a change applies from the next one. */
   /** Whether the controls in force now are the recorded ones. A difference is no failed
 replay: it says the documentation of that day differs from today's (029-trading-controls/SR-003). */
   controls_current_match: boolean;
-  ida1?: IdaReplayView | null;
+  /** The intraday releases on top of this day-ahead release, recomputed in order
+(030-intraday-auction/SR-003, 045-intraday-auctions/SR-001). */
+  intraday: IdaReplayView[];
   /** What differs: `rules`, `forecast` (with the reason) or `orders`. */
   differences: string[];
 };

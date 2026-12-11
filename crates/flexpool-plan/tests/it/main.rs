@@ -4,9 +4,10 @@
 use flexpool_core::BusinessDay;
 use flexpool_forecast::{Forecast, Interval, Models, error_lag1};
 use flexpool_plan::{
-    Market, Risk, SCENARIOS, SOC_MAX, SOC_MIN, Side, Storage, draw, evaluate, plan, solve,
+    Auction, Market, Risk, SCENARIOS, SOC_MAX, SOC_MIN, Side, Storage, Terms, draw, evaluate, plan,
+    solve, track,
 };
-use flexpool_rules::RuleBook;
+use flexpool_rules::{Ida, RuleBook};
 use flexpool_sim::{Replay, Scenario};
 use time::macros::{date, datetime};
 use time::{Date, OffsetDateTime};
@@ -25,7 +26,7 @@ fn replay_with(day: &str, history_days: u16) -> Replay {
     Replay::new(
         Scenario::parse(&text).unwrap(),
         RuleBook::bundled().unwrap(),
-        None,
+        &flexpool_sim::Files::default(),
     )
     .unwrap()
 }
@@ -516,4 +517,148 @@ fn balancing_bids_are_whole_mw_within_the_offer_and_priced_from_their_cost() {
     )
     .unwrap();
     assert!(none.bids.is_empty(), "{:?}", none.bids);
+}
+
+/// `auctions` with the prices of `day` moved in every intraday auction from `first` on.
+fn moved(
+    auctions: &flexpool_sim::Auctions,
+    rules: &RuleBook,
+    day: Date,
+    first: Ida,
+) -> flexpool_sim::Auctions {
+    let mut out = auctions.clone();
+    for a in Ida::ALL.into_iter().filter(|a| *a >= first) {
+        out.intraday[a.index()] = flexpool_sim::Series::new();
+        let mut d = day;
+        for _ in 0..30 {
+            let bd = BusinessDay::new(d).unwrap();
+            let Ok(times) = rules.ida(a, d) else { break };
+            let rows: Vec<_> = auctions
+                .ida(a)
+                .at(times.results)
+                .range(bd.start(), bd.end())
+                .into_iter()
+                .map(|o| {
+                    let by = i64::from(d == day) * 500;
+                    (
+                        o.start,
+                        flexpool_core::EurPerMwh::new(
+                            o.value.value() + rust_decimal::Decimal::from(by),
+                        ),
+                    )
+                })
+                .collect();
+            out.add_intraday(a, &rows, &times);
+            d = d.previous_day().unwrap();
+        }
+    }
+    out
+}
+
+/// 045-intraday-auctions/SR-005: what an auction clears at changes no decision for it or before it.
+#[test]
+fn sr_005_no_decision_reads_a_later_price() {
+    let r = replay_with("2025-11-20", 40);
+    let rules = RuleBook::bundled().unwrap();
+    let day = date!(2025 - 11 - 20);
+    let terms = Terms {
+        models: Models::new(&[]),
+        model: "blend",
+        risk: Risk::Balanced,
+        min_gain: 0.0,
+    };
+    let run = |a: &flexpool_sim::Auctions| track(a, &rules, day, &[POOL], &terms).unwrap();
+    let real = run(r.auctions());
+    for first in Ida::ALL {
+        let changed = moved(r.auctions(), &rules, day, first);
+        let scenarios =
+            |a: &flexpool_sim::Auctions| Auction::prepare(a, &rules, first, day).unwrap().scenarios;
+        assert_eq!(scenarios(r.auctions()), scenarios(&changed));
+        let other = run(&changed);
+        assert_eq!(other.day_ahead.to_bits(), real.day_ahead.to_bits());
+        let i = first.index();
+        assert_eq!(other.intraday[..i], real.intraday[..i]);
+        let (a, b) = (other.intraday[i].unwrap(), real.intraday[i].unwrap());
+        assert_eq!(
+            (a.orders, a.expected.to_bits()),
+            (b.orders, b.expected.to_bits())
+        );
+        assert!((a.earned - b.earned).abs() > 1.0, "the prices did change");
+    }
+}
+
+/// 045 US3: a cancelled auction is not counted, and the next starts from the one before it.
+#[test]
+fn a_cancelled_auction_is_left_out() {
+    let r = replay_with("2025-11-20", 40);
+    let rules = RuleBook::bundled().unwrap();
+    let day = date!(2025 - 11 - 20);
+    let mut auctions = r.auctions().clone();
+    auctions.intraday[1] = flexpool_sim::Series::new();
+    let terms = Terms {
+        models: Models::new(&[]),
+        model: "blend",
+        risk: Risk::Balanced,
+        min_gain: 0.0,
+    };
+    let t = track(&auctions, &rules, day, &[POOL, POOL], &terms).unwrap();
+    assert!(t.intraday[0].is_some() && t.intraday[1].is_none() && t.intraday[2].is_some());
+    let one = track(&auctions, &rules, day, &[POOL], &terms).unwrap();
+    assert!(
+        (t.day_ahead - 2.0 * one.day_ahead).abs() < 1e-6,
+        "per storage"
+    );
+    // A threshold no gain reaches: the auction took place and nothing was traded.
+    let strict = Terms {
+        min_gain: 1e9,
+        ..terms
+    };
+    let t = track(&auctions, &rules, day, &[POOL], &strict).unwrap();
+    assert_eq!(t.intraday[0], Some(flexpool_plan::Traded::default()));
+}
+
+/// 045: the intraday auctions trade quarter hours also after an hourly day-ahead.
+#[test]
+fn an_hourly_day_ahead_is_replanned_per_quarter_hour() {
+    let r = replay_with("2025-09-20", 40);
+    let rules = RuleBook::bundled().unwrap();
+    let day = date!(2025 - 09 - 20);
+    assert_eq!(rules.da_mtu(day).unwrap().0, 60);
+    let auction = Auction::prepare(r.auctions(), &rules, Ida::Third, day).unwrap();
+    assert_eq!((auction.starts.len(), auction.first), (96, 48));
+    let terms = Terms {
+        models: Models::new(&[]),
+        model: "blend",
+        risk: Risk::Balanced,
+        min_gain: 0.0,
+    };
+    let t = track(r.auctions(), &rules, day, &[POOL], &terms).unwrap();
+    assert!(t.intraday.iter().all(Option::is_some));
+    // Quarter hours within an hour differ in price, so there is something to earn.
+    assert!(t.intraday[0].unwrap().earned > 0.0);
+}
+
+/// 045: rounded orders leave the level a hair outside what the reserve needs; the rest of the day is
+/// planned from the edge, not refused as unsolvable.
+#[test]
+fn a_level_a_hair_below_the_reserve_still_solves() {
+    use flexpool_plan::{Reserve, ReserveKind, solve_from};
+    let reserve = Reserve {
+        block: vec![0; 4],
+        endurance_h: [0.0, 1.0, 1.0],
+        kind: ReserveKind::Hold(vec![[0.0, 2.0, 0.0]]),
+    };
+    let prices = vec![vec![50.0, 60.0, 70.0, 80.0]];
+    let solve = |start: f64| solve_from(&POOL, start, &prices, 1.0, 0.0, Some(&reserve));
+    // The lowest level that is not refused, to a thousandth of the slack.
+    let (mut no, mut yes) = (0.0, POOL.start_mwh());
+    for _ in 0..40 {
+        let mid = f64::midpoint(no, yes);
+        match solve(mid) {
+            Err(flexpool_plan::PlanError::Limits(_)) => no = mid,
+            Err(e) => panic!("at {mid}: {e}"),
+            Ok(_) => yes = mid,
+        }
+    }
+    assert!(no > 0.0 && yes - no < 1e-6, "{no} {yes}");
 }

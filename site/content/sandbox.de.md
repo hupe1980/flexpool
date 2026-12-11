@@ -37,8 +37,8 @@ curl -s -XPOST localhost:8380/api/v1/sandbox/clock/advance \
 ```
 
 Die Gates stammen aus den Regelpaketen, die am nachgespielten Liefertag gelten. Der synthetische
-Markt erzeugt auch **IDA1-Preise** (Day-Ahead-Preis plus korreliertes Rauschen), veröffentlicht
-20 Minuten nach dem IDA1-Gate (`ida1.publication`), und **FCR- und aFRR-Leistungsgrenzpreise** je
+Markt erzeugt auch **Preise der Intraday-Auktionen** (IDA1, IDA2 und IDA3, jede von der davor
+ausgehend), veröffentlicht 20 Minuten nach ihrem Gate, und **FCR- und aFRR-Leistungsgrenzpreise** je
 4-Stunden-Block für den Tag und die Wochen davor, jeweils erst ab der Veröffentlichung ihrer
 Ergebnisse bekannt (`fcr.results` 08:30, `afrr.results` 09:30). Der Demo-Tag beginnt um 07:00, eine
 Stunde vor dem FCR-Gate.
@@ -72,13 +72,13 @@ flexpool prices import 2025-10-02.xml --day 2025-10-02 -o 2025-10-02.csv
 
 ```toml
 [market]
-source   = "file"
-file     = "2025-10-02.xml"   # das Dokument wie heruntergeladen oder die CSV von import
-sequence = 1                  # 1 die Day-Ahead-Kopplung SDAC (Vorgabe), 2 die zweite Auktion (EXAA)
+source  = "file"
+file    = "2025-10-02.xml"   # das Dokument wie heruntergeladen oder die CSV von import
+auction = "sdac"             # die Kopplung (Vorgabe) oder "exaa"; nur für ein Dokument
 ```
 
-- **Eine Auktion, nie vermischt.** DE-LU und AT veröffentlichen die Day-Ahead-Kopplung (Sequenz 1)
-  und eine zweite Auktion (Sequenz 2) für dieselben Viertelstunden. Ein Szenario spielt eine davon ab;
+- **Eine Auktion, nie vermischt.** DE-LU und AT veröffentlichen die Day-Ahead-Kopplung (`sdac`)
+  und eine zweite Auktion (`exaa`) für dieselben Viertelstunden. Ein Szenario spielt eine davon ab;
   ein Dokument mit zwei Reihen für dasselbe Intervall der gewählten Auktion wird als Dublette
   abgelehnt.
 - **Die Regeln des Tages entscheiden.** Die Reihe muss in der Marktzeiteinheit des Tages vorliegen
@@ -95,6 +95,27 @@ sequence = 1                  # 1 die Day-Ahead-Kopplung SDAC (Vorgabe), 2 die z
 Hand erstellte CSV wird genauso geprüft, mit Zeilennummern. Dateien liegen im Verzeichnis des
 Szenarios und sind höchstens 16 MiB groß. flexpool liefert keine echten Marktdaten mit; die
 Bedingungen der Plattform verlangen, sie als Quelle zu nennen.
+
+### Intraday-Auktionen
+
+Jede Intraday-Auktion ist eine eigene Datei. Fehlt sie, spielt das Szenario einen Tag ohne diese Auktion.
+
+```sh
+flexpool prices url 2025-10-02 --auction ida1   # ebenso ida2, ida3; mit --days für die Historie
+flexpool prices import 2025-10-02-ida1.xml --day 2025-10-02 --auction ida1 -o ida1.csv
+```
+
+```toml
+[market]
+source = "file"
+file   = "2025-10-02.csv"
+ida1   = "ida1.csv"
+ida2   = "ida2.csv"
+ida3   = "ida3.csv"
+```
+
+Ein Tag, den die Datei einer Auktion auslässt, ist eine abgesagte Auktion; ein Tag, den sie nur zum Teil
+enthält, wird abgelehnt. `flexpool scenario check` nennt die gefundenen Auktionen.
 
 ### Tage vor dem abgespielten Tag
 

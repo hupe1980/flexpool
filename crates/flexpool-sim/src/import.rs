@@ -1,11 +1,11 @@
-//! Strict import of day-ahead prices (market-replay/SR-002).
+//! Strict import of auction prices: the day-ahead and the intraday auctions (market-replay/SR-002).
 //!
 //! Two formats. **CSV**: a header `start_utc,price_eur_mwh`, then one row per market time unit, the
 //! start as RFC 3339 UTC and the price with a decimal point. **ENTSO-E A44**: the Transparency
-//! Platform's day-ahead price document (12.1.D) as downloaded, read by `entsoe`'s bounded reader;
-//! one auction is taken by its classification sequence (1 the SDAC coupling, 2 the second auction,
-//! EXAA for DE-LU and AT) and the series at each day's market time unit. Series are never merged:
-//! two of them for the same interval are a duplicate.
+//! Platform's price document (12.1.D) as downloaded, read by `entsoe`'s bounded reader; one
+//! [`Auction`] is taken by its contract type and classification sequence, and the series at each
+//! day's market time unit. Series are never merged: two of them for the same interval are a
+//! duplicate.
 //!
 //! A file may hold several days. They are taken one at a time ([`PriceFile::day`]), each under the
 //! market time unit and price limits that apply to it: gaps, duplicates, misaligned starts,
@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use flexpool_core::{BusinessDay, EurPerMwh};
+use flexpool_rules::Ida;
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
@@ -45,8 +46,68 @@ fn whole(message: String) -> Vec<ImportProblem> {
     }]
 }
 
-/// The day-ahead coupling (SDAC): classification sequence 1.
-pub const SDAC: u32 = 1;
+/// An auction whose prices a file or an A44 document holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Auction {
+    /// The single day-ahead coupling.
+    Sdac,
+    /// The second day-ahead auction of DE-LU and AT.
+    Exaa,
+    /// An intraday auction.
+    Ida(Ida),
+}
+
+impl Auction {
+    /// Every auction.
+    pub const ALL: [Self; 5] = [
+        Self::Sdac,
+        Self::Exaa,
+        Self::Ida(Ida::First),
+        Self::Ida(Ida::Second),
+        Self::Ida(Ida::Third),
+    ];
+
+    /// `sdac`, `exaa`, `ida1`, `ida2` or `ida3`.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Sdac => "sdac",
+            Self::Exaa => "exaa",
+            Self::Ida(a) => a.name(),
+        }
+    }
+
+    /// How an A44 document tells it apart: the contract type and the classification sequence. The
+    /// platform numbers day-ahead and intraday auctions alike, so neither is enough alone.
+    #[must_use]
+    pub const fn a44(self) -> (entsoe::ContractType, u32) {
+        use entsoe::ContractType::{DailyContract, IntradayContract};
+        match self {
+            Self::Sdac => (DailyContract, 1),
+            Self::Exaa => (DailyContract, 2),
+            Self::Ida(Ida::First) => (IntradayContract, 1),
+            Self::Ida(Ida::Second) => (IntradayContract, 2),
+            Self::Ida(Ida::Third) => (IntradayContract, 3),
+        }
+    }
+}
+
+impl fmt::Display for Auction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl std::str::FromStr for Auction {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, String> {
+        Self::ALL
+            .into_iter()
+            .find(|a| a.name() == s)
+            .ok_or_else(|| format!("{s:?} must be {}", Self::ALL.map(Self::name).join(", ")))
+    }
+}
 
 /// The prices of one day, in time order.
 pub type DayPrices = Vec<(OffsetDateTime, EurPerMwh)>;
@@ -66,7 +127,7 @@ pub struct PriceFile {
     /// In time order; rows of the same start keep the file's order.
     rows: Vec<Row>,
     /// What an A44 document holds, for the message when nothing in it fits.
-    held: Option<(u32, BTreeSet<String>)>,
+    held: Option<(Auction, BTreeSet<String>)>,
 }
 
 impl PriceFile {
@@ -110,13 +171,13 @@ impl PriceFile {
         }
     }
 
-    /// Reads the auction `sequence` of an ENTSO-E A44 document, as published (exact decimals,
-    /// nothing merged). A series without a classification sequence counts as [`SDAC`].
+    /// Reads one auction of an ENTSO-E A44 document, as published (exact decimals, nothing merged).
+    /// A series without a contract type counts as day-ahead, one without a sequence as the first.
     ///
     /// # Errors
     /// The platform's acknowledgement (no data, refused), a document the reader refuses (with
     /// series, Period and position), or a price that is not a plain decimal.
-    pub fn a44(text: &str, sequence: u32) -> Result<Self, Vec<ImportProblem>> {
+    pub fn a44(text: &str, auction: Auction) -> Result<Self, Vec<ImportProblem>> {
         let reader = match entsoe::xml::read(text.as_bytes()) {
             Ok(entsoe::xml::Response::Series(r)) => r,
             Ok(entsoe::xml::Response::NoData(a)) => {
@@ -131,13 +192,21 @@ impl PriceFile {
         let mut rows = Vec::new();
         for series in reader {
             let series = series.map_err(|e| whole(format!("not an A44 price document: {e}")))?;
-            let seq = series.sequence.unwrap_or(SDAC);
+            let contract = series
+                .contract_type
+                .unwrap_or(entsoe::ContractType::DailyContract);
+            let key = (contract, series.sequence.unwrap_or(1));
+            let name = Auction::ALL.into_iter().find(|a| a.a44() == key);
             let resolution = series.resolution();
             held.insert(format!(
-                "sequence {seq} at {}",
+                "{} at {}",
+                name.map_or_else(
+                    || format!("contract {} sequence {}", key.0, key.1),
+                    |a| a.to_string()
+                ),
                 resolution.map_or_else(|| "mixed resolutions".to_owned(), |r| r.to_string())
             ));
-            if seq != sequence || resolution.is_none() {
+            if name != Some(auction) || resolution.is_none() {
                 continue;
             }
             for p in series.points() {
@@ -157,7 +226,7 @@ impl PriceFile {
         rows.sort_by_key(|r| r.start);
         Ok(Self {
             rows,
-            held: Some((sequence, held)),
+            held: Some((auction, held)),
         })
     }
 
@@ -166,21 +235,22 @@ impl PriceFile {
         self.rows.iter().map(|r| (r.start, r.price, r.line))
     }
 
-    /// The prices of `day` at `minutes` resolution within `limits`: every interval once, or
-    /// `None` when the file holds nothing of the day.
+    /// The prices of `day` from `from` on, at `minutes` resolution within `limits`: every interval
+    /// once, or `None` when the file holds nothing of them. The day-ahead prices the whole day.
     ///
     /// # Errors
     /// Every problem with the day, in time order, then the intervals that are missing.
     pub fn day(
         &self,
         day: &BusinessDay,
+        from: OffsetDateTime,
         minutes: u16,
         limits: (EurPerMwh, EurPerMwh),
     ) -> Result<Option<DayPrices>, Vec<ImportProblem>> {
         let want = entsoe::Resolution::Minutes(u32::from(minutes));
-        let from = self.rows.partition_point(|r| r.start < day.start());
-        let to = self.rows.partition_point(|r| r.start < day.end());
-        let rows: Vec<&Row> = self.rows[from..to]
+        let first = self.rows.partition_point(|r| r.start < from);
+        let end = self.rows.partition_point(|r| r.start < day.end());
+        let rows: Vec<&Row> = self.rows[first.min(end)..end]
             .iter()
             .filter(|r| r.resolution.is_none_or(|m| m == want))
             .collect();
@@ -189,7 +259,7 @@ impl PriceFile {
         }
         let step = Duration::minutes(i64::from(minutes));
         let mut expected = BTreeSet::new();
-        let mut t = day.start();
+        let mut t = from;
         while t < day.end() {
             expected.insert(t);
             t += step;
@@ -243,17 +313,17 @@ impl PriceFile {
         };
         let day = day.date();
         whole(match &self.held {
-            Some((sequence, held)) => {
+            Some((auction, held)) => {
                 let held = if held.is_empty() {
                     "no series".to_owned()
                 } else {
                     held.iter().cloned().collect::<Vec<_>>().join(", ")
                 };
                 let span = span.map_or_else(String::new, |s| {
-                    format!("; its prices of sequence {sequence} are for {s}")
+                    format!("; its {auction} prices are for {s}")
                 });
                 format!(
-                    "no series of sequence {sequence} at {minutes} minutes for {day}; the document holds {held}{span}"
+                    "no {auction} series at {minutes} minutes for {day}; the document holds {held}{span}"
                 )
             }
             None => format!(
@@ -269,8 +339,9 @@ fn csv_row(raw: &str) -> Result<(OffsetDateTime, EurPerMwh), String> {
         .split_once(',')
         .ok_or_else(|| format!("expected `start_utc,price_eur_mwh`, got {raw:?}"))?;
     let start = OffsetDateTime::parse(start.trim(), &Rfc3339)
-        .map_err(|_| format!("{start:?} is not an RFC 3339 instant"))?
-        .to_offset(time::UtcOffset::UTC);
+        .ok()
+        .and_then(|t| t.checked_to_offset(time::UtcOffset::UTC))
+        .ok_or_else(|| format!("{start:?} is not an RFC 3339 instant"))?;
     let price = flexpool_core::parse_plain(price.trim())
         .ok_or_else(|| format!("{:?} is not a decimal price", price.trim()))?;
     Ok((start, EurPerMwh::new(price)))

@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT OR Apache-2.0"
     },
-    "version": "0.10.0"
+    "version": "0.11.0"
   },
   "paths": {
     "/api/v1/alarms": {
@@ -918,8 +918,8 @@
         "tags": [
           "book"
         ],
-        "summary": "Releases the IDA1 change of a day's day-ahead position after every pre-trade check on the\nposition after it (030-intraday-auction/SR-002). A person's decision: no MCP tool (030-intraday-auction/SR-001).",
-        "operationId": "release_ida1",
+        "summary": "Releases the change of a day's position in one intraday auction after every pre-trade check on\nthe position after it (030-intraday-auction/SR-002). A person's decision: no MCP tool\n(030-intraday-auction/SR-001, 045-intraday-auctions/SR-004).",
+        "operationId": "release_intraday",
         "requestBody": {
           "content": {
             "application/json": {
@@ -941,8 +941,18 @@
               }
             }
           },
+          "400": {
+            "description": "Unknown auction or a bad day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "No IDA1 plan",
+            "description": "Nothing to trade in this auction",
             "content": {
               "application/json": {
                 "schema": {
@@ -952,7 +962,7 @@
             }
           },
           "409": {
-            "description": "No day-ahead release, halted, gate passed or a check failed",
+            "description": "No day-ahead release, the auction before has no results yet, halted, gate passed or a check failed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2222,6 +2232,80 @@
         }
       }
     },
+    "/api/v1/plan/intraday/backtest": {
+      "get": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "What each intraday auction was worth: the last 14 days with every result known, traded on paper\nwith this installation's batteries and settings, the gain expected next to the gain earned. Each\ndecision reads only what was published when it was due; no balancing reserve is held.",
+        "operationId": "get_intraday_backtest",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "description": "Delivery day `YYYY-MM-DD` (default: the replayed day).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Forecast model (default `ensemble`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "risk",
+            "in": "query",
+            "description": "`neutral`, `balanced` (default) or `cautious`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Expected and earned per auction",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntradayBacktestView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown risk or a bad day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such forecast model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_intraday_backtest"
+        }
+      }
+    },
     "/api/v1/portfolio": {
       "get": {
         "tags": [
@@ -3357,6 +3441,61 @@
           }
         }
       },
+      "AuctionBacktestView": {
+        "type": "object",
+        "description": "One intraday auction over the backtest's days, all pools.",
+        "required": [
+          "auction",
+          "held",
+          "cancelled",
+          "traded",
+          "expected",
+          "earned",
+          "won",
+          "lost"
+        ],
+        "properties": {
+          "auction": {
+            "type": "string",
+            "description": "`ida1`, `ida2` or `ida3`."
+          },
+          "held": {
+            "type": "integer",
+            "description": "Days it took place.",
+            "minimum": 0
+          },
+          "cancelled": {
+            "type": "integer",
+            "description": "Days it was cancelled.",
+            "minimum": 0
+          },
+          "traded": {
+            "type": "integer",
+            "description": "Days at least one pool traded; on the others every pool kept its position.",
+            "minimum": 0
+          },
+          "expected": {
+            "type": "number",
+            "format": "double",
+            "description": "The gain the re-plans expected, €."
+          },
+          "earned": {
+            "type": "number",
+            "format": "double",
+            "description": "What the orders earned on top of the position before them, €."
+          },
+          "won": {
+            "type": "integer",
+            "description": "Days it earned money.",
+            "minimum": 0
+          },
+          "lost": {
+            "type": "integer",
+            "description": "Days it lost money.",
+            "minimum": 0
+          }
+        }
+      },
       "AuctionView": {
         "type": "object",
         "description": "One auction of a pool's position.",
@@ -3371,7 +3510,7 @@
         "properties": {
           "auction": {
             "type": "string",
-            "description": "`da` or `ida1`."
+            "description": "`da`, `ida1`, `ida2` or `ida3`."
           },
           "bought_mwh": {
             "type": "number",
@@ -4108,7 +4247,8 @@
           "limits",
           "checks",
           "can_release",
-          "positions"
+          "positions",
+          "intraday"
         ],
         "properties": {
           "day": {
@@ -4189,16 +4329,12 @@
             },
             "description": "After publication: positions from the released orders."
           },
-          "ida1": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/IdaView",
-                "description": "The first intraday auction (030); none without IDA1 rules for the day."
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "intraday": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdaView"
+            },
+            "description": "The intraday auctions in order (030, 045); none without their rules for the day."
           },
           "balancing": {
             "oneOf": [
@@ -5727,7 +5863,7 @@
       },
       "IdaPoolView": {
         "type": "object",
-        "description": "One pool's IDA1 change.",
+        "description": "One pool's change in an intraday auction.",
         "required": [
           "pool",
           "name",
@@ -5757,7 +5893,7 @@
           },
           "gain": {
             "$ref": "#/components/schemas/GainView",
-            "description": "Gain of the re-plan over keeping the day-ahead position."
+            "description": "Gain of the re-plan over keeping the position before it."
           },
           "kept": {
             "type": "boolean",
@@ -5767,8 +5903,15 @@
       },
       "IdaReleaseRequest": {
         "type": "object",
-        "description": "An IDA1 release.",
+        "description": "An intraday release.",
+        "required": [
+          "auction"
+        ],
         "properties": {
+          "auction": {
+            "type": "string",
+            "description": "`ida1`, `ida2` or `ida3`."
+          },
           "day": {
             "type": [
               "string",
@@ -5780,7 +5923,7 @@
       },
       "IdaReleaseView": {
         "type": "object",
-        "description": "The IDA1 release of a day.",
+        "description": "An intraday release of a day.",
         "required": [
           "at",
           "by",
@@ -5835,13 +5978,18 @@
       },
       "IdaReplayView": {
         "type": "object",
-        "description": "*Recompute* of the IDA1 release.",
+        "description": "*Recompute* of an intraday release.",
         "required": [
+          "auction",
           "seq",
           "digest_recorded",
           "identical"
         ],
         "properties": {
+          "auction": {
+            "type": "string",
+            "description": "`ida1`, `ida2` or `ida3`."
+          },
           "seq": {
             "type": "integer",
             "format": "int64",
@@ -5852,34 +6000,38 @@
             "type": "string",
             "description": "The change's fingerprint then."
           },
-          "digest_recomputed": {
+          "identical": {
+            "type": "boolean",
+            "description": "Recomputed from the record and the position before it, the change is the same."
+          },
+          "problem": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Recomputed from the record and the day-ahead position, if it still can be."
-          },
-          "identical": {
-            "type": "boolean",
-            "description": "The change is the same."
+            "description": "What differs, or why it can no longer be recomputed."
           }
         }
       },
       "IdaState": {
         "type": "string",
-        "description": "Where IDA1 stands for the day.",
+        "description": "Where an intraday auction stands for the day.",
         "enum": [
           "waiting",
           "open",
           "closed",
+          "cancelled",
           "unavailable"
         ]
       },
       "IdaView": {
         "type": "object",
-        "description": "The first intraday auction of the day (030).",
+        "description": "An intraday auction of the day (030, 045).",
         "required": [
+          "auction",
           "gate",
+          "results",
+          "from",
           "state",
           "min_gain_eur",
           "pools",
@@ -5888,9 +6040,21 @@
           "published"
         ],
         "properties": {
+          "auction": {
+            "type": "string",
+            "description": "`ida1`, `ida2` or `ida3`."
+          },
           "gate": {
             "type": "string",
-            "description": "The IDA1 gate (RFC 3339)."
+            "description": "Its gate (RFC 3339)."
+          },
+          "results": {
+            "type": "string",
+            "description": "When its results are due."
+          },
+          "from": {
+            "type": "string",
+            "description": "The start of the first unit it trades."
           },
           "state": {
             "$ref": "#/components/schemas/IdaState",
@@ -5901,14 +6065,14 @@
               "string",
               "null"
             ],
-            "description": "Why IDA1 is unavailable."
+            "description": "Why it is unavailable."
           },
           "issued_at": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The re-plan's decision instant: the day-ahead publication."
+            "description": "The re-plan's decision instant: the results of the auction before it."
           },
           "min_gain_eur": {
             "type": "integer",
@@ -5928,7 +6092,7 @@
             "items": {
               "$ref": "#/components/schemas/CheckView"
             },
-            "description": "The pre-trade checks on the position after IDA1."
+            "description": "The pre-trade checks on the position after it."
           },
           "can_release": {
             "type": "boolean",
@@ -5938,7 +6102,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/IdaReleaseView",
-                "description": "The IDA1 release."
+                "description": "Its release."
               },
               {
                 "type": "null"
@@ -5947,7 +6111,7 @@
           },
           "published": {
             "type": "boolean",
-            "description": "The IDA1 results are known."
+            "description": "Its results are known."
           }
         }
       },
@@ -6002,6 +6166,40 @@
               "format": "double"
             },
             "description": "The deciles q10…q90, €/MWh."
+          }
+        }
+      },
+      "IntradayBacktestView": {
+        "type": "object",
+        "description": "What re-planning in each intraday auction was worth on the last 14 days.",
+        "required": [
+          "model",
+          "risk",
+          "days",
+          "auctions"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The day-ahead forecast model."
+          },
+          "risk": {
+            "type": "string",
+            "description": "Risk setting."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The days traded on paper, oldest first."
+          },
+          "auctions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuctionBacktestView"
+            },
+            "description": "Per auction the scenario has."
           }
         }
       },
@@ -7210,7 +7408,7 @@
             "items": {
               "$ref": "#/components/schemas/AuctionView"
             },
-            "description": "Per auction: the day-ahead, and IDA1 once its results are known (030). The totals above are\ntheir sums."
+            "description": "Per auction: the day-ahead, and each intraday one once its results are known (030). The totals above are\ntheir sums."
           },
           "capacity_eur": {
             "type": [
@@ -7902,6 +8100,7 @@
           "routes_current_match",
           "controls_current",
           "controls_current_match",
+          "intraday",
           "differences"
         ],
         "properties": {
@@ -7995,16 +8194,12 @@
             "type": "boolean",
             "description": "Whether the controls in force now are the recorded ones. A difference is no failed\nreplay: it says the documentation of that day differs from today's (029-trading-controls/SR-003)."
           },
-          "ida1": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/IdaReplayView",
-                "description": "The IDA1 release correcting this day-ahead release, recomputed (030-intraday-auction/SR-003)."
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "intraday": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdaReplayView"
+            },
+            "description": "The intraday releases on top of this day-ahead release, recomputed in order\n(030-intraday-auction/SR-003, 045-intraday-auctions/SR-001)."
           },
           "differences": {
             "type": "array",

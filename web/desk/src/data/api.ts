@@ -27,6 +27,7 @@ import type {
   HaltView,
   HandoverView,
   Health,
+  IntradayBacktestView,
   PlanView,
   PortfolioView,
   RecordView,
@@ -137,7 +138,8 @@ export const api = {
     ),
   release: (day: string, model: string, risk: string) =>
     post<BookView>("/api/v1/book/day-ahead/release", { day, model, risk }),
-  releaseIda1: (day: string) => post<BookView>("/api/v1/book/intraday/release", { day }),
+  releaseIda: (day: string, auction: string) =>
+    post<BookView>("/api/v1/book/intraday/release", { day, auction }),
   /** A person's decision: it commits capacity at a price to the balancing auctions (031). */
   releaseBalancing: (day: string, model: string, risk: string) =>
     post<BookView>("/api/v1/book/balancing/release", { day, model, risk }),
@@ -179,6 +181,10 @@ export const api = {
   backtest: (day: string, model: string, risk: string) =>
     call<BacktestView>(
       `/api/v1/plan/day-ahead/backtest?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}&risk=${encodeURIComponent(risk)}`,
+    ),
+  intradayBacktest: (day: string, model: string, risk: string) =>
+    call<IntradayBacktestView>(
+      `/api/v1/plan/intraday/backtest?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}&risk=${encodeURIComponent(risk)}`,
     ),
   flexRequests: () => call<FlexRequestView[]>("/api/v1/flex/requests"),
   flexOffers: () => call<FlexOfferView[]>("/api/v1/flex/offers"),

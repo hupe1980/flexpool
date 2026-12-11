@@ -17,6 +17,8 @@ use crate::{EXIT_PROBLEMS, problems};
 
 /// The longest span of days a price CSV may cover: four years, and then some.
 const MAX_SPAN_DAYS: i64 = 1500;
+/// Every forecast is made at 11:30 the day before, from the prices of the days up to that one.
+const CUTOFF: Cutoff = Cutoff::Prices(11, 30);
 /// The grid the prices are read on, minutes.
 const STEP: u16 = 15;
 
@@ -96,9 +98,9 @@ fn day(file: &Path, model: &str) -> Result<String, Vec<String>> {
             .find(|m| m.name() == model)
             .ok_or_else(|| one(format!("no model {model:?}; built in are {}", names())))?
     };
-    let q = model
-        .forecast(prices.series()?, &day, &Levels::deciles())
-        .map_err(one)?;
+    let levels = Levels::deciles();
+    let task = CUTOFF.task(prices.series()?, &day, &levels).map_err(one)?;
+    let q = model.forecast(&task).map_err(one)?;
     let mut out = String::from("start_utc");
     for l in LEVELS {
         out += &format!(",q{:.0}", l * 100.0);
@@ -130,8 +132,7 @@ fn board(file: &Path, days: usize, by: RankBy) -> Result<String, Vec<String>> {
             prices.series()?,
             scored,
             &Levels::deciles(),
-            // The day before's prices were published the day before that.
-            Cutoff::DayStart,
+            CUTOFF,
         )
         .map_err(one)?;
     let ranking = board.rank(match by {

@@ -1,6 +1,6 @@
 [package]
 name        = "flexpool-plan"
-description = "flexpool day-ahead planning: price scenarios from forecast deciles, a storage LP with a CVaR term, water values from the duals, limit orders and their paper execution. No I/O."
+description = "flexpool day-ahead and intraday-auction planning: price scenarios from forecast deciles, a storage LP with a CVaR term, water values from the duals, limit orders and their paper execution. No I/O."
 version.workspace      = true
 edition.workspace      = true
 rust-version.workspace = true
@@ -17,14 +17,12 @@ clarabel          = { workspace = true }
 flexpool-core     = { workspace = true }
 flexpool-forecast = { workspace = true }
 flexpool-rules    = { workspace = true }
+flexpool-sim      = { workspace = true }
 probcast          = { workspace = true }
 rust_decimal      = { workspace = true }
 serde             = { workspace = true }
 time              = { workspace = true }
 thiserror         = { workspace = true }
-
-[dev-dependencies]
-flexpool-sim = { workspace = true }
 
 [[test]]
 name = "it"

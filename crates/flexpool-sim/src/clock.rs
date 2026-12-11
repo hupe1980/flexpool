@@ -99,7 +99,10 @@ impl Clock {
     /// # Errors
     /// [`ClockError::Backwards`] if `to` is before now.
     pub fn advance_to(&mut self, to: OffsetDateTime) -> Result<Vec<Event>, ClockError> {
-        let to = to.to_offset(time::UtcOffset::UTC);
+        // An instant no UTC date can hold is beyond the end.
+        let to = to
+            .checked_to_offset(time::UtcOffset::UTC)
+            .unwrap_or(self.end);
         if to < self.now {
             return Err(ClockError::Backwards { now: self.now, to });
         }

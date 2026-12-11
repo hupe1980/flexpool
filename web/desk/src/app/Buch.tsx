@@ -13,7 +13,7 @@ import { type Lang, locale, useT } from "../i18n/index.ts";
 import { Balancing } from "./Balancing.tsx";
 import { CheckList } from "./Checks.tsx";
 import { Controls } from "./Controls.tsx";
-import { Ida } from "./Ida.tsx";
+import { auctionName, Ida } from "./Ida.tsx";
 import { Lieferung } from "./Lieferung.tsx";
 import { ProblemView } from "./ProblemView.tsx";
 import { Realtime } from "./Realtime.tsx";
@@ -204,8 +204,16 @@ export function Buch({ lang, day, clockNow, model, risk, halt, onHaltChanged, on
             ) : null}
           </section>
 
-          {b.ida1 && b.release && !b.release.withdrawn_at ? (
-            <Ida t={t} loc={loc} day={b.day} ida={b.ida1} onChanged={refresh} />
+          {b.intraday.length > 0 && b.release && !b.release.withdrawn_at ? (
+            <Ida
+              t={t}
+              loc={loc}
+              day={b.day}
+              model={b.release.model}
+              risk={b.release.risk}
+              auctions={b.intraday}
+              onChanged={refresh}
+            />
           ) : null}
 
           {b.positions.length > 0 ? (
@@ -288,9 +296,7 @@ export function Buch({ lang, day, clockNow, model, risk, halt, onHaltChanged, on
                           ? p.auctions.map((a) => (
                               <tr key={a.auction} className="text-xs text-[var(--text-2)]">
                                 <th scope="row" className="py-0.5 pr-3 pl-6 text-left font-normal">
-                                  {a.auction === "ida1"
-                                    ? t["book.auction.ida1"]
-                                    : t["book.auction.da"]}
+                                  {auctionName(t, a.auction)}
                                 </th>
                                 <td className="px-3 py-0.5 text-right">
                                   {amount(a.bought_mwh, loc, "MWh")}
@@ -490,14 +496,18 @@ function Replay({ t, day, digest }: { t: Catalogue; day: string; digest: string 
           </span>
         ) : null}
       </span>
-      {verdict?.ida1 ? (
+      {verdict?.intraday.map((i) => (
         <span
-          className={`text-sm font-medium ${verdict.ida1.identical ? "text-[var(--done)]" : "text-[var(--p1)]"}`}
+          key={i.auction}
+          title={i.problem ?? undefined}
+          className={`text-sm font-medium ${i.identical ? "text-[var(--done)]" : "text-[var(--p1)]"}`}
         >
-          <span aria-hidden>{verdict.ida1.identical ? "✓ " : "✗ "}</span>
-          {verdict.ida1.identical ? t["replay.ida1.ok"](verdict.ida1.seq) : t["replay.ida1.diff"]}
+          <span aria-hidden>{i.identical ? "✓ " : "✗ "}</span>
+          {i.identical
+            ? t["replay.ida.ok"](auctionName(t, i.auction), i.seq)
+            : t["replay.ida.diff"](auctionName(t, i.auction))}
         </span>
-      ) : null}
+      ))}
       {verdict && (!verdict.controls_current_match || !verdict.routes_current_match) ? (
         <span className="flex flex-wrap items-baseline gap-2 text-sm">
           {!verdict.controls_current_match ? (

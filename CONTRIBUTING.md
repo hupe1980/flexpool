@@ -64,7 +64,7 @@ publishes:
 
 - every crate with `publish = true` to crates.io, through Trusted Publishing (no stored token);
 - the binaries, the OpenAPI document and the checksums as a GitHub release;
-- the `flexpoold` image to GHCR.
+- the `flexpoold` and `flexrtd` images to GHCR.
 
 A manual run of the workflow rehearses every step without publishing anything.
 

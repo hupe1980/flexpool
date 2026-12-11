@@ -1,7 +1,7 @@
 """flexpool's `ridge` model: the price history in, nine deciles per quarter-hour out.
 
 Source: https://github.com/hupe1980/flexpool (crates/flexpool-forecast/src/ridge.rs). The binary is
-put beside this file by install.sh, which checks its SHA-256. It makes no network request.
+put beside the environment's python by install.sh, which checks its SHA-256. It makes no network request.
 """
 import io
 import json
@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 from fl_io import write_output
 
-FLEXPOOL = Path(__file__).resolve().parent / "bin" / "flexpool"
+FLEXPOOL = Path(sys.executable).parent / "flexpool"  # not resolve(): the venv python is a symlink
 
 
 def forecast(history: pd.DataFrame, horizon: int) -> tuple:

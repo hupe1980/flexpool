@@ -12,7 +12,7 @@
 - [Alarms](https://hupe1980.github.io/flexpool/alarms/): One alarm per cause by ISA-18.2 and EEMUA 191, acknowledged on a tamper-evident journal, handed over between shifts, paged as signed events.
 - [Forecast](https://hupe1980.github.io/flexpool/forecast/): Probabilistic day-ahead price forecasts before the gate, your own model beside them, and a board that says which differences are real.
 - [Plan](https://hupe1980.github.io/flexpool/plan/): A day-ahead plan per battery pool: price scenarios, an optimiser with a risk setting, and the water value behind every order. Paper only.
-- [Book](https://hupe1980.github.io/flexpool/book/): Between plan and market: pre-trade checks, a release a person makes, the kill switch, positions after the auction and the Fahrplan. Paper only.
+- [Book](https://hupe1980.github.io/flexpool/book/): Between plan and market: pre-trade checks, a release a person makes, the three intraday auctions, the kill switch and the Fahrplan. Paper only.
 - [Prequalification](https://hupe1980.github.io/flexpool/pq/): Rehearse the TSO's operating test for FCR and aFRR in the sandbox, judged by the German PQ conditions, with evidence from the journal.
 - [Delivery](https://hupe1980.github.io/flexpool/delivery/): Did each pool deliver what was traded? The Fahrplan against measured power, quarter by quarter, with the deviation and its value.
 - [Real-time reserve](https://hupe1980.github.io/flexpool/realtime/): flexrtd follows the TSO's aFRR setpoint each second from a signed plan, ramps to 0 when it goes missing and fails over in seconds. Sandbox only.
@@ -23,7 +23,7 @@
 - [Events](https://hupe1980.github.io/flexpool/events/): Every CloudEvent flexpool sends and receives: schemas, data classification, signed webhooks, deduplication and trace context.
 - [Data protection and erasure](https://hupe1980.github.io/flexpool/privacy/): Which data is personal, how every event declares it, and how an erasure in another system reaches flexpool and is confirmed truthfully.
 - [API](https://hupe1980.github.io/flexpool/api/): flexpoold's REST API by topic: portfolio, telemetry, forecast, plan, book, flexibility and events, described in OpenAPI 3.1.
-- [Agents and MCP](https://hupe1980.github.io/flexpool/agents/): Twenty-three read-only MCP tools that answer the desk's questions and never trade, offer or control a device.
+- [Agents and MCP](https://hupe1980.github.io/flexpool/agents/): Twenty-four read-only MCP tools that answer the desk's questions and never trade, offer or control a device.
 - [Build your own service](https://hupe1980.github.io/flexpool/custom-service/): Build a service of your own on flexpool-service and flexpool-events: the same configuration, probes, problem documents and events.
 
 ## Reference

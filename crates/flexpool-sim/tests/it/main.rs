@@ -6,9 +6,9 @@ use std::str::FromStr;
 use std::time::Instant;
 
 use flexpool_core::{BusinessDay, EurPerMwh};
-use flexpool_rules::RuleBook;
-use flexpool_sim::import::{DayPrices, ImportProblem, PriceFile, SDAC, to_csv};
-use flexpool_sim::{EventKind, Replay, Scenario, Series};
+use flexpool_rules::{Ida, RuleBook};
+use flexpool_sim::import::{Auction, DayPrices, ImportProblem, PriceFile, to_csv};
+use flexpool_sim::{EventKind, Files, Replay, Scenario, Series};
 use rust_decimal::Decimal;
 use time::macros::{date, datetime};
 
@@ -103,7 +103,12 @@ fn sc_003_range_lists_only_known_versions() {
 
 #[test]
 fn prices_appear_only_after_publication() {
-    let mut r = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None).unwrap();
+    let mut r = Replay::new(
+        demo("2025-10-02"),
+        RuleBook::bundled().unwrap(),
+        &Files::default(),
+    )
+    .unwrap();
     assert!(r.day_ahead().is_none());
     // 10:00 → day-ahead gate (12:00 CEST) → publication (12:57 CEST).
     let first = r.clock_mut().advance_next();
@@ -117,7 +122,12 @@ fn prices_appear_only_after_publication() {
 
 #[test]
 fn before_the_go_live_the_day_is_hourly() {
-    let mut r = Replay::new(demo("2025-09-30"), RuleBook::bundled().unwrap(), None).unwrap();
+    let mut r = Replay::new(
+        demo("2025-09-30"),
+        RuleBook::bundled().unwrap(),
+        &Files::default(),
+    )
+    .unwrap();
     r.clock_mut()
         .advance_to(datetime!(2025-09-29 12:00 UTC))
         .unwrap();
@@ -127,7 +137,12 @@ fn before_the_go_live_the_day_is_hourly() {
 
 #[test]
 fn the_clock_refuses_to_go_backwards_and_stops_at_the_end() {
-    let mut r = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None).unwrap();
+    let mut r = Replay::new(
+        demo("2025-10-02"),
+        RuleBook::bundled().unwrap(),
+        &Files::default(),
+    )
+    .unwrap();
     assert!(
         r.clock_mut()
             .advance_to(datetime!(2025-01-01 00:00 UTC))
@@ -143,12 +158,20 @@ fn the_clock_refuses_to_go_backwards_and_stops_at_the_end() {
 #[test]
 fn sc_005_and_sc_002_runs_are_identical_and_fast() {
     let started = Instant::now();
-    let a = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None)
-        .unwrap()
-        .run_to_end();
-    let b = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None)
-        .unwrap()
-        .run_to_end();
+    let a = Replay::new(
+        demo("2025-10-02"),
+        RuleBook::bundled().unwrap(),
+        &Files::default(),
+    )
+    .unwrap()
+    .run_to_end();
+    let b = Replay::new(
+        demo("2025-10-02"),
+        RuleBook::bundled().unwrap(),
+        &Files::default(),
+    )
+    .unwrap()
+    .run_to_end();
     assert_eq!(a, b);
     assert!(started.elapsed().as_secs_f64() < 1.0);
     assert!(
@@ -180,7 +203,12 @@ fn synthetic_days_are_plausible_and_some_seeds_go_negative() {
 
 #[test]
 fn a_dst_day_has_92_intervals() {
-    let mut r = Replay::new(demo("2026-03-29"), RuleBook::bundled().unwrap(), None).unwrap();
+    let mut r = Replay::new(
+        demo("2026-03-29"),
+        RuleBook::bundled().unwrap(),
+        &Files::default(),
+    )
+    .unwrap();
     r.clock_mut()
         .advance_to(datetime!(2026-03-28 12:00 UTC))
         .unwrap();
@@ -220,7 +248,7 @@ fn taken(
 ) -> Result<DayPrices, Vec<ImportProblem>> {
     let day = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
     let file = file?;
-    file.day(&day, minutes, (eur(lo), eur(hi)))?
+    file.day(&day, day.start(), minutes, (eur(lo), eur(hi)))?
         .ok_or_else(|| file.without(&day, minutes))
 }
 
@@ -316,7 +344,10 @@ fn replay_file(text: &str) -> Result<Replay, flexpool_sim::replay::ReplayError> 
     Replay::new(
         Scenario::parse(scenario).unwrap(),
         RuleBook::bundled().unwrap(),
-        Some(text),
+        &Files {
+            day_ahead: Some(text),
+            ..Files::default()
+        },
     )
 }
 
@@ -398,7 +429,10 @@ fn a_valid_file_replays() {
     let mut r = Replay::new(
         scenario,
         RuleBook::bundled().unwrap(),
-        Some(&csv_day(None, None)),
+        &Files {
+            day_ahead: Some(&csv_day(None, None)),
+            ..Files::default()
+        },
     )
     .unwrap();
     r.clock_mut()
@@ -536,33 +570,98 @@ fn a_grid_operator_band_has_one_direction_and_fits_the_day() {
     );
 }
 
-/// 030: IDA1 results exist for a synthetic day, on the day-ahead grid, differ from it, are
-/// deterministic for the seed, and are unknown before their publication — history included.
+/// 045-intraday-auctions/SR-005: a synthetic day has every intraday auction on the day-ahead grid,
+/// each unknown before its results, history included; IDA3 trades from noon.
 #[test]
-fn ida1_results_are_known_only_from_their_publication() {
-    let r = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None).unwrap();
+fn intraday_results_are_known_only_from_their_publication() {
+    let r = Replay::new(
+        demo("2025-10-02"),
+        RuleBook::bundled().unwrap(),
+        &Files::default(),
+    )
+    .unwrap();
     let day = *r.business_day();
-    let at = r.ida1_publication().unwrap();
-    assert_eq!(at, datetime!(2025-10-01 15:20 +02:00));
-    let before = r.ida1_series().at(at - time::Duration::seconds(1));
-    assert!(before.range(day.start(), day.end()).is_empty());
-    let ida = r.ida1_series().at(at).range(day.start(), day.end());
-    let da = r.series().at(at).range(day.start(), day.end());
-    assert_eq!(ida.len(), 96);
-    assert_eq!(da.len(), 96);
-    assert!(ida.iter().zip(&da).any(|(i, d)| i.value != d.value));
-    // The day before is history, known from its own publication.
     let yesterday = BusinessDay::new(date!(2025 - 10 - 01)).unwrap();
+    for (auction, results, units) in [
+        (Ida::First, datetime!(2025-10-01 15:20 +02:00), 96),
+        (Ida::Second, datetime!(2025-10-01 22:20 +02:00), 96),
+        (Ida::Third, datetime!(2025-10-02 10:20 +02:00), 48),
+    ] {
+        assert!(r.offers(auction));
+        let series = r.auctions().ida(auction);
+        let before = series.at(results - time::Duration::seconds(1));
+        assert!(before.range(day.start(), day.end()).is_empty());
+        let view = series.at(results);
+        let ida = view.range(day.start(), day.end());
+        assert_eq!(ida.len(), units);
+        assert_eq!(view.range(yesterday.start(), yesterday.end()).len(), units);
+        let da = r.series().at(results).range(ida[0].start, day.end());
+        assert_eq!(da.len(), units);
+        assert!(ida.iter().zip(&da).any(|(i, d)| i.value != d.value));
+        assert!(
+            r.clock()
+                .events()
+                .iter()
+                .any(|e| format!("{:?}", e.kind).contains(&format!("{}.prices", auction.name())))
+        );
+    }
+}
+
+/// A scenario over files: `da.csv`, and IDA1 and IDA3 where given.
+fn replay_ida(ida1: &str, ida3: &str) -> Result<Replay, flexpool_sim::replay::ReplayError> {
+    let scenario = "name = \"f\"\nday = \"2025-10-02\"\n[market]\nsource = \"file\"\nfile = \"d.csv\"\nida1 = \"i1.csv\"\nida3 = \"i3.csv\"\n";
+    Replay::new(
+        Scenario::parse(scenario).unwrap(),
+        RuleBook::bundled().unwrap(),
+        &Files {
+            day_ahead: Some(&many_days(date!(2025 - 10 - 02), 3)),
+            intraday: [Some(ida1), None, Some(ida3)],
+        },
+    )
+}
+
+/// 045: a day a file does not hold is a cancelled auction, also in the history; an auction without
+/// a file is not offered; a whole-day IDA3 file counts from noon.
+#[test]
+fn a_day_missing_from_an_intraday_file_is_a_cancelled_auction() {
+    let yesterday = many_days(date!(2025 - 10 - 01), 1);
+    let r = replay_ida(&yesterday, &many_days(date!(2025 - 10 - 02), 1)).unwrap();
+    assert!(r.offers(Ida::First) && !r.offers(Ida::Second) && r.offers(Ida::Third));
+    let ever = datetime!(2030-01-01 00:00 UTC);
+    let day = *r.business_day();
+    let held = |a: Ida, from, to| r.auctions().ida(a).at(ever).range(from, to).len();
+    assert_eq!(held(Ida::First, day.start(), day.end()), 0, "cancelled");
+    let before = BusinessDay::new(date!(2025 - 10 - 01)).unwrap();
+    assert_eq!(held(Ida::First, before.start(), before.end()), 96);
+    assert_eq!(held(Ida::Third, day.start(), day.end()), 48);
     assert_eq!(
-        r.ida1_series()
-            .at(at)
-            .range(yesterday.start(), yesterday.end())
-            .len(),
-        96
+        held(Ida::Third, before.start(), before.end()),
+        0,
+        "cancelled"
     );
-    let again = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None).unwrap();
-    let same = again.ida1_series().at(at).range(day.start(), day.end());
-    assert!(ida.iter().zip(&same).all(|(a, b)| a.value == b.value));
+    let kinds: Vec<String> = r
+        .clock()
+        .events()
+        .iter()
+        .map(|e| format!("{:?}", e.kind))
+        .collect();
+    assert!(!kinds.iter().any(|k| k.contains("ida1.prices")));
+    assert!(kinds.iter().any(|k| k.contains("ida3.prices")));
+}
+
+/// 045-intraday-auctions/SR-006: an auction held in part is refused, naming it and the interval.
+#[test]
+fn sr_006_an_auction_held_in_part_is_refused() {
+    let whole = many_days(date!(2025 - 10 - 02), 1);
+    let holed = whole.replace("2025-10-02T10:15:00Z,102.5\n", "");
+    assert_ne!(whole, holed);
+    let e = replay_ida(&whole, &holed).unwrap_err().to_string();
+    assert_eq!(
+        e,
+        "data file: ida3: missing interval 2025-10-02T10:15:00Z of 2025-10-02"
+    );
+    // Before noon IDA3 trades nothing, so nothing is missed there.
+    assert!(replay_ida(&whole, &whole.replace("2025-10-02T06:15:00Z,102.5\n", "")).is_ok());
 }
 
 /// 031: six 4-hour blocks from local midnight; the first one lasts 3 or 5 hours on clock-change
@@ -586,7 +685,12 @@ fn balancing_blocks_follow_the_berlin_day() {
 /// its own, deterministic for the seed, never negative, with history.
 #[test]
 fn capacity_results_are_known_only_from_their_publication() {
-    let r = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None).unwrap();
+    let r = Replay::new(
+        demo("2025-10-02"),
+        RuleBook::bundled().unwrap(),
+        &Files::default(),
+    )
+    .unwrap();
     let day = *r.business_day();
     let [fcr, pos, neg] = r.capacity_series();
     let fcr_at = datetime!(2025-10-01 08:30 +02:00);
@@ -611,7 +715,12 @@ fn capacity_results_are_known_only_from_their_publication() {
             .len(),
         6
     );
-    let again = Replay::new(demo("2025-10-02"), RuleBook::bundled().unwrap(), None).unwrap();
+    let again = Replay::new(
+        demo("2025-10-02"),
+        RuleBook::bundled().unwrap(),
+        &Files::default(),
+    )
+    .unwrap();
     let same = again.capacity_series()[1]
         .at(afrr_at)
         .range(day.start(), day.end());
@@ -630,11 +739,11 @@ fn capacity_results_are_known_only_from_their_publication() {
 // ── 041: ENTSO-E A44 documents ─────────────────────────────────────────────
 
 /// An A44 document for delivery day 2025-10-02 (Berlin), as the platform writes it: the SDAC
-/// series (sequence 1) and the second auction (sequence 2), both quarter-hourly, curve A03 (a
-/// repeated price is omitted and carried). `gap` leaves out a position of the SDAC series and
+/// series (sequence 1), the second auction (sequence 2) and IDA1 (sequence 1 again, of an intraday
+/// contract), all quarter-hourly, curve A03 (a repeated price is omitted and carried). `gap` leaves out a position of the SDAC series and
 /// ends its Period early, so the last quarter has no price.
 fn a44(gap: bool) -> String {
-    let series = |seq: u32, base: i32| {
+    let series = |contract: &str, seq: u32, base: i32| {
         let mut points = String::new();
         for pos in 1..=96u32 {
             // Positions 11 and 12 repeat position 10's price: A03 omits them.
@@ -656,7 +765,7 @@ fn a44(gap: bool) -> String {
              <businessType>A62</businessType>\
              <in_Domain.mRID codingScheme=\"A01\">10Y1001A1001A82H</in_Domain.mRID>\
              <out_Domain.mRID codingScheme=\"A01\">10Y1001A1001A82H</out_Domain.mRID>\
-             <contract_MarketAgreement.type>A01</contract_MarketAgreement.type>\
+             <contract_MarketAgreement.type>{contract}</contract_MarketAgreement.type>\
              <classificationSequence_AttributeInstanceComponent.position>{seq}</classificationSequence_AttributeInstanceComponent.position>\
              <currency_Unit.name>EUR</currency_Unit.name><price_Measure_Unit.name>MWH</price_Measure_Unit.name>\
              <curveType>A03</curveType>\
@@ -674,16 +783,17 @@ fn a44(gap: bool) -> String {
          <receiver_MarketParticipant.marketRole.type>A33</receiver_MarketParticipant.marketRole.type>\
          <createdDateTime>2025-10-01T11:00:00Z</createdDateTime>\
          <period.timeInterval><start>2025-10-01T22:00Z</start><end>2025-10-02T22:00Z</end></period.timeInterval>\
-         {}{}</Publication_MarketDocument>",
-        series(1, 80),
-        series(2, 90)
+         {}{}{}</Publication_MarketDocument>",
+        series("A01", 1, 80),
+        series("A01", 2, 90),
+        series("A07", 1, 200)
     )
 }
 
-/// 041-entsoe-prices/SR-003: SDAC (sequence 1) is taken by default, alone.
+/// 041-entsoe-prices/SR-003: the day-ahead coupling is taken alone.
 #[test]
-fn a44_sdac_is_the_default_and_carries_a03_repeats() {
-    let rows = taken(PriceFile::a44(&a44(false), SDAC), 15, LIMITS).unwrap();
+fn a44_sdac_is_taken_alone_and_carries_a03_repeats() {
+    let rows = taken(PriceFile::a44(&a44(false), Auction::Sdac), 15, LIMITS).unwrap();
     assert_eq!(rows.len(), 96);
     assert_eq!(rows[0], (datetime!(2025-10-01 22:00 UTC), eur("81.25")));
     // Positions 11 and 12 were omitted: A03 carries position 10's price, exactly.
@@ -691,22 +801,35 @@ fn a44_sdac_is_the_default_and_carries_a03_repeats() {
     assert_eq!(rows[11].1, eur("90.25"));
 }
 
-/// 041-entsoe-prices/SR-003: the second auction alone; a missing auction names what the document holds.
+/// 041-entsoe-prices/SR-003, 045-intraday-auctions/SR-006: one auction alone, by contract type and
+/// sequence: IDA1 has the day-ahead's sequence number; a missing auction names what the document holds.
 #[test]
-fn a44_sequence_two_is_the_second_auction_never_merged() {
-    let rows = taken(PriceFile::a44(&a44(false), 2), 15, LIMITS).unwrap();
+fn a44_auctions_are_never_merged() {
+    let rows = taken(PriceFile::a44(&a44(false), Auction::Exaa), 15, LIMITS).unwrap();
     assert_eq!(rows.len(), 96);
     assert_eq!(rows[0].1, eur("91.25"));
+    let rows = taken(
+        PriceFile::a44(&a44(false), Auction::Ida(Ida::First)),
+        15,
+        LIMITS,
+    )
+    .unwrap();
+    assert_eq!(rows[0].1, eur("201.25"));
     // An auction the document does not hold names what it does hold.
-    let problems = taken(PriceFile::a44(&a44(false), 3), 15, LIMITS).unwrap_err();
+    let problems = taken(
+        PriceFile::a44(&a44(false), Auction::Ida(Ida::Third)),
+        15,
+        LIMITS,
+    )
+    .unwrap_err();
     assert!(
         problems[0]
             .message
-            .contains("no series of sequence 3 at 15 minutes for 2025-10-02; the document holds sequence 1 at PT15M, sequence 2 at PT15M"),
+            .contains("no ida3 series at 15 minutes for 2025-10-02; the document holds exaa at PT15M, ida1 at PT15M, sdac at PT15M"),
         "{problems:?}"
     );
     // At the wrong market time unit (an hourly day) nothing is taken either.
-    let problems = taken(PriceFile::a44(&a44(false), 1), 60, LIMITS).unwrap_err();
+    let problems = taken(PriceFile::a44(&a44(false), Auction::Sdac), 60, LIMITS).unwrap_err();
     assert!(
         problems[0].message.contains("at 60 minutes"),
         "{problems:?}"
@@ -716,7 +839,12 @@ fn a44_sequence_two_is_the_second_auction_never_merged() {
 /// 041-entsoe-prices/SR-002: every check of the strict CSV, problems named by interval.
 #[test]
 fn a44_a_missing_quarter_and_a_price_over_the_limit_are_refused() {
-    let problems = taken(PriceFile::a44(&a44(true), SDAC), 15, ("-500", "95")).unwrap_err();
+    let problems = taken(
+        PriceFile::a44(&a44(true), Auction::Sdac),
+        15,
+        ("-500", "95"),
+    )
+    .unwrap_err();
     assert!(
         problems
             .iter()
@@ -748,58 +876,67 @@ fn a44_acknowledgements_and_garbage_are_refused_with_the_reason() {
         <received_MarketDocument.createdDateTime>2025-10-01T11:00:00Z</received_MarketDocument.createdDateTime>\
         <Reason><code>999</code><text>No matching data found for Data item Day-ahead Prices [12.1.D]</text></Reason>\
         </Acknowledgement_MarketDocument>";
-    let problems = taken(PriceFile::a44(ack, 1), 15, LIMITS).unwrap_err();
+    let problems = taken(PriceFile::a44(ack, Auction::Sdac), 15, LIMITS).unwrap_err();
     assert!(
         problems[0].message.contains("No matching data"),
         "{problems:?}"
     );
-    let problems = taken(PriceFile::a44("start_utc,price_eur_mwh\n", 1), 15, LIMITS).unwrap_err();
+    let problems = taken(
+        PriceFile::a44("start_utc,price_eur_mwh\n", Auction::Sdac),
+        15,
+        LIMITS,
+    )
+    .unwrap_err();
     assert!(
         problems[0].message.starts_with("not an A44 price document"),
         "{problems:?}"
     );
     // A DOCTYPE (and with it any entity expansion) is refused by the reader.
     let bomb = "<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY a \"aaaa\">]><x>&a;</x>";
-    let problems = taken(PriceFile::a44(bomb, 1), 15, LIMITS).unwrap_err();
+    let problems = taken(PriceFile::a44(bomb, Auction::Sdac), 15, LIMITS).unwrap_err();
     assert!(
         problems[0].message.starts_with("not an A44 price document"),
         "{problems:?}"
     );
 }
 
-/// 041-entsoe-prices/SR-003: `sequence` only on an A44 file, at least 1.
+/// 041-entsoe-prices/SR-003: `auction` only on an A44 file, and only a day-ahead one.
 #[test]
-fn a_scenario_takes_an_a44_file_and_its_sequence() {
+fn a_scenario_takes_an_a44_file_and_its_auction() {
     let parse = |market: &str| {
         Scenario::parse(&format!(
             "name = \"t\"\nday = \"2025-10-02\"\n[market]\n{market}\n"
         ))
     };
-    let s = parse("source = \"file\"\nfile = \"da.xml\"\nsequence = 2").unwrap();
+    let s = parse("source = \"file\"\nfile = \"da.xml\"\nauction = \"exaa\"").unwrap();
     assert_eq!(
         s.market,
         flexpool_sim::MarketSource::File {
             path: "da.xml".into(),
-            sequence: 2
+            auction: Auction::Exaa,
+            ida: [None, None, None],
         }
     );
     let s = parse("source = \"file\"\nfile = \"da.XML\"").unwrap();
     assert!(matches!(
         s.market,
-        flexpool_sim::MarketSource::File { sequence: 1, .. }
+        flexpool_sim::MarketSource::File {
+            auction: Auction::Sdac,
+            ..
+        }
     ));
     for (market, key) in [
         (
-            "source = \"file\"\nfile = \"da.csv\"\nsequence = 2",
-            "market.sequence",
+            "source = \"file\"\nfile = \"da.csv\"\nauction = \"exaa\"",
+            "market.auction",
         ),
         (
-            "source = \"file\"\nfile = \"da.xml\"\nsequence = 0",
-            "market.sequence",
+            "source = \"file\"\nfile = \"da.xml\"\nauction = \"ida1\"",
+            "market.auction",
         ),
         (
-            "source = \"synthetic\"\nseed = 7\nsequence = 2",
-            "market.sequence",
+            "source = \"synthetic\"\nseed = 7\nauction = \"exaa\"",
+            "market.auction",
         ),
     ] {
         let problems = parse(market).unwrap_err();
@@ -809,8 +946,16 @@ fn a_scenario_takes_an_a44_file_and_its_sequence() {
         );
     }
     // The replay reads the document for the day.
-    let s = parse("source = \"file\"\nfile = \"da.xml\"\nsequence = 2").unwrap();
-    let mut r = Replay::new(s, RuleBook::bundled().unwrap(), Some(&a44(false))).unwrap();
+    let s = parse("source = \"file\"\nfile = \"da.xml\"\nauction = \"exaa\"").unwrap();
+    let mut r = Replay::new(
+        s,
+        RuleBook::bundled().unwrap(),
+        &Files {
+            day_ahead: Some(&a44(false)),
+            ..Files::default()
+        },
+    )
+    .unwrap();
     // Real prices are bitemporal like synthetic ones: unknown until da.publication.
     assert!(r.day_ahead().is_none());
     r.clock_mut().advance_next(); // the day-ahead gate

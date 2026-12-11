@@ -11,17 +11,17 @@
     "cycle_cost": 0,
     "max_order_mw": 0
   },
-  "rules_recorded": "294c742e6a1d2b3a78001aba3dc6d1a568ec18cd0a97c1a6c42f346e0373ddca",
-  "rules_now": "294c742e6a1d2b3a78001aba3dc6d1a568ec18cd0a97c1a6c42f346e0373ddca",
+  "rules_recorded": "0af73a74eb481392c409c16e82c6d99ff4c42648b0296bf0170b76e4d239a536",
+  "rules_now": "0af73a74eb481392c409c16e82c6d99ff4c42648b0296bf0170b76e4d239a536",
   "digest_recorded": "1f5de8021e15e9c2eca4b20db69020fb129d51e1cca303a4bdea0f3353d11fed",
   "digest_recomputed": "1f5de8021e15e9c2eca4b20db69020fb129d51e1cca303a4bdea0f3353d11fed",
   "identical": true,
   "routes_recorded": "749d25c393159fd5fda535e9c06b4703b2c36c6ac9ecbc15daca26eaa06ccba2",
   "routes_current": "749d25c393159fd5fda535e9c06b4703b2c36c6ac9ecbc15daca26eaa06ccba2",
   "routes_current_match": true,
-  "controls_recorded": "sha256:52da9d2547fc80d9826a0bde6b9ac9bf5de702c19fbafefa2c2e35c25e6ea101",
-  "controls_current": "sha256:52da9d2547fc80d9826a0bde6b9ac9bf5de702c19fbafefa2c2e35c25e6ea101",
+  "controls_recorded": "sha256:2b8622c33f42e7739e16dff83c026dc5ed6f0ee336c3bbf10e29772bedefdcc7",
+  "controls_current": "sha256:2b8622c33f42e7739e16dff83c026dc5ed6f0ee336c3bbf10e29772bedefdcc7",
   "controls_current_match": true,
-  "ida1": null,
+  "intraday": [],
   "differences": []
 }

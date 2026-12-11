@@ -16,7 +16,7 @@ use std::path::{Component, Path, PathBuf};
 use flexpool_portfolio::edge::{EDGE_FILE, Edge, parse_edge};
 use flexpool_portfolio::{ASSETS_FILE, PORTFOLIO_FILE, Portfolio};
 use flexpool_rules::RuleBook;
-use flexpool_sim::{Replay, Scenario};
+use flexpool_sim::{Files, Replay, Scenario};
 
 /// Largest portfolio file read.
 pub const MAX_PORTFOLIO_BYTES: u64 = 64 * 1024 * 1024;
@@ -96,7 +96,7 @@ pub fn contained(scenario_file: &Path, data: &Path) -> Result<PathBuf, String> {
             .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
     {
         return Err(format!(
-            "market.file {:?} must be a relative path inside the scenario's directory",
+            "{:?} must be a relative path inside the scenario's directory",
             data.display().to_string()
         ));
     }
@@ -107,7 +107,7 @@ pub fn contained(scenario_file: &Path, data: &Path) -> Result<PathBuf, String> {
         && !target.starts_with(&base)
     {
         return Err(format!(
-            "market.file {:?} resolves outside the scenario's directory",
+            "{:?} resolves outside the scenario's directory",
             data.display().to_string()
         ));
     }
@@ -126,22 +126,28 @@ pub fn load_scenario(path: &Path) -> Result<Replay, Vec<String>> {
         .err()
         .map_or_else(Vec::new, |ps| ps.iter().map(ToString::to_string).collect());
     // The data file is checked even when other fields are invalid: every problem in one run.
-    let data = flexpool_sim::scenario::data_file(&text).and_then(|data| {
-        match contained(path, &data).and_then(|resolved| read_scenario_file(&resolved)) {
-            Ok(text) => Some(text),
-            Err(e) => {
-                problems.push(format!("market.file: {e}"));
-                None
-            }
+    let keys = flexpool_sim::scenario::DATA_KEYS;
+    let mut data = flexpool_sim::scenario::data_files(&text);
+    let mut texts = [const { None }; 4];
+    for ((key, file), text) in keys.iter().zip(&mut data).zip(&mut texts) {
+        let Some(file) = file.take() else { continue };
+        match contained(path, &file).and_then(|resolved| read_scenario_file(&resolved)) {
+            Ok(t) => *text = Some(t),
+            Err(e) => problems.push(format!("market.{key}: {e}")),
         }
-    });
+    }
     let scenario = match parsed {
         Ok(s) if problems.is_empty() => s,
         _ => return Err(problems),
     };
     let rules =
         RuleBook::bundled().map_err(|ps| ps.iter().map(ToString::to_string).collect::<Vec<_>>())?;
-    Replay::new(scenario, rules, data.as_deref()).map_err(|e| vec![e.to_string()])
+    let [day_ahead, ida1, ida2, ida3] = texts.each_ref().map(Option::as_deref);
+    let files = Files {
+        day_ahead,
+        intraday: [ida1, ida2, ida3],
+    };
+    Replay::new(scenario, rules, &files).map_err(|e| vec![e.to_string()])
 }
 
 /// What a scenario names that the portfolio lacks: a fault's asset, or a battery behind the

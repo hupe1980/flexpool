@@ -4,7 +4,9 @@
 use flexpool_core::BusinessDay;
 use flexpool_sim::View;
 use probcast::jiff::Timestamp;
-use probcast::{Baseline, Day, Ensemble, Forecaster, Levels, Quantiles, Series, conformal};
+use probcast::{
+    Archive, Baseline, Day, Ensemble, Forecaster, Levels, Quantiles, Series, Task, conformal,
+};
 use rust_decimal::prelude::ToPrimitive;
 use serde::Serialize;
 use time::{Date, Duration, OffsetDateTime};
@@ -170,15 +172,10 @@ impl Forecaster for Model {
         Self::name(*self)
     }
 
-    fn forecast(
-        &self,
-        history: Series<'_>,
-        day: &Day,
-        levels: &Levels,
-    ) -> probcast::Result<Quantiles> {
+    fn forecast(&self, task: &Task<'_>) -> probcast::Result<Quantiles> {
         match self {
-            Self::Baseline(b) => b.forecast(history, day, levels),
-            Self::Ridge => Ridge.forecast(history, day, levels),
+            Self::Baseline(b) => b.forecast(task),
+            Self::Ridge => Ridge.forecast(task),
         }
     }
 }
@@ -189,56 +186,36 @@ pub enum NoForecast {
     /// The prices it needs are not known at the issue time.
     #[error("not enough price history known at the issue time to forecast {0}")]
     NoHistory(Date),
+    /// An intraday auction has nothing to start from.
+    #[error("the day-ahead prices of {0} are not published yet")]
+    NotPublished(Date),
+    /// A rule is missing for the day.
+    #[error(transparent)]
+    Rule(#[from] flexpool_rules::Missing),
     /// No such model.
     #[error("unknown forecast model {0:?}")]
     Unknown(String),
 }
 
-/// A submitted model: the versions it sent, of which the latest issued by an instant counts.
-#[derive(Debug, Clone)]
-pub struct Submitted {
-    /// Its name.
-    pub name: String,
-    /// Every version kept, any day.
-    pub versions: Vec<Forecast>,
-}
-
-/// A submitted model as it stood at an instant.
-struct AsOf<'a> {
-    model: &'a Submitted,
-    at: OffsetDateTime,
-}
-
-impl Forecaster for AsOf<'_> {
-    fn name(&self) -> &str {
-        &self.model.name
+/// A submitted model on the trait: of the `versions` it sent, in that order, the latest issued by
+/// the instant asked for counts. Of two stamped alike, that is the one sent last.
+#[must_use]
+pub fn submitted<'a>(
+    name: &str,
+    versions: impl IntoIterator<Item = &'a Forecast, IntoIter: DoubleEndedIterator>,
+) -> Archive {
+    let mut archive = Archive::new(name);
+    for f in versions.into_iter().rev() {
+        let day = BusinessDay::new(f.day)
+            .ok()
+            .and_then(|d| probcast_day(&d, f.minutes));
+        if let (Some(day), Some(at), Ok(q)) = (day, instant(f.issued_at), f.quantiles()) {
+            // Refused are an earlier version of the same instant and one that does not fill its
+            // day: neither is a forecast to answer with.
+            let _ = archive.add(&day, at, q);
+        }
     }
-
-    fn forecast(
-        &self,
-        _history: Series<'_>,
-        day: &Day,
-        _levels: &Levels,
-    ) -> probcast::Result<Quantiles> {
-        let start = day.start().as_second();
-        self.model
-            .versions
-            .iter()
-            .filter(|f| {
-                f.minutes == day.step_minutes()
-                    && f.issued_at <= self.at
-                    && f.intervals
-                        .first()
-                        .is_some_and(|i| i.start.unix_timestamp() == start)
-            })
-            .max_by_key(|f| f.issued_at)
-            .ok_or_else(|| probcast::Error::NoHistory {
-                model: self.model.name.clone(),
-                day: day.date().to_string(),
-                needed: "a version issued in time",
-            })?
-            .quantiles()
-    }
+    archive
 }
 
 /// The models of an installation: the built-ins, the submitted ones and the median ensemble.
@@ -247,13 +224,13 @@ impl Forecaster for AsOf<'_> {
 /// model that has a forecast for the day as of the instant.
 #[derive(Debug, Clone, Copy)]
 pub struct Models<'a> {
-    submitted: &'a [Submitted],
+    submitted: &'a [Archive],
 }
 
 impl<'a> Models<'a> {
-    /// The built-ins, the ensemble and `submitted`.
+    /// The built-ins, the ensemble and the submitted models, each made by [`submitted`].
     #[must_use]
-    pub const fn new(submitted: &'a [Submitted]) -> Self {
+    pub const fn new(submitted: &'a [Archive]) -> Self {
         Self { submitted }
     }
 
@@ -264,7 +241,7 @@ impl<'a> Models<'a> {
             .iter()
             .map(|m| m.name())
             .chain([ENSEMBLE])
-            .chain(self.submitted.iter().map(|s| s.name.as_str()))
+            .chain(self.submitted.iter().map(Forecaster::name))
             .map(str::to_owned)
             .collect()
     }
@@ -273,18 +250,11 @@ impl<'a> Models<'a> {
     /// `None` for a model that has no forecast. The ensemble reuses its members' answers.
     pub(crate) fn all(&self, known: &Known, at: OffsetDateTime) -> Vec<Option<Quantiles>> {
         let levels = Levels::deciles();
-        let run = |m: &dyn Forecaster| {
-            known
-                .series()
-                .and_then(|h| m.forecast(h, &known.day, &levels))
-                .ok()
-        };
+        let task = known.task(&levels, at);
+        let run = |m: &dyn Forecaster| m.forecast(task.as_ref()?).ok();
         let mut out: Vec<Option<Quantiles>> = Model::ALL.iter().map(|m| run(m)).collect();
-        let submitted: Vec<Option<Quantiles>> = self
-            .submitted
-            .iter()
-            .map(|model| run(&AsOf { model, at }))
-            .collect();
+        let submitted: Vec<Option<Quantiles>> =
+            self.submitted.iter().map(|model| run(model)).collect();
         let members: Vec<&Quantiles> = out.iter().chain(&submitted).flatten().collect();
         let ensemble = (members.len() >= 2)
             .then(|| probcast::median_ensemble(&members).ok())
@@ -308,24 +278,18 @@ impl<'a> Models<'a> {
         let none = || NoForecast::NoHistory(day.date());
         let known = Known::at(view, day, minutes).ok_or_else(none)?;
         let at = view.instant();
-        let submitted: Vec<AsOf<'_>> = self
-            .submitted
-            .iter()
-            .map(|model| AsOf { model, at })
-            .collect();
         let mut models: Vec<&dyn Forecaster> =
             Model::ALL.iter().map(|m| m as &dyn Forecaster).collect();
-        models.extend(submitted.iter().map(|s| s as &dyn Forecaster));
+        models.extend(self.submitted.iter().map(|s| s as &dyn Forecaster));
         let ensemble = Ensemble::new(models.clone());
         models.push(&ensemble);
         let model = models
             .into_iter()
             .find(|m| m.name() == name)
             .ok_or_else(|| NoForecast::Unknown(name.to_owned()))?;
-        let q = known
-            .series()
-            .and_then(|h| model.forecast(h, &known.day, &Levels::deciles()))
-            .map_err(|_| none())?;
+        let levels = Levels::deciles();
+        let task = known.task(&levels, at).ok_or_else(none)?;
+        let q = model.forecast(&task).map_err(|_| none())?;
         Ok(Forecast::from_quantiles(
             day.date(),
             name,
@@ -393,7 +357,7 @@ impl Known {
         }
         Some(Self {
             day: grid,
-            start: Timestamp::from_second(from.unix_timestamp()).ok()?,
+            start: instant(from)?,
             step,
             values,
         })
@@ -402,6 +366,21 @@ impl Known {
     pub fn series(&self) -> probcast::Result<Series<'_>> {
         Series::new(self.start, self.step, &self.values)
     }
+
+    /// The task of forecasting the day at `at`, the view's instant.
+    pub fn task<'a>(&'a self, levels: &'a Levels, at: OffsetDateTime) -> Option<Task<'a>> {
+        let history = self.series().ok()?;
+        let mut task = Task::prices(history, &self.day, levels, instant(at)?);
+        // The view already holds what was published by then. probcast goes by the calendar and
+        // would hide tomorrow's prices from this afternoon's forecast of the day after.
+        task.history = history;
+        Some(task)
+    }
+}
+
+/// The same instant for probcast.
+fn instant(t: OffsetDateTime) -> Option<Timestamp> {
+    Timestamp::from_nanosecond(t.unix_timestamp_nanos()).ok()
 }
 
 /// `day` on probcast's calendar, cut into units of `minutes`.
@@ -420,13 +399,12 @@ pub(crate) fn civil(d: Date) -> Option<probcast::jiff::civil::Date> {
     .ok()
 }
 
-/// A forecast of a later auction's prices (IDA1) around a known `centre` per unit: the centre plus
+/// A forecast of a later auction's prices around a known `centre` per unit: the centre plus
 /// the empirical deciles of the past differences (later − centre) per local hour, with their lag-1
 /// correlation within [0, 0.99] (0.5 without enough). `history` holds one list of (start,
 /// difference) per past day, read as known at `issued_at`; with fewer than 24 of them the spread is
 /// zero.
-#[must_use]
-pub fn relative(
+pub(crate) fn relative(
     day: &BusinessDay,
     model: &str,
     issued_at: OffsetDateTime,
@@ -445,7 +423,7 @@ pub fn relative(
         }
     }
     let around = || -> Option<(Quantiles, Option<f64>)> {
-        let start = Timestamp::from_second(from.unix_timestamp()).ok()?;
+        let start = instant(from)?;
         let errors = Series::new(start, minutes, &errors).ok()?;
         let q = conformal(
             centre,

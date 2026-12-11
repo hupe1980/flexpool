@@ -33,9 +33,13 @@ pub enum Kind {
     HandoverAccepted,
     /// A trader released the day-ahead orders of a plan; `text` names the plan and digest.
     Released,
-    /// A trader released the IDA1 change of a day's day-ahead position; `text` names both digests
-    /// (030).
+    /// A trader released the IDA1 change of a day's position; `text` names the digests
+    /// of the position it starts from and its own (030).
     ReleasedIda1,
+    /// The same for IDA2 (045).
+    ReleasedIda2,
+    /// The same for IDA3 (045).
+    ReleasedIda3,
     /// A trader released the balancing capacity bids of a day; `text` names the families, the
     /// inputs and the digest (031).
     ReleasedBalancing,
@@ -66,6 +70,8 @@ impl Kind {
             self,
             Self::Released
                 | Self::ReleasedIda1
+                | Self::ReleasedIda2
+                | Self::ReleasedIda3
                 | Self::ReleasedBalancing
                 | Self::Withdrawn
                 | Self::Halted

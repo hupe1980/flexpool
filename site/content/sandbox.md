@@ -49,8 +49,8 @@ before), the price publication, the three intraday auctions. A move returns ever
 Market data is **bitemporal**: each price knows the interval it is about and the instant it became
 known. Asking for day-ahead prices before their publication answers
 [`425 not-yet-known`](@/problems/not-yet-known.md) with the publication time — the same rule every
-later decision is held to. The synthetic market also generates **IDA1 prices** (the day-ahead
-price plus correlated noise), published 20 minutes after the IDA1 gate (`ida1.publication`), and
+later decision is held to. The synthetic market also generates **intraday auction prices** (IDA1,
+IDA2 and IDA3, each moving on from the one before), published 20 minutes after their gates, and
 **FCR and aFRR capacity clearing prices** per 4-hour block for the day and the weeks before it,
 each known only from its results' publication (`fcr.results` 08:30, `afrr.results` 09:30). The
 demo day starts at 07:00, an hour before the FCR gate.
@@ -88,13 +88,13 @@ flexpool prices import 2025-10-02.xml --day 2025-10-02 -o 2025-10-02.csv
 
 ```toml
 [market]
-source   = "file"
-file     = "2025-10-02.xml"   # the document as downloaded, or the CSV import wrote
-sequence = 1                  # 1 the SDAC coupling (default), 2 the second auction (EXAA)
+source  = "file"
+file    = "2025-10-02.xml"   # the document as downloaded, or the CSV import wrote
+auction = "sdac"             # the coupling (default), or "exaa"; for a document only
 ```
 
-- **One auction, never merged.** DE-LU and AT publish the day-ahead coupling (sequence 1) and a
-  second auction (sequence 2) for the same quarter-hours. A scenario replays one of them; a document
+- **One auction, never merged.** DE-LU and AT publish the day-ahead coupling (`sdac`) and a
+  second auction (`exaa`) for the same quarter-hours. A scenario replays one of them; a document
   with two series for the same interval of the chosen auction is refused as a duplicate.
 - **The day's rules decide.** The series must be at the day's market time unit (15 minutes from
   delivery day 2025-10-01, hourly before) and within the harmonised price limits in force; anything
@@ -108,6 +108,28 @@ sequence = 1                  # 1 the SDAC coupling (default), 2 the second auct
 row per market time unit of the day, the start in RFC 3339 UTC. A hand-made CSV is checked the same
 way, with line numbers. Files must sit inside the scenario's directory and be at most 16 MiB.
 flexpool does not bundle real market data; the platform's terms ask you to name it as the source.
+
+### Intraday auctions
+
+Each intraday auction is a file of its own. Without one, the scenario replays a day without that
+auction.
+
+```sh
+flexpool prices url 2025-10-02 --auction ida1   # likewise ida2, ida3; add --days for the history
+flexpool prices import 2025-10-02-ida1.xml --day 2025-10-02 --auction ida1 -o ida1.csv
+```
+
+```toml
+[market]
+source = "file"
+file   = "2025-10-02.csv"
+ida1   = "ida1.csv"
+ida2   = "ida2.csv"
+ida3   = "ida3.csv"
+```
+
+A day that an auction's file leaves out is an auction that was cancelled; a day it holds in part is
+refused. `flexpool scenario check` names the auctions it found.
 
 ### Days before the replayed day
 

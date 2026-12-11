@@ -9,7 +9,7 @@ seo_title = "Operator desk for a virtual power plant · flexpool"
 `flexpoold` serves the desk at `/` when `desk.dir` names a built desk — the container image does this
 by default, so `just demo` opens it at [localhost:8380](http://localhost:8380).
 
-## Lage
+## Overview
 
 {{ <screenshot view="overview" alt="Overview: the open alarm, the connection to flexpoold, the sandbox scenario, the next gate with the time remaining, and the portfolio's feed-in, consumption and stored energy." dark={true} eager={true} lang="en" /> }}
 
@@ -20,7 +20,7 @@ stale, never as current. If two polls in a row fail, a banner says since when th
 With a portfolio, its tile says what the pool does now — feed-in, consumption, energy in storage —
 and how many assets are in those totals; assets without data are one click away.
 
-## Zeitstrahl
+## Timeline
 
 {{ <screenshot view="timeline" alt="Timeline: the day's prices inside the forecast's fan of central intervals, the gates as markers and the now line; below it Pool Nord's planned position with the headroom held for balancing, its state of charge and what-if buttons, on the same axis; a table scoring the forecast models." lang="en" /> }}
 
@@ -50,15 +50,15 @@ discharge windows against the water value), three aligned charts — price, powe
 the orders as a table. Risk and forecast model are in the URL; after publication each pool shows what
 it earned against perfect foresight. See [Plan](@/plan.md).
 
-## Buch
+## Book
 
-{{ <screenshot view="book" alt="Book during delivery: the awarded balancing reserve folded to one line, the day-ahead release of 76 orders with its digest, positions after the auction per pool, and a battery trip in Pool Nord with buy proposals for the next hour." lang="en" /> }}
+{{ <screenshot view="book" alt="Book during delivery: the three intraday auctions released, each pool's position per auction, and a battery trip in Pool Nord with buy proposals for the next hour." lang="en" /> }}
 
 The pre-trade checks of the chosen plan, the release with its digest, the kill switch (a red banner on
 every view while halted) and, after the auction, positions per pool, where each Fahrplan goes, the CSV and the nomination; during delivery the Fahrplan
 against what the batteries delivered ([Delivery](@/delivery.md)). See [Book](@/book.md).
 
-## Flexibilität
+## Flexibility
 
 Requests from grid operators, one card each: the request, the draft offer with the share that
 fits and why, the requested band against the offer per quarter hour, *Send offer …* with a
@@ -68,7 +68,7 @@ differing quarter hour marked. Erasures that wait for a person are listed on top
 
 {{ <screenshot view="flex" alt="Flexibility: a request from 17:00 to 19:00, the offered 0.28 MW, the band chart, the offer sent and ordered, and the settlement disputed at ISP 72." lang="en" /> }}
 
-## Präqualifikation
+## Prequalification
 
 The TSO's operating test for FCR and aFRR, rehearsed on the sandbox: the form with the most the
 storage allows, the verdict with the first failure in words, the double peak with each phase's
@@ -77,7 +77,7 @@ evidence. On top, the portfolio against the KRITIS thresholds. See [Prequalifica
 
 {{ <screenshot view="pq" alt="Prequalification: the KRITIS bar, the rehearsal form and a passed FCR rehearsal of 36 MW." lang="en" /> }}
 
-## Anlagen
+## Assets
 
 {{ <screenshot view="assets" alt="Assets: the two pools with their power and energy, and a searchable table of batteries, heat pumps, EV chargers and PV systems with the status of their latest value." lang="en" /> }}
 
@@ -88,7 +88,7 @@ detail shows the asset now: power with its direction, state of charge, the value
 and the day so far as one bar per quarter hour. The list filters by quality too. Without a
 portfolio the view says how to configure one.
 
-## Meldungen
+## Alarms
 
 {{ <screenshot view="alarms" alt="Alarms: one medium alarm, 'Pool Nord: delivery deviates from the schedule', with the affected assets, the response time and the Acknowledge and Shelve buttons." lang="en" /> }}
 
@@ -101,18 +101,18 @@ and medium alarms; *Sound on* plays a short tone for new ones (armed by the oper
 no sound before a click). It works on a phone: a page links straight to its alarm. See
 [Alarms](@/alarms.md).
 
-## Übergabe
+## Handover
 
 The shift handover, generated from the journal: active and shelved alarms, what was raised and
 cleared during the shift, notes, and the incoming operator's acceptance. It prints.
 
-## Integrationen
+## Integrations
 
 {{ <screenshot view="integrations" alt="Integrations: the sandbox simulator, connected, with its recent fault messages, and the outgoing paging, which is not set up." lang="en" /> }}
 
 Every connection to devices: protocol and address, connected or down and since when, the age of the
 last value, counters and the last errors — so "is it the asset or the link?" has an answer without a
-log file. A connection that is down leads the list. Below, *Ausgehend* lists every page sent to a
+log file. A connection that is down leads the list. Below, *Outgoing* lists every page sent to a
 webhook with its status and attempts, and sends one again. In the sandbox the simulator is the one
 connection, and the scenario's faults are its messages. See [Telemetry](@/telemetry.md).
 
@@ -120,16 +120,16 @@ connection, and the scenario's faults are its messages. See [Telemetry](@/teleme
 
 | Keys | Action |
 |---|---|
-| <kbd>g</kbd> <kbd>l</kbd> | Lage |
-| <kbd>g</kbd> <kbd>z</kbd> | Zeitstrahl |
+| <kbd>g</kbd> <kbd>l</kbd> | Overview |
+| <kbd>g</kbd> <kbd>z</kbd> | Timeline |
 | <kbd>g</kbd> <kbd>p</kbd> | Plan |
-| <kbd>g</kbd> <kbd>b</kbd> | Buch |
-| <kbd>g</kbd> <kbd>f</kbd> | Flexibilität |
-| <kbd>g</kbd> <kbd>q</kbd> | Präqualifikation |
-| <kbd>g</kbd> <kbd>a</kbd> | Anlagen |
-| <kbd>g</kbd> <kbd>m</kbd> | Meldungen |
-| <kbd>g</kbd> <kbd>u</kbd> | Übergabe |
-| <kbd>g</kbd> <kbd>i</kbd> | Integrationen |
+| <kbd>g</kbd> <kbd>b</kbd> | Book |
+| <kbd>g</kbd> <kbd>f</kbd> | Flexibility |
+| <kbd>g</kbd> <kbd>q</kbd> | Prequalification |
+| <kbd>g</kbd> <kbd>a</kbd> | Assets |
+| <kbd>g</kbd> <kbd>m</kbd> | Alarms |
+| <kbd>g</kbd> <kbd>u</kbd> | Handover |
+| <kbd>g</kbd> <kbd>i</kbd> | Integrations |
 | <kbd>/</kbd> | Search assets |
 | <kbd>n</kbd> | Next gate (sandbox) |
 | <kbd>t</kbd> | Appearance: system → dark → light |

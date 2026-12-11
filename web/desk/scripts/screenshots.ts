@@ -77,10 +77,20 @@ try {
         for (const view of views) {
           if (scheme === "dark" && (lang !== "en" || !(dark as readonly string[]).includes(view)))
             continue;
-          await page.goto(`${url}/?view=${view}${lang === "en" ? "&lang=en" : ""}`);
+          // Both shots of the book start at the intraday auctions: above them are the releases.
+          const at = view === "intraday" ? "book" : view;
+          await page.goto(`${url}/?view=${at}${lang === "en" ? "&lang=en" : ""}`);
           await page.getByRole("heading", { level: 1 }).first().waitFor();
           await page.waitForLoadState("networkidle");
           await page.waitForTimeout(1000);
+          if (at === "book") {
+            if (view === "intraday")
+              await page.getByText(/Last 14 days on paper|Letzte 14 Tage auf Papier/).waitFor();
+            await page
+              .locator("section[aria-labelledby=book-ida]")
+              .evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top - 110));
+            await page.waitForTimeout(300);
+          }
           const name = `desk-${view}${scheme === "dark" ? "-dark" : ""}.${lang}`;
           const png = join(scratch, `${name}.png`);
           await page.screenshot({ path: png });
@@ -108,6 +118,9 @@ try {
   // clicks on the desk).
   await post("/api/v1/book/balancing/release", {});
   await post("/api/v1/book/day-ahead/release", {});
+  // IDA1 once the day-ahead results are out.
+  await post("/api/v1/sandbox/clock/advance", { to: "2025-10-01T13:00:00+02:00" });
+  await post("/api/v1/book/intraday/release", { auction: "ida1" });
   // The grid operator's request arrives; the offer is sent as a person would.
   await post("/api/v1/sandbox/clock/advance", { to: "2025-10-01T16:00:00+02:00" });
   await settle(4000);
@@ -116,6 +129,11 @@ try {
   }[];
   for (const o of offers) await post(`/api/v1/flex/offers/${o.message_id}/send`, {});
   await settle(3000);
+  // IDA2 open against the IDA1 results, then released; IDA3 in the morning.
+  await shoot(["intraday"]);
+  await post("/api/v1/book/intraday/release", { auction: "ida2" });
+  await post("/api/v1/sandbox/clock/advance", { to: "2025-10-02T09:00:00+02:00" });
+  await post("/api/v1/book/intraday/release", { auction: "ida3" });
   // Into the delivery day: positions, the Fahrplan against measured power.
   await post("/api/v1/sandbox/clock/advance", { to: "2025-10-02T19:15:00+02:00" });
   await shoot(views);

@@ -1,28 +1,52 @@
-//! The first intraday auction on paper (030): once the day-ahead prices are published, each pool's
-//! day-ahead position is re-planned against IDA1 scenarios; a person releases the change through
-//! the same checks and journal; after the IDA1 results every reader of the position — Fahrplan,
-//! nomination, dispatch, delivery, positions — sees day-ahead plus IDA1 fills.
+//! The intraday auctions on paper (030, 045): once the auction before has its results, each pool's
+//! position is re-planned against scenarios of the next one; a person releases the change through
+//! the same checks and journal; after its results every reader of the position — Fahrplan,
+//! nomination, dispatch, delivery, positions — sees it. The three auctions are one path: a position,
+//! an auction, a change.
 
 use super::*;
 use crate::plan::{IdaPlanned, IdaPool, Position};
-use flexpool_plan::{Order, execute_change};
+use flexpool_plan::{Order, Session, apply, execute_change};
 
-/// The IDA1 change released for a day.
+/// The results of a day's intraday auctions, by [`Ida::index`], one price per traded unit.
+pub(super) type IdaPrices = [Option<Vec<f64>>; 3];
+
+/// The change released for a day in an intraday auction.
 #[derive(Debug, Clone)]
 pub(super) struct IdaRelease {
     pub at: i64,
     pub by: String,
     pub digest: String,
+    /// The first unit of the day it trades.
+    pub first: usize,
     /// The orders per pool, in the day-ahead release's pool order.
     pub orders: Vec<Vec<Order>>,
     pub summary: Summary,
     pub withdrawn: Option<(i64, String)>,
 }
 
-/// The IDA1 plans computed per day, keyed by the day-ahead digest they start from.
-pub(super) type IdaCache = Mutex<BTreeMap<Date, (String, Result<Arc<IdaPlanned>, String>)>>;
+/// An auction's re-plan, or why there is none.
+type IdaPlan = Result<Arc<IdaPlanned>, String>;
+/// The re-plans of a day per auction; `None` before the auction before it has its results.
+pub(super) type IdaPlans = [Option<IdaPlan>; 3];
+/// The re-plans computed per day and auction, with the fingerprint of the position they start from.
+pub(super) type IdaCache = Mutex<BTreeMap<(Date, Ida), (String, IdaPlan)>>;
 
-/// SHA-256 over the IDA1 change: `pool|start|side|mw|limit` lines, as the day-ahead digest.
+/// SHA-256 over the position a re-plan starts from: `pool|start|net MW` lines, to the watt. Fills
+/// cut by a full or empty storage are no round numbers; a watt is far below any order.
+fn base_digest(positions: &[Position], starts: &[OffsetDateTime]) -> String {
+    let mut h = Sha256::new();
+    for (pool, _, _, net, _) in positions {
+        for (start, mw) in starts.iter().zip(net) {
+            // Adding 0 turns a rounded -0 into 0.
+            let mw = (mw * 1e6).round() / 1e6 + 0.0;
+            h.update(format!("{pool}|{}|{mw:.6}\n", rfc3339(*start)).as_bytes());
+        }
+    }
+    hex(&h.finalize())
+}
+
+/// SHA-256 over an intraday change: `pool|start|side|mw|limit` lines, as the day-ahead digest.
 pub(super) fn ida_digest(pools: &[IdaPool]) -> String {
     let mut h = Sha256::new();
     for p in pools {
@@ -62,6 +86,15 @@ fn signed(o: &Order) -> f64 {
     if o.side == Side::Sell { mw } else { -mw }
 }
 
+/// The journal kind of an auction's release.
+const fn kind_of(auction: Ida) -> Kind {
+    match auction {
+        Ida::First => Kind::ReleasedIda1,
+        Ida::Second => Kind::ReleasedIda2,
+        Ida::Third => Kind::ReleasedIda3,
+    }
+}
+
 /// The day-ahead filled position of `pools`, MW per unit, sell positive.
 pub(super) fn da_net(
     pools: &[PlannedPool],
@@ -73,33 +106,18 @@ pub(super) fn da_net(
         .iter()
         .map(|p| {
             let (fills, _) = execute(&p.plan.orders, starts, prices, &p.storage, hours);
-            starts
-                .iter()
-                .map(|start| {
-                    fills
-                        .iter()
-                        .zip(&p.plan.orders)
-                        .find(|(f, _)| f.start == *start)
-                        .map_or(
-                            0.0,
-                            |(f, o)| if o.side == Side::Sell { f.mw } else { -f.mw },
-                        )
-                })
-                .collect()
+            let mut net = vec![0.0; starts.len()];
+            apply(&mut net, starts, &p.plan.orders, &fills);
+            net
         })
         .collect()
 }
 
-/// The positions the IDA1 re-plan starts from.
-pub(super) fn positions(
-    pools: &[PlannedPool],
-    starts: &[OffsetDateTime],
-    hours: f64,
-    prices: &[f64],
-) -> Vec<Position> {
+/// What the re-plan starts from: each pool's storage, reserve and `net` position.
+fn positions(pools: &[PlannedPool], net: Vec<Vec<f64>>) -> Vec<Position> {
     pools
         .iter()
-        .zip(da_net(pools, starts, hours, prices))
+        .zip(net)
         .map(|(p, net)| {
             (
                 p.id.clone(),
@@ -112,7 +130,14 @@ pub(super) fn positions(
         .collect()
 }
 
-/// What the IDA1 release record says it was decided with: risk and the gain threshold.
+fn problem(e: Problem) -> String {
+    match e {
+        Problem::NotFound(e) => e,
+        Problem::Plan(e) => e.to_string(),
+    }
+}
+
+/// What an intraday release record says it was decided with: risk and the gain threshold.
 fn recorded(f: &BTreeMap<&str, &str>) -> Option<(flexpool_plan::Risk, u32)> {
     let risk = flexpool_plan::Risk::parse(f.get("risk").copied().unwrap_or_default())?;
     let min_gain = f.get("min_gain")?.parse().ok()?;
@@ -120,64 +145,37 @@ fn recorded(f: &BTreeMap<&str, &str>) -> Option<(flexpool_plan::Risk, u32)> {
 }
 
 impl Book {
-    /// The released, not withdrawn IDA1 change of `r` and its prices, if both are known.
-    fn ida_fills<'a>(
-        r: &'a Release,
-        ida: Option<&'a [f64]>,
-    ) -> Option<(&'a IdaRelease, &'a [f64])> {
-        r.ida.as_ref().filter(|i| i.withdrawn.is_none()).zip(ida)
-    }
-
-    /// Net MW per pool and unit, sell positive: the day-ahead fills, plus the IDA1 fills once
-    /// `ida` (the IDA1 results) is known (030 FR-006).
-    pub(super) fn net_mw(r: &Release, prices: &[f64], ida: Option<&[f64]>) -> Vec<Vec<f64>> {
-        let da = da_net(&r.pools, &r.starts, r.hours, prices);
-        let Some((release, ida)) = Self::ida_fills(r, ida) else {
-            return da;
-        };
-        r.pools
-            .iter()
-            .zip(da)
-            .zip(&release.orders)
-            .map(|((p, position), orders)| {
-                let (fills, _) =
-                    execute_change(&position, orders, &r.starts, ida, &p.storage, r.hours);
-                r.starts
-                    .iter()
-                    .zip(&position)
-                    .map(|(start, base)| {
-                        base + fills
-                            .iter()
-                            .zip(orders)
-                            .find(|(f, _)| f.start == *start)
-                            .map_or(0.0, |(f, o)| f.mw * signed(o).signum())
-                    })
-                    .collect()
-            })
-            .collect()
-    }
-
-    /// The IDA1 results of `day` at `at`, if they are known.
-    pub(super) fn ida_prices(&self, day: Date, at: OffsetDateTime) -> Option<Vec<f64>> {
-        self.plans.forecasts().ida1_published(day, at)
-    }
-
-    /// The IDA1 auction per pool after its results: bought, sold, result and fills.
-    pub(super) fn ida_auction(
+    /// Walks the day's auctions in order from the day-ahead fills, up to but without `until`: every
+    /// released, not withdrawn change fills at its auction's results, once known. Returns the net MW
+    /// per pool and unit, sell positive, and per pool what each auction traded.
+    fn walk(
         r: &Release,
         prices: &[f64],
-        ida: Option<&[f64]>,
-    ) -> Vec<Option<AuctionView>> {
-        let Some((release, ida)) = Self::ida_fills(r, ida) else {
-            return vec![None; r.pools.len()];
-        };
-        r.pools
-            .iter()
-            .zip(da_net(&r.pools, &r.starts, r.hours, prices))
-            .zip(&release.orders)
-            .map(|((p, position), orders)| {
-                let (fills, pnl) =
-                    execute_change(&position, orders, &r.starts, ida, &p.storage, r.hours);
+        ida: &IdaPrices,
+        until: Option<Ida>,
+    ) -> (Vec<Vec<f64>>, Vec<Vec<AuctionView>>) {
+        let mut net = da_net(&r.pools, &r.starts, r.hours, prices);
+        let mut traded = vec![Vec::new(); r.pools.len()];
+        for auction in Ida::ALL.into_iter().take_while(|a| Some(*a) != until) {
+            let released = r.ida[auction.index()]
+                .as_ref()
+                .filter(|i| i.withdrawn.is_none());
+            let Some((release, cleared)) = released.zip(ida[auction.index()].as_ref()) else {
+                continue;
+            };
+            let session = Session {
+                starts: &r.starts,
+                hours: r.hours,
+                first: release.first,
+            };
+            for (((p, position), orders), traded) in r
+                .pools
+                .iter()
+                .zip(&mut net)
+                .zip(&release.orders)
+                .zip(&mut traded)
+            {
+                let (fills, pnl) = execute_change(position, orders, &session, cleared, &p.storage);
                 let (mut bought, mut sold, mut filled) = (0.0, 0.0, 0);
                 for (f, o) in fills.iter().zip(orders) {
                     filled += usize::from(f.filled);
@@ -186,56 +184,131 @@ impl Book {
                         Side::Sell => sold += f.mw * r.hours,
                     }
                 }
-                Some(AuctionView {
-                    auction: "ida1",
+                traded.push(AuctionView {
+                    auction: auction.name(),
                     bought_mwh: r2(bought),
                     sold_mwh: r2(sold),
                     pnl: r2(pnl),
                     filled,
                     orders: orders.len(),
-                })
-            })
-            .collect()
+                });
+                apply(position, &r.starts, orders, &fills);
+            }
+        }
+        (net, traded)
     }
 
-    /// The IDA1 re-plan of the day's current day-ahead release, once its prices are published;
-    /// computed once per day-ahead digest. `None` when there is nothing to re-plan.
-    pub(super) async fn ida_plan(&self, day: Date) -> Option<Result<Arc<IdaPlanned>, String>> {
+    /// Net MW per pool and unit, sell positive: the day-ahead fills plus those of every intraday
+    /// auction whose results are in `ida` (030 FR-006, 045 FR-004).
+    pub(super) fn net_mw(r: &Release, prices: &[f64], ida: &IdaPrices) -> Vec<Vec<f64>> {
+        Self::walk(r, prices, ida, None).0
+    }
+
+    /// Per pool what each intraday auction traded, once its results are known.
+    pub(super) fn ida_auctions(
+        r: &Release,
+        prices: &[f64],
+        ida: &IdaPrices,
+    ) -> Vec<Vec<AuctionView>> {
+        Self::walk(r, prices, ida, None).1
+    }
+
+    /// The results of `day`'s intraday auctions known at `at`.
+    pub(super) fn ida_prices(&self, day: Date, at: OffsetDateTime) -> IdaPrices {
+        Ida::ALL.map(|a| self.plans.forecasts().intraday_published(day, a, at))
+    }
+
+    /// Whether the results of `auction` were due by `at` and there are none.
+    fn cancelled(&self, day: Date, auction: Ida, at: OffsetDateTime) -> bool {
         let f = self.plans.forecasts();
+        f.offers(auction)
+            && f.rules()
+                .ida(auction, day)
+                .is_ok_and(|t| at >= t.results && f.intraday_published(day, auction, at).is_none())
+    }
+
+    /// The position `auction` is re-planned from — what the auctions before it left, as known when
+    /// the last of them had its results — and its fingerprint (045-intraday-auctions/SR-001).
+    fn base(
+        &self,
+        day: Date,
+        auction: Ida,
+        r: &Release,
+    ) -> Result<(Vec<Position>, String), String> {
+        let f = self.plans.forecasts();
+        let decided = f
+            .rules()
+            .ida(auction, day)
+            .map_err(|e| e.to_string())?
+            .decided;
+        let prices = f
+            .published(day, decided)
+            .ok_or("the day-ahead prices are not known")?;
+        let (net, _) = Self::walk(r, &prices, &self.ida_prices(day, decided), Some(auction));
+        let positions = positions(&r.pools, net);
+        let digest = base_digest(&positions, &r.starts);
+        Ok((positions, digest))
+    }
+
+    /// The re-plans of the day's current day-ahead release, each once the auction before it has its
+    /// results; computed once per position they start from. `None` while there is nothing to
+    /// re-plan.
+    pub(super) async fn ida_plans(&self, day: Date) -> IdaPlans {
+        let mut plans = [const { None }; 3];
+        for auction in Ida::ALL {
+            plans[auction.index()] = self.ida_plan(day, auction).await;
+        }
+        plans
+    }
+
+    async fn ida_plan(&self, day: Date, auction: Ida) -> Option<IdaPlan> {
+        let f = self.plans.forecasts();
+        let now = f.now();
         let r = lock(&self.releases)
             .get(&day)
             .cloned()
             .filter(|r| r.withdrawn.is_none())?;
-        let prices = f.published(day, f.now())?;
-        if let Some((d, plan)) = lock(&self.ida_cache).get(&day)
-            && *d == r.digest
+        f.published(day, now)?;
+        let times = f.rules().ida(auction, day).ok()?;
+        if now < times.decided || !f.offers(auction) {
+            return None;
+        }
+        let (positions, base) = match self.base(day, auction, &r) {
+            Ok(b) => b,
+            Err(e) => return Some(Err(e)),
+        };
+        if let Some((d, plan)) = lock(&self.ida_cache).get(&(day, auction))
+            && *d == base
         {
             return Some(plan.clone());
         }
-        let positions = positions(&r.pools, &r.starts, r.hours, &prices);
+        let min_gain = self.plans.settings().ida_min_gain_eur;
         let plan = self
             .plans
-            .ida1_now(
-                day,
-                r.risk,
-                positions,
-                self.plans.settings().ida_min_gain_eur,
-            )
+            .intraday_now(day, auction, r.risk, positions, min_gain)
             .await
             .map(Arc::new)
-            .map_err(|e| match e {
-                Problem::NotFound(e) => e,
-                Problem::Plan(e) => e.to_string(),
-            });
-        lock(&self.ida_cache).insert(day, (r.digest.clone(), plan.clone()));
+            .map_err(problem);
+        lock(&self.ida_cache).insert((day, auction), (base, plan.clone()));
         Some(plan)
     }
 
-    /// The pre-trade checks of an IDA1 change, on the position after it (030-intraday-auction/SR-002).
+    /// The pre-trade checks of an intraday change, on the position after it and the day's purchases
+    /// over every auction (030-intraday-auction/SR-002, 045-intraday-auctions/SR-003).
     pub(super) fn ida_checks(&self, r: &Release, p: &IdaPlanned) -> Vec<CheckView> {
         let settings = self.plans.settings();
         let now = self.plans.forecasts().now();
-        let ida = ida_summary(&p.pools, p.hours);
+        let auction = &p.auction;
+        let label = auction.auction.label();
+        let change = ida_summary(&p.pools, auction.hours);
+        // What the other auctions of the day may have bought; a cancelled one bought nothing.
+        let before: f64 = Ida::ALL
+            .into_iter()
+            .filter(|a| *a != auction.auction && !self.cancelled(p.day, *a, now))
+            .filter_map(|a| r.ida[a.index()].as_ref())
+            .filter(|i| i.withdrawn.is_none())
+            .map(|i| i.summary.buy_eur)
+            .sum();
         let (mut largest, mut over) = (0.0_f64, None);
         let (mut outside, mut off_unit) = (0usize, 0usize);
         for (pool, rated) in p.pools.iter().zip(r.pools.iter().map(|x| x.rated_mw)) {
@@ -243,7 +316,7 @@ impl Book {
                 0 => rated,
                 m => rated.min(f64::from(m)),
             };
-            for (t, start) in p.starts.iter().enumerate() {
+            for (t, start) in auction.starts.iter().enumerate() {
                 let change = pool
                     .change
                     .orders
@@ -258,14 +331,16 @@ impl Book {
             }
             for o in &pool.change.orders {
                 let limit = o.limit.to_f64().unwrap_or(f64::NAN);
-                outside += usize::from(!(p.market.lo..=p.market.hi).contains(&limit));
-                off_unit += usize::from(o.mw <= Decimal::ZERO || !p.starts.contains(&o.start));
+                outside += usize::from(!(auction.market.lo..=auction.market.hi).contains(&limit));
+                // Only the units this auction trades (045-intraday-auctions/SR-002).
+                let traded = auction.starts[auction.first..].contains(&o.start);
+                off_unit += usize::from(o.mw <= Decimal::ZERO || !traded);
             }
         }
         let max_buy = settings.max_day_buy_eur;
         #[expect(clippy::cast_precision_loss, reason = "a limit of at most 1e8")]
         let max_buy_f = max_buy as f64;
-        let buy = r.summary.buy_eur + ida.buy_eur;
+        let buy = r.summary.buy_eur + before + change.buy_eur;
         let halt = self.alarms.halt();
         #[expect(clippy::cast_precision_loss, reason = "counts of orders")]
         let (outside_f, off_unit_f) = (outside as f64, off_unit as f64);
@@ -275,21 +350,25 @@ impl Book {
                 passed: over.is_none(),
                 value: r2(largest),
                 limit: (settings.max_order_mw > 0).then_some(f64::from(settings.max_order_mw)),
-                detail: over.map(|p| format!("the position after IDA1 exceeds the limit in {p}")),
+                detail: over
+                    .map(|p| format!("the position after {label} exceeds the limit in {p}")),
             },
             CheckView {
                 id: "day-buy",
                 passed: max_buy == 0 || buy <= max_buy_f,
                 value: r2(buy),
                 limit: (max_buy > 0).then_some(max_buy_f),
-                detail: Some("day-ahead and IDA1 together".into()),
+                detail: Some("every auction of the day together".into()),
             },
             CheckView {
                 id: "price-limits",
                 value: outside_f,
                 passed: outside == 0,
                 limit: Some(0.0),
-                detail: Some(format!("{} … {} EUR/MWh", p.market.lo, p.market.hi)),
+                detail: Some(format!(
+                    "{} … {} EUR/MWh",
+                    auction.market.lo, auction.market.hi
+                )),
             },
             CheckView {
                 id: "units",
@@ -300,11 +379,11 @@ impl Book {
             },
             CheckView {
                 id: "gate",
-                passed: now < p.gate,
+                passed: now < auction.times.gate,
                 #[expect(clippy::cast_precision_loss, reason = "seconds of a day")]
-                value: (p.gate - now).whole_seconds() as f64,
+                value: (auction.times.gate - now).whole_seconds() as f64,
                 limit: Some(0.0),
-                detail: Some(rfc3339(p.gate)),
+                detail: Some(rfc3339(auction.times.gate)),
             },
             CheckView {
                 id: "halt",
@@ -316,20 +395,43 @@ impl Book {
         ]
     }
 
-    /// Records the IDA1 release of `plan` if it still starts from the day's day-ahead release and
-    /// every check passes — one critical section with the day-ahead release and the halt (030-intraday-auction/SR-002).
+    /// Records the release of `plan` if it still starts from the day's position and every check
+    /// passes — one critical section with the day-ahead release and the halt
+    /// (030-intraday-auction/SR-002).
     pub(super) fn ida_release(&self, plan: &IdaPlanned, by: &str) -> Result<(), Rejection> {
         let mut releases = lock(&self.releases);
         let day = plan.day;
+        let auction = plan.auction.auction;
+        let label = auction.label();
         let Some(r) = releases.get(&day).filter(|r| r.withdrawn.is_none()) else {
             return Err(conflict(format!(
                 "not released — {day} has no day-ahead release to correct"
             )));
         };
-        if let Some(prev) = r.ida.as_ref().filter(|i| i.withdrawn.is_none()) {
+        if let Some(prev) = r.ida[auction.index()]
+            .as_ref()
+            .filter(|i| i.withdrawn.is_none())
+        {
             return Err(conflict(format!(
-                "not released — IDA1 for {day} is already released (sha256:{})",
+                "not released — {label} for {day} is already released (sha256:{})",
                 prev.digest
+            )));
+        }
+        let (_, base) = self
+            .base(day, auction, r)
+            .map_err(|e| conflict(format!("not released — {e}")))?;
+        let started: Vec<Position> = plan
+            .pools
+            .iter()
+            .zip(&r.pools)
+            .map(|(i, p)| {
+                let (id, name) = (i.id.clone(), i.name.clone());
+                (id, name, p.storage, i.position.clone(), None)
+            })
+            .collect();
+        if base_digest(&started, &plan.auction.starts) != base {
+            return Err(conflict(format!(
+                "not released — the position of {day} changed since {label} was planned: look again"
             )));
         }
         let failing: Vec<String> = self
@@ -337,9 +439,9 @@ impl Book {
             .into_iter()
             .filter(|c| !c.passed)
             .map(|c| match (c.id, c.detail) {
-                ("gate", Some(d)) => format!("gate: IDA1 closed at {d}"),
+                ("gate", Some(d)) => format!("gate: {label} closed at {d}"),
                 ("day-buy", _) => format!(
-                    "day-buy: {} (limit {}) day-ahead and IDA1 together",
+                    "day-buy: {} (limit {}) every auction of the day together",
                     c.value,
                     c.limit.unwrap_or(0.0)
                 ),
@@ -350,20 +452,20 @@ impl Book {
         if !failing.is_empty() {
             return Err(conflict(format!("not released — {}", failing.join("; "))));
         }
-        let s = ida_summary(&plan.pools, plan.hours);
+        let s = ida_summary(&plan.pools, plan.auction.hours);
         if s.orders == 0 {
             return Err(conflict(format!(
-                "not released — no IDA1 orders: every pool keeps its day-ahead position (expected gain below {} EUR)",
+                "not released — no {label} orders: every pool keeps its position (expected gain below {} EUR)",
                 plan.min_gain
             )));
         }
         let digest = ida_digest(&plan.pools);
-        let st = self.plans.settings();
         let text = format!(
-            "day={day} auction=ida1 risk={} issued={} min_gain={} da_digest=sha256:{} rules=sha256:{} controls={} orders={} mwh={:.1} buy_eur={:.0} digest=sha256:{digest}",
+            "day={day} auction={} risk={} issued={} min_gain={} da_digest=sha256:{} base=sha256:{base} rules=sha256:{} controls={} orders={} mwh={:.1} buy_eur={:.0} digest=sha256:{digest}",
+            auction.name(),
             r.risk.name(),
-            rfc3339(plan.issued_at),
-            st.ida_min_gain_eur,
+            rfc3339(plan.auction.times.decided),
+            plan.min_gain,
             r.digest,
             rules_fingerprint(),
             self.controls(day).fingerprint,
@@ -377,7 +479,7 @@ impl Book {
             .act(
                 by,
                 Action::Trading {
-                    kind: Kind::ReleasedIda1,
+                    kind: kind_of(auction),
                     text,
                 },
             )
@@ -387,12 +489,13 @@ impl Book {
             at: record.body.at,
             by: by.to_owned(),
             digest,
+            first: plan.auction.first,
             orders: plan.pools.iter().map(|p| p.change.orders.clone()).collect(),
             summary: s,
             withdrawn: None,
         };
         if let Some(r) = releases.get_mut(&day) {
-            r.ida = Some(release);
+            r.ida[auction.index()] = Some(release);
             self.traded
                 .write()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -401,7 +504,8 @@ impl Book {
         Ok(())
     }
 
-    /// Withdraws the open IDA1 release of `r` (the halt's critical section holds the lock).
+    /// Withdraws every intraday release of `r` whose gate is open (the halt's critical section holds
+    /// the lock); whether there was one.
     pub(super) fn withdraw_ida(
         &self,
         day: Date,
@@ -409,46 +513,69 @@ impl Book {
         at: i64,
         by: &str,
     ) -> Result<bool, Rejection> {
-        let now = self.plans.forecasts().now();
-        let open = self
-            .plans
-            .forecasts()
-            .rules()
-            .gate("ida1.gate", day)
-            .is_ok_and(|(g, _)| now < g);
-        let Some(ida) = r.ida.as_mut().filter(|i| open && i.withdrawn.is_none()) else {
-            return Ok(false);
-        };
-        // "<day> IDA1:" — never "<day>:", which withdraws the day-ahead release on restore.
-        let text = format!(
-            "{day} IDA1: {} orders withdrawn by the halt (sha256:{})",
-            ida.summary.orders, ida.digest
-        );
-        self.alarms
-            .act(
-                by,
-                Action::Trading {
-                    kind: Kind::Withdrawn,
-                    text,
-                },
-            )
-            .map_err(|e| rejected(&e))?;
-        ida.withdrawn = Some((at, by.to_owned()));
-        Ok(true)
+        let f = self.plans.forecasts();
+        let now = f.now();
+        let mut any = false;
+        for auction in Ida::ALL {
+            let open = f.rules().ida(auction, day).is_ok_and(|t| now < t.gate);
+            let Some(ida) = r.ida[auction.index()]
+                .as_mut()
+                .filter(|i| open && i.withdrawn.is_none())
+            else {
+                continue;
+            };
+            // "<day> IDA1:" — never "<day>:", which withdraws the day-ahead release on restore.
+            let text = format!(
+                "{day} {}: {} orders withdrawn by the halt (sha256:{})",
+                auction.label(),
+                ida.summary.orders,
+                ida.digest
+            );
+            self.alarms
+                .act(
+                    by,
+                    Action::Trading {
+                        kind: Kind::Withdrawn,
+                        text,
+                    },
+                )
+                .map_err(|e| rejected(&e))?;
+            ida.withdrawn = Some((at, by.to_owned()));
+            any = true;
+        }
+        Ok(any)
     }
 
-    /// The IDA1 card of the book (030 FR-009).
-    pub(super) fn ida_view(
+    /// The intraday auctions of the day, in order (030 FR-009, 045 FR-010); none without rules.
+    pub(super) fn ida_views(
         &self,
         day: Date,
         release: Option<&Release>,
-        plan: Option<Result<Arc<IdaPlanned>, String>>,
+        plans: IdaPlans,
+    ) -> Vec<IdaView> {
+        Ida::ALL
+            .into_iter()
+            .zip(plans)
+            .filter_map(|(a, plan)| self.ida_view(day, a, release, plan))
+            .collect()
+    }
+
+    fn ida_view(
+        &self,
+        day: Date,
+        auction: Ida,
+        release: Option<&Release>,
+        plan: Option<IdaPlan>,
     ) -> Option<IdaView> {
         let f = self.plans.forecasts();
         let now = f.now();
-        let (gate, _) = f.rules().gate("ida1.gate", day).ok()?;
+        let times = f.rules().ida(auction, day).ok()?;
+        let gate = times.gate;
         let unavailable = |reason: String| IdaView {
+            auction: auction.name(),
             gate: rfc3339(gate),
+            results: rfc3339(times.results),
+            from: rfc3339(times.from),
             state: IdaState::Unavailable,
             reason: Some(reason),
             issued_at: None,
@@ -459,14 +586,19 @@ impl Book {
             release: None,
             published: false,
         };
-        if !f.has_ida1() {
-            return Some(unavailable("this scenario has no IDA1 prices".into()));
+        if !f.offers(auction) {
+            return Some(unavailable(format!(
+                "this scenario has no {} prices",
+                auction.label()
+            )));
         }
         let Some(r) = release.filter(|r| r.withdrawn.is_none()) else {
             return Some(unavailable("no day-ahead release to correct".into()));
         };
-        let published = self.ida_prices(day, now).is_some();
-        let release_view = r.ida.as_ref().map(|i| IdaReleaseView {
+        let published = f.intraday_published(day, auction, now).is_some();
+        let cancelled = self.cancelled(day, auction, now);
+        let released = r.ida[auction.index()].as_ref();
+        let release_view = released.map(|i| IdaReleaseView {
             at: unix(i.at),
             by: i.by.clone(),
             digest: i.digest.clone(),
@@ -478,23 +610,21 @@ impl Book {
         });
         let closed = now >= gate;
         let base = IdaView {
-            gate: rfc3339(gate),
-            state: if closed {
+            state: if cancelled {
+                IdaState::Cancelled
+            } else if closed {
                 IdaState::Closed
             } else {
                 IdaState::Waiting
             },
             reason: None,
-            issued_at: None,
-            min_gain_eur: self.plans.settings().ida_min_gain_eur,
-            pools: Vec::new(),
-            checks: Vec::new(),
-            can_release: false,
             release: release_view,
             published,
+            ..unavailable(String::new())
         };
         let plan = match plan {
             None => return Some(base),
+            Some(Err(_)) if cancelled => return Some(base),
             Some(Err(e)) => {
                 return Some(IdaView {
                     state: IdaState::Unavailable,
@@ -511,16 +641,12 @@ impl Book {
             .map(|p| p.change.orders.len())
             .sum::<usize>();
         Some(IdaView {
-            state: if closed {
-                IdaState::Closed
-            } else {
-                IdaState::Open
-            },
-            issued_at: Some(rfc3339(plan.issued_at)),
+            state: if closed { base.state } else { IdaState::Open },
+            issued_at: Some(rfc3339(plan.auction.times.decided)),
             min_gain_eur: plan.min_gain,
             can_release: !closed
                 && orders > 0
-                && r.ida.as_ref().is_none_or(|i| i.withdrawn.is_some())
+                && released.is_none_or(|i| i.withdrawn.is_some())
                 && checks.iter().all(|c| c.passed),
             pools: plan
                 .pools
@@ -533,7 +659,7 @@ impl Book {
                         .change
                         .orders
                         .iter()
-                        .map(|o| o.mw.to_f64().unwrap_or(0.0) * plan.hours)
+                        .map(|o| o.mw.to_f64().unwrap_or(0.0) * plan.auction.hours)
                         .sum()),
                     gain: GainView {
                         expected: r2(p.change.gain.expected),
@@ -548,43 +674,63 @@ impl Book {
         })
     }
 
-    /// Restores the last IDA1 release of each restored day from the journal: recomputed from its
-    /// record and checked against its digest (D32, 030-intraday-auction/SR-003).
-    pub(super) async fn restore_ida(&self) {
-        let withdrawn: Vec<(u64, String)> = self
-            .alarms
-            .records_of(Kind::Withdrawn)
+    /// The latest record of `auction`'s release of `day` that names every one of `fields`.
+    fn ida_record(
+        &self,
+        day: Date,
+        auction: Ida,
+        fields: &[String],
+    ) -> Option<flexpool_alarms::Record> {
+        let day = format!("day={day}");
+        self.alarms
+            .records_of(kind_of(auction))
             .into_iter()
-            .map(|r| (r.seq, r.body.text.unwrap_or_default()))
-            .collect();
-        let days: Vec<Date> = lock(&self.releases).keys().copied().collect();
-        for day in days {
-            let wanted = format!("day={day}");
-            let Some(record) = self
-                .alarms
-                .records_of(Kind::ReleasedIda1)
-                .into_iter()
-                .rfind(|r| {
-                    r.body
-                        .text
-                        .as_deref()
-                        .is_some_and(|t| t.split_whitespace().any(|f| f == wanted))
+            .rfind(|r| {
+                r.body.text.as_deref().is_some_and(|t| {
+                    let held: Vec<&str> = t.split_whitespace().collect();
+                    held.contains(&day.as_str())
+                        && fields.iter().all(|f| held.contains(&f.as_str()))
                 })
-            else {
+            })
+    }
+
+    /// Whether a halt after record `seq` withdrew the release of `auction`: by name, or with the
+    /// day-ahead release it corrected.
+    fn withdrawn_since(&self, day: Date, auction: Ida, seq: u64) -> bool {
+        let (own, all) = (format!("{day} {}:", auction.label()), format!("{day}:"));
+        self.alarms.records_of(Kind::Withdrawn).iter().any(|w| {
+            w.seq > seq
+                && w.body
+                    .text
+                    .as_deref()
+                    .is_some_and(|t| t.starts_with(&own) || t.starts_with(&all))
+        })
+    }
+
+    /// Restores the last release of each restored day's intraday auctions from the journal, in
+    /// order: each recomputed from its record and the position the ones before it left, and checked
+    /// against both fingerprints (D32, 030-intraday-auction/SR-003, 045-intraday-auctions/SR-001).
+    pub(super) async fn restore_ida(&self) {
+        let days: Vec<Date> = lock(&self.releases).keys().copied().collect();
+        for (day, auction) in days
+            .into_iter()
+            .flat_map(|d| Ida::ALL.into_iter().map(move |a| (d, a)))
+        {
+            let Some(record) = self.ida_record(day, auction, &[]) else {
                 continue;
             };
-            let tag = format!("{day} IDA1:");
-            if withdrawn
-                .iter()
-                .any(|(seq, t)| *seq > record.seq && t.starts_with(&tag))
-            {
+            if self.withdrawn_since(day, auction, record.seq) {
                 continue;
             }
-            match self.rebuild_ida(day, &record).await {
+            let label = auction.label();
+            let Some(r) = lock(&self.releases).get(&day).cloned() else {
+                continue;
+            };
+            match self.rebuild_ida(day, auction, &r, &record).await {
                 Ok(ida) => {
-                    tracing::info!(%day, orders = ida.summary.orders, "IDA1 release restored from the journal");
+                    tracing::info!(%day, auction = label, orders = ida.summary.orders, "intraday release restored from the journal");
                     if let Some(r) = lock(&self.releases).get_mut(&day) {
-                        r.ida = Some(ida);
+                        r.ida[auction.index()] = Some(ida);
                         self.traded
                             .write()
                             .unwrap_or_else(PoisonError::into_inner)
@@ -592,127 +738,100 @@ impl Book {
                     }
                 }
                 Err(e) => {
-                    tracing::error!(%day, seq = record.seq, error = %e, "an IDA1 release in the journal cannot be restored: the day keeps its day-ahead position");
+                    tracing::error!(%day, auction = label, seq = record.seq, error = %e, "an intraday release in the journal cannot be restored: the day keeps the position before it");
                 }
             }
         }
     }
 
+    /// The release a record names, recomputed from it and from `r` as the auctions before left it.
     async fn rebuild_ida(
         &self,
         day: Date,
+        auction: Ida,
+        r: &Release,
         record: &flexpool_alarms::Record,
     ) -> Result<IdaRelease, String> {
         let text = record.body.text.clone().unwrap_or_default();
         let f = fields(&text);
-        let r = lock(&self.releases)
-            .get(&day)
-            .cloned()
-            .ok_or("no day-ahead release")?;
-        if f.get("da_digest").copied() != Some(format!("sha256:{}", r.digest).as_str()) {
+        let names =
+            |k: &str, digest: &str| f.get(k).copied() == Some(format!("sha256:{digest}").as_str());
+        if !names("da_digest", &r.digest) {
             return Err("it corrects another day-ahead release".into());
         }
+        let (risk, min_gain) = recorded(&f).ok_or("the record does not name every input")?;
+        let (positions, base) = self.base(day, auction, r)?;
+        if !names("base", &base) {
+            return Err("it starts from another position".into());
+        }
         let plan = self
-            .replan_ida(day, &f, &r.pools, &r.starts, r.hours)
-            .await?;
+            .plans
+            .intraday_now(day, auction, risk, positions, min_gain)
+            .await
+            .map_err(problem)?;
         let digest = ida_digest(&plan.pools);
-        if f.get("digest").copied() != Some(format!("sha256:{digest}").as_str()) {
-            return Err("the recomputed IDA1 orders differ from the recorded ones".into());
+        if !names("digest", &digest) {
+            return Err("the recomputed orders differ from the recorded ones".into());
         }
         Ok(IdaRelease {
             at: record.body.at,
             by: record.body.who.clone().unwrap_or_default(),
             digest,
+            first: plan.auction.first,
             orders: plan.pools.iter().map(|p| p.change.orders.clone()).collect(),
-            summary: ida_summary(&plan.pools, plan.hours),
+            summary: ida_summary(&plan.pools, plan.auction.hours),
             withdrawn: None,
         })
     }
 
-    /// The IDA1 plan a record was released with, from the record and the day-ahead position.
-    async fn replan_ida(
-        &self,
-        day: Date,
-        f: &BTreeMap<&str, &str>,
-        pools: &[PlannedPool],
-        starts: &[OffsetDateTime],
-        hours: f64,
-    ) -> Result<IdaPlanned, String> {
-        let (risk, min_gain) = recorded(f).ok_or("the record does not name every input")?;
-        let fc = self.plans.forecasts();
-        let prices = fc
-            .published(day, fc.now())
-            .ok_or("the day-ahead prices are not known")?;
-        self.plans
-            .ida1_now(
-                day,
-                risk,
-                positions(pools, starts, hours, &prices),
-                min_gain,
-            )
-            .await
-            .map_err(|e| match e {
-                Problem::NotFound(e) => e,
-                Problem::Plan(e) => e.to_string(),
-            })
-    }
-
-    /// *Recompute* for the IDA1 release that corrects the day-ahead release `planned` recomputed
-    /// from its record (030-intraday-auction/SR-003).
-    pub(super) async fn replay_ida(
-        &self,
-        day: Date,
-        planned: &Planned,
-        da_digest: &str,
-    ) -> Option<IdaReplayView> {
-        let wanted = (
-            format!("day={day}"),
-            format!("da_digest=sha256:{da_digest}"),
-        );
-        let record = self
-            .alarms
-            .records_of(Kind::ReleasedIda1)
-            .into_iter()
-            .rfind(|r| {
-                r.body.text.as_deref().is_some_and(|t| {
-                    let mut fs = t.split_whitespace();
-                    let all: Vec<&str> = fs.by_ref().collect();
-                    all.contains(&wanted.0.as_str()) && all.contains(&wanted.1.as_str())
-                })
-            })?;
-        let text = record.body.text.clone().unwrap_or_default();
-        let f = fields(&text);
-        let recorded = f
-            .get("digest")
-            .map(|d| d.trim_start_matches("sha256:").to_owned())
-            .unwrap_or_default();
-        let recomputed = self
-            .replan_ida(day, &f, &planned.pools, &planned.starts, planned.hours)
-            .await
-            .ok()
-            .map(|p| ida_digest(&p.pools));
-        Some(IdaReplayView {
-            seq: record.seq,
-            identical: recomputed.as_deref() == Some(recorded.as_str()),
-            digest_recorded: recorded,
-            digest_recomputed: recomputed,
-        })
+    /// *Recompute* for the intraday releases on top of the day-ahead release `r`, itself recomputed
+    /// from its record: each from the position the recomputed ones before it left
+    /// (030-intraday-auction/SR-003, 045-intraday-auctions/SR-001).
+    pub(super) async fn replay_ida(&self, day: Date, mut r: Release) -> Vec<IdaReplayView> {
+        let of = format!("da_digest=sha256:{}", r.digest);
+        let mut out = Vec::new();
+        for auction in Ida::ALL {
+            let Some(record) = self.ida_record(day, auction, std::slice::from_ref(&of)) else {
+                continue;
+            };
+            let recorded = fields(record.body.text.as_deref().unwrap_or_default())
+                .get("digest")
+                .map(|d| d.trim_start_matches("sha256:").to_owned())
+                .unwrap_or_default();
+            let (release, problem) = match self.rebuild_ida(day, auction, &r, &record).await {
+                Ok(release) => (Some(release), None),
+                Err(e) => (None, Some(e)),
+            };
+            out.push(IdaReplayView {
+                auction: auction.name(),
+                seq: record.seq,
+                digest_recorded: recorded,
+                identical: release.is_some(),
+                problem,
+            });
+            // One withdrawn by a halt left no position behind.
+            let withdrawn = self.withdrawn_since(day, auction, record.seq);
+            r.ida[auction.index()] = release.filter(|_| !withdrawn);
+        }
+        out
     }
 }
 
 // ── views ──────────────────────────────────────────────────────────────────────────────────────
 
-/// Where IDA1 stands for the day.
+/// Where an intraday auction stands for the day.
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum IdaState {
-    /// The day-ahead results are not out yet.
+    /// The auction before it has no results yet.
     Waiting,
     /// The re-plan is offered; the gate is open.
     Open,
-    /// The IDA1 gate has passed.
+    /// The gate has passed.
     Closed,
-    /// No IDA1 for this day: `reason` says why.
+    /// The results were due and there are none: the auction did not take place, its orders are void.
+    Cancelled,
+    /// Nothing to trade for this day: `reason` says why.
     Unavailable,
 }
 
@@ -727,7 +846,7 @@ pub struct GainView {
     pub p90: f64,
 }
 
-/// One pool's IDA1 change.
+/// One pool's change in an intraday auction.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct IdaPoolView {
     /// Pool id.
@@ -738,13 +857,13 @@ pub struct IdaPoolView {
     pub orders: usize,
     /// Energy of the change, MWh.
     pub mwh: f64,
-    /// Gain of the re-plan over keeping the day-ahead position.
+    /// Gain of the re-plan over keeping the position before it.
     pub gain: GainView,
     /// The expected gain is below the threshold: the pool keeps its position.
     pub kept: bool,
 }
 
-/// The IDA1 release of a day.
+/// An intraday release of a day.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct IdaReleaseView {
     /// Released at.
@@ -765,35 +884,41 @@ pub struct IdaReleaseView {
     pub withdrawn_by: Option<String>,
 }
 
-/// The first intraday auction of the day (030).
+/// An intraday auction of the day (030, 045).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct IdaView {
-    /// The IDA1 gate (RFC 3339).
+    /// `ida1`, `ida2` or `ida3`.
+    pub auction: &'static str,
+    /// Its gate (RFC 3339).
     pub gate: String,
+    /// When its results are due.
+    pub results: String,
+    /// The start of the first unit it trades.
+    pub from: String,
     /// Where it stands.
     pub state: IdaState,
-    /// Why IDA1 is unavailable.
+    /// Why it is unavailable.
     pub reason: Option<String>,
-    /// The re-plan's decision instant: the day-ahead publication.
+    /// The re-plan's decision instant: the results of the auction before it.
     pub issued_at: Option<String>,
     /// The least expected gain per pool to trade, €.
     pub min_gain_eur: u32,
     /// The change per pool.
     pub pools: Vec<IdaPoolView>,
-    /// The pre-trade checks on the position after IDA1.
+    /// The pre-trade checks on the position after it.
     pub checks: Vec<CheckView>,
     /// Every check passes, the gate is open and there are orders.
     pub can_release: bool,
-    /// The IDA1 release.
+    /// Its release.
     pub release: Option<IdaReleaseView>,
-    /// The IDA1 results are known.
+    /// Its results are known.
     pub published: bool,
 }
 
 /// One auction of a pool's position.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AuctionView {
-    /// `da` or `ida1`.
+    /// `da`, `ida1`, `ida2` or `ida3`.
     pub auction: &'static str,
     /// MWh bought.
     pub bought_mwh: f64,
@@ -807,38 +932,51 @@ pub struct AuctionView {
     pub orders: usize,
 }
 
-/// *Recompute* of the IDA1 release.
+/// *Recompute* of an intraday release.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct IdaReplayView {
+    /// `ida1`, `ida2` or `ida3`.
+    pub auction: &'static str,
     /// The record's sequence number.
     pub seq: u64,
     /// The change's fingerprint then.
     pub digest_recorded: String,
-    /// Recomputed from the record and the day-ahead position, if it still can be.
-    pub digest_recomputed: Option<String>,
-    /// The change is the same.
+    /// Recomputed from the record and the position before it, the change is the same.
     pub identical: bool,
+    /// What differs, or why it can no longer be recomputed.
+    pub problem: Option<String>,
 }
 
-/// An IDA1 release.
+/// An intraday release.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct IdaReleaseRequest {
+    /// `ida1`, `ida2` or `ida3`.
+    pub auction: String,
     /// Delivery day (default: the replayed day).
     pub day: Option<String>,
 }
 
-/// Releases the IDA1 change of a day's day-ahead position after every pre-trade check on the
-/// position after it (030-intraday-auction/SR-002). A person's decision: no MCP tool (030-intraday-auction/SR-001).
+/// Releases the change of a day's position in one intraday auction after every pre-trade check on
+/// the position after it (030-intraday-auction/SR-002). A person's decision: no MCP tool
+/// (030-intraday-auction/SR-001, 045-intraday-auctions/SR-004).
 #[utoipa::path(post, path = "/api/v1/book/intraday/release", tag = "book", request_body = IdaReleaseRequest,
     responses((status = 200, description = "Released and journaled", body = BookView),
-              (status = 404, description = "No IDA1 plan", body = crate::ProblemSchema),
-              (status = 409, description = "No day-ahead release, halted, gate passed or a check failed", body = crate::ProblemSchema),
+              (status = 400, description = "Unknown auction or a bad day", body = crate::ProblemSchema),
+              (status = 404, description = "Nothing to trade in this auction", body = crate::ProblemSchema),
+              (status = 409, description = "No day-ahead release, the auction before has no results yet, halted, gate passed or a check failed", body = crate::ProblemSchema),
               (status = 415, description = "Body is not JSON", body = crate::ProblemSchema)))]
-pub(super) async fn release_ida1(
+pub(super) async fn release_intraday(
     State(b): State<Arc<Book>>,
     identity: Option<Extension<Identity>>,
     Json(req): Json<IdaReleaseRequest>,
 ) -> Response {
+    let Some(auction) = Ida::parse(&req.auction) else {
+        return ClientError::new(
+            ErrorCode::InvalidRequest,
+            format!("auction must be ida1, ida2 or ida3; got {:?}", req.auction),
+        )
+        .into_response();
+    };
     b.ready().await;
     let q = PlanParams {
         day: req.day,
@@ -849,12 +987,20 @@ pub(super) async fn release_ida1(
         Ok((day, _, _)) => day,
         Err(e) => return e.into_response(),
     };
-    let plan = match b.ida_plan(day).await {
+    if !b.plans.forecasts().offers(auction) {
+        return ClientError::new(
+            ErrorCode::NotFound,
+            format!("this scenario has no {} prices", auction.label()),
+        )
+        .into_response();
+    }
+    let plan = match b.ida_plan(day, auction).await {
         Some(Ok(p)) => p,
         Some(Err(e)) => return ClientError::new(ErrorCode::NotFound, e).into_response(),
         None => {
             return *conflict(format!(
-                "not released — {day} has no published day-ahead release to correct"
+                "not released — {} for {day} needs a day-ahead release and the results of the auction before it",
+                auction.label()
             ));
         }
     };

@@ -14,11 +14,12 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use flexpool_core::BusinessDay;
+use flexpool_forecast::probcast::Archive;
 use flexpool_forecast::{
-    Board, CUTOFF_BEFORE_GATE, ENSEMBLE, Forecast, Interval, LEVELS, Means, Model, Models,
-    PROTOCOL, REFERENCE, error_lag1,
+    Board, CUTOFF_BEFORE_GATE, ENSEMBLE, Forecast, Forecaster as _, Interval, LEVELS, Means, Model,
+    Models, PROTOCOL, REFERENCE, error_lag1,
 };
-use flexpool_rules::RuleBook;
+use flexpool_rules::{Ida, RuleBook};
 use flexpool_service::auth::Identity;
 use flexpool_service::problem::{ClientError, ErrorCode};
 use rust_decimal::prelude::ToPrimitive;
@@ -105,17 +106,12 @@ impl Forecasts {
     }
 
     /// Every submitted model, as the trait sees it.
-    fn submitted(&self) -> Vec<flexpool_forecast::Submitted> {
+    fn submitted(&self) -> Vec<Archive> {
         lock(&self.external)
             .iter()
-            .map(|(m, e)| flexpool_forecast::Submitted {
-                name: m.clone(),
-                versions: e
-                    .by_day
-                    .values()
-                    .flatten()
-                    .map(|s| s.forecast.clone())
-                    .collect(),
+            .map(|(m, e)| {
+                let sent = e.by_day.values().flatten().map(|s| &s.forecast);
+                flexpool_forecast::submitted(m, sent)
             })
             .collect()
     }
@@ -147,7 +143,7 @@ impl Forecasts {
             let forecast = Models::new(&submitted)
                 .forecast(model, &view, &bd, minutes)
                 .map_err(|e| {
-                    if Self::is_builtin(model) || !submitted.iter().any(|s| s.name == model) {
+                    if Self::is_builtin(model) || !submitted.iter().any(|s| s.name() == model) {
                         e.to_string()
                     } else {
                         format!(
@@ -204,17 +200,23 @@ impl Forecasts {
         })
     }
 
-    /// The IDA1 results of `day` at `at`, one per market time unit — `None` before their
-    /// publication or without IDA1 prices (a data file) (030).
-    pub(crate) fn ida1_published(&self, day: Date, at: OffsetDateTime) -> Option<Vec<f64>> {
-        let bd = BusinessDay::new(day).ok()?;
-        let (minutes, _) = self.rules.da_mtu(day).ok()?;
-        let units = usize::from(bd.len()) * 15 / usize::from(minutes.max(1));
+    /// The results of an intraday `auction` of `day` at `at`, one per unit it trades — `None` before
+    /// their publication, and for good when it was cancelled (045).
+    pub(crate) fn intraday_published(
+        &self,
+        day: Date,
+        auction: Ida,
+        at: OffsetDateTime,
+    ) -> Option<Vec<f64>> {
+        let end = BusinessDay::new(day).ok()?.end();
+        let from = self.rules.ida(auction, day).ok()?.from;
+        let units = usize::try_from((end - from).whole_minutes() / 15).ok()?;
         self.sandbox.as_ref()?.with_replay(|r| {
             let prices: Vec<f64> = r
-                .ida1_series()
+                .auctions()
+                .ida(auction)
                 .at(at)
-                .range(bd.start(), bd.end())
+                .range(from, end)
                 .into_iter()
                 .filter_map(|o| o.value.value().to_f64())
                 .collect();
@@ -290,73 +292,88 @@ impl Forecasts {
         })
     }
 
-    /// Whether the scenario has IDA1 prices at all (a data file has none) (030).
-    pub(crate) fn has_ida1(&self) -> bool {
+    /// Whether the scenario has `auction` at all; a data file holds the ones it names (045).
+    pub(crate) fn offers(&self, auction: Ida) -> bool {
         self.sandbox
             .as_ref()
-            .is_some_and(|s| s.with_replay(|r| !r.ida1_series().is_empty()))
+            .is_some_and(|s| s.with_replay(|r| r.offers(auction)))
     }
 
-    /// The IDA1 forecast for `day` as it stood at `at`: centred on the published day-ahead prices,
-    /// spread by the IDA1 − day-ahead differences of the past days known at `at` (030 R2).
+    /// An intraday `auction` of `day` ready to re-plan in, from what was known when the auction
+    /// before it had its results (045-intraday-auctions/SR-005).
     ///
     /// # Errors
-    /// Why there is none: no day-ahead prices yet, no IDA1 in the scenario, an hourly day.
-    pub(crate) fn ida1_as_of(
+    /// Why there is none: no day-ahead prices yet, not in the scenario, an hourly day.
+    pub(crate) fn auction(
         &self,
         day: Date,
-        at: OffsetDateTime,
-    ) -> Result<(Forecast, f64), String> {
-        let bd = BusinessDay::new(day).map_err(|e| e.to_string())?;
-        let (minutes, _) = self.rules.da_mtu(day).map_err(|e| e.to_string())?;
-        if minutes != 15 {
-            return Err(format!("the day-ahead of {day} is not quarter-hourly"));
+        auction: Ida,
+    ) -> Result<flexpool_plan::Auction, String> {
+        if !self.offers(auction) {
+            return Err(format!("this scenario has no {} prices", auction.label()));
         }
-        if !self.has_ida1() {
-            return Err("this scenario has no IDA1 prices".into());
+        // The book's units are the day-ahead's.
+        if self.rules.da_mtu(day).is_ok_and(|(m, _)| m != 15) {
+            return Err(format!("the day-ahead of {day} is not quarter-hourly"));
         }
         let sandbox = self.sandbox.as_ref().ok_or("no market data")?;
         sandbox.with_replay(|r| {
-            let da = r.series().at(at);
-            let ida = r.ida1_series().at(at);
-            let centre: Vec<f64> = da
-                .range(bd.start(), bd.end())
-                .into_iter()
-                .filter_map(|o| o.value.value().to_f64())
-                .collect();
-            if centre.len() != usize::from(bd.len()) {
-                return Err(format!(
-                    "the day-ahead prices of {day} are not published yet"
-                ));
-            }
-            let mut history = Vec::new();
-            let mut date = day;
-            for _ in 0..flexpool_forecast::WINDOW_DAYS {
-                let Some(earlier) = date.previous_day() else {
-                    break;
-                };
-                date = earlier;
-                let Ok(d) = BusinessDay::new(date) else { break };
-                let (a, b) = (da.range(d.start(), d.end()), ida.range(d.start(), d.end()));
-                if a.is_empty() || a.len() != b.len() {
-                    continue;
+            flexpool_plan::Auction::prepare(r.auctions(), &self.rules, auction, day).map_err(|e| {
+                match e {
+                    flexpool_plan::PlanError::Forecast(why) => why,
+                    e => e.to_string(),
                 }
-                history.push(
-                    a.iter()
-                        .zip(&b)
-                        .filter_map(|(x, y)| {
-                            Some((
-                                x.start,
-                                y.value.value().to_f64()? - x.value.value().to_f64()?,
-                            ))
-                        })
-                        .collect(),
-                );
-            }
-            Ok(flexpool_forecast::relative(
-                &bd, "ida1", at, minutes, &centre, &history,
-            ))
+            })
         })
+    }
+
+    /// The past days among the `back` before `day` whose every result is known at `now`, latest
+    /// first (045-intraday-auctions/SR-005).
+    pub(crate) fn settled(&self, day: Date, back: i64, now: OffsetDateTime) -> Vec<Date> {
+        (1..=back)
+            .filter_map(|b| day.checked_sub(time::Duration::days(b)))
+            .filter(|d| {
+                self.rules
+                    .ida(Ida::Third, *d)
+                    .is_ok_and(|t| t.results <= now)
+                    && self.published(*d, now).is_some()
+            })
+            .collect()
+    }
+
+    /// `days` traded on paper, each from what was known then: the day-ahead on `model`, then every
+    /// intraday auction. A day the model had no forecast for is left out.
+    ///
+    /// # Errors
+    /// The first day that could not be planned.
+    pub(crate) fn track(
+        &self,
+        days: &[Date],
+        storages: &[flexpool_plan::Storage],
+        model: &str,
+        risk: flexpool_plan::Risk,
+        min_gain: f64,
+    ) -> Result<Vec<flexpool_plan::DayTrack>, flexpool_plan::PlanError> {
+        let Some(sandbox) = &self.sandbox else {
+            return Ok(Vec::new());
+        };
+        // Copied out: the replay answers others while this is planned.
+        let auctions = sandbox.with_replay(|r| r.auctions().clone());
+        let submitted = self.submitted();
+        let terms = flexpool_plan::Terms {
+            models: Models::new(&submitted),
+            model,
+            risk,
+            min_gain,
+        };
+        days.iter()
+            .filter_map(|d| {
+                match flexpool_plan::track(&auctions, &self.rules, *d, storages, &terms) {
+                    Err(flexpool_plan::PlanError::Forecast(_)) => None,
+                    other => Some(other),
+                }
+            })
+            .collect()
     }
 
     /// Now: the test clock in scenario mode (submissions are stamped with it), else the wall clock.
@@ -915,7 +932,11 @@ mod tests {
         let text =
             "name = \"t\"\nday = \"2025-10-02\"\n[market]\nsource = \"synthetic\"\nseed = 7\n";
         let scenario = Scenario::parse(text).expect("a scenario");
-        let replay = Replay::new(scenario, RuleBook::bundled().expect("rules"), None);
+        let replay = Replay::new(
+            scenario,
+            RuleBook::bundled().expect("rules"),
+            &flexpool_sim::Files::default(),
+        );
         let sandbox = Sandbox::new(replay.expect("a replay"));
         let f = Forecasts::new(Some(Arc::clone(&sandbox))).expect("forecasts");
         let morning = time::macros::datetime!(2025-10-01 08:00 UTC);

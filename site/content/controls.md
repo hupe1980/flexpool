@@ -37,9 +37,9 @@ draw on. Order reports to ACER are the venue's (Implementing Regulation 1348/201
 | Largest order | Pre-trade | — (`book.max_order_mw`; 0 caps at the pool's rated power) |
 | Balancing reserve | Pre-trade | `plan.reserve_n_minus_1` is off, or no rule pack covers the day (N-1, FCR share, FCR endurance) |
 | Largest purchase of the day | Pre-trade | `book.max_day_buy_eur` is 0 |
-| Price limits | Pre-trade | no rule pack covers the day (day-ahead, the IDA range and aFRR energy prices) |
+| Price limits | Pre-trade | no rule pack covers the day (day-ahead, the intraday range and aFRR energy prices) |
 | Market time units | Pre-trade | no rule pack covers the day |
-| Gate closure | Pre-trade | no rule pack covers the day (FCR, aFRR, day-ahead and IDA1 gates) |
+| Gate closure | Pre-trade | no rule pack covers the day (FCR, aFRR, day-ahead and the three intraday gates) |
 | Kill switch | Kill switch | — ([Book](@/book.md)) |
 | Released by a person | Release | — (no agent has a tool to release; see [Agents](@/agents.md)) |
 | Alarms | Monitoring | — ([Alarms](@/alarms.md)) |

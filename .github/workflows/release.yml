@@ -2,7 +2,8 @@ name: Release
 
 # A version tag (`v0.9.0`) publishes: the crates marked `publish = true` to crates.io through
 # Trusted Publishing (no stored token), the `flexpool`, `flexpoold` and `flexrtd` binaries, the REST
-# contract and checksums as a GitHub release, and the flexpoold image to GHCR.
+# contract and checksums as a GitHub release, and the flexpoold and flexrtd
+# images to GHCR.
 # A manual run rehearses every step that does not publish.
 on:
   push:
@@ -200,19 +201,20 @@ jobs:
             --verify-tag \
             artifacts/*
 
-  # flexpoold as an OCI image, built natively per architecture with an SBOM and SLSA
+  # Each daemon as an OCI image, built natively per architecture with an SBOM and SLSA
   # provenance, pushed by digest and merged into one multi-architecture tag.
   image:
-    name: image ${{ matrix.arch }}
+    name: image ${{ matrix.daemon }} ${{ matrix.platform.arch }}
     needs: [guard, ci]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.platform.os }}
     permissions:
       contents: read
       packages: write
     strategy:
       fail-fast: false
       matrix:
-        include:
+        daemon: [flexpoold, flexrtd]
+        platform:
           - { arch: amd64, os: ubuntu-latest }
           - { arch: arm64, os: ubuntu-24.04-arm }
     steps:
@@ -229,11 +231,12 @@ jobs:
         with:
           context: .
           file: deploy/Dockerfile
-          build-args: DAEMON=flexpoold
-          platforms: linux/${{ matrix.arch }}
+          target: ${{ matrix.daemon }}
+          build-args: DAEMON=${{ matrix.daemon }}
+          platforms: linux/${{ matrix.platform.arch }}
           sbom: true
           provenance: mode=max
-          outputs: ${{ github.event_name == 'push' && format('type=image,name=ghcr.io/{0}/flexpoold,push-by-digest=true,name-canonical=true,push=true', github.repository_owner) || 'type=cacheonly' }}
+          outputs: ${{ github.event_name == 'push' && format('type=image,name=ghcr.io/{0}/{1},push-by-digest=true,name-canonical=true,push=true', github.repository_owner, matrix.daemon) || 'type=cacheonly' }}
       - if: github.event_name == 'push'
         run: |
           mkdir -p digests
@@ -243,21 +246,25 @@ jobs:
       - if: github.event_name == 'push'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: digest-${{ matrix.arch }}
+          name: digest-${{ matrix.daemon }}-${{ matrix.platform.arch }}
           path: digests/*
           if-no-files-found: error
 
   image-manifest:
-    name: image manifest
+    name: image manifest ${{ matrix.daemon }}
     needs: [guard, image, github-release]
     if: always() && github.event_name == 'push' && needs.image.result == 'success' && needs.github-release.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        daemon: [flexpoold, flexrtd]
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: digest-*
+          pattern: digest-${{ matrix.daemon }}-*
           path: digests
           merge-multiple: true
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -268,7 +275,7 @@ jobs:
           password: ${{ github.token }}
       - working-directory: digests
         env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/flexpoold
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.daemon }}
           VERSION: ${{ needs.guard.outputs.version }}
         run: |
           sources=()

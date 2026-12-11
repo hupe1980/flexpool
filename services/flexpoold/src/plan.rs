@@ -15,6 +15,7 @@ use axum::{Json, Router};
 use flexpool_core::BusinessDay;
 use flexpool_plan::{Market, PlanError, PoolPlan, Risk, Side, Storage, draw, evaluate, plan};
 use flexpool_portfolio::{AssetKind, Portfolio};
+use flexpool_rules::Ida;
 use flexpool_service::problem::{ClientError, ErrorCode};
 use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
@@ -48,7 +49,7 @@ pub struct Settings {
     pub max_order_mw: u32,
     /// The largest worst-case purchase per day, € — checked at release; 0: none.
     pub max_day_buy_eur: u64,
-    /// The least expected gain per pool for an IDA1 re-plan to trade, € (030).
+    /// The least expected gain per pool for an intraday re-plan to trade, € (030).
     pub ida_min_gain_eur: u32,
     /// Reserve per direction at most the reserve group's power without its largest battery (031).
     pub reserve_n_minus_1: bool,
@@ -72,6 +73,8 @@ enum Key {
     Plan(Date, String, Risk, i64, bool, String),
     /// Model-independent: the chosen model is marked on the cached answer.
     Backtest(Date, Risk, i64),
+    /// The days it covers never change: kept until another day is complete (045 SR-008).
+    Intraday(Vec<Date>, String, Risk),
 }
 
 /// The plan service.
@@ -151,31 +154,27 @@ pub(crate) struct Planned {
     pub held: Held,
 }
 
-/// One pool's IDA1 re-plan, typed (030).
+/// One pool's re-plan in an intraday auction, typed (030, 045).
 #[derive(Debug, Clone)]
 pub(crate) struct IdaPool {
     pub id: String,
     pub name: String,
-    /// The day-ahead filled position, net MW per unit, sell positive.
+    /// The whole day's position it starts from, net MW per unit, sell positive.
     pub position: Vec<f64>,
     pub change: flexpool_plan::Change,
 }
 
-/// The IDA1 re-plan of a day, typed (030): decided as of the day-ahead publication, when every
-/// input is known and nothing new arrives before the IDA1 gate.
+/// The re-plan of a day in one intraday auction, typed: decided as of the results of the auction
+/// before it, when every input is known and nothing new arrives before its gate.
 #[derive(Debug, Clone)]
 pub(crate) struct IdaPlanned {
     pub day: Date,
-    pub issued_at: OffsetDateTime,
-    pub gate: OffsetDateTime,
+    pub auction: flexpool_plan::Auction,
     pub min_gain: u32,
-    pub starts: Vec<OffsetDateTime>,
-    pub hours: f64,
-    pub market: Market,
     pub pools: Vec<IdaPool>,
 }
 
-/// A pool's day-ahead position for the IDA1 re-plan: id, name, storage, net MW per unit and the
+/// A pool's position an intraday re-plan starts from: id, name, storage, net MW per unit and the
 /// balancing reserve it holds.
 pub(crate) type Position = (
     String,
@@ -186,73 +185,59 @@ pub(crate) type Position = (
 );
 
 impl Plans {
-    /// The IDA1 re-plan of `day` for the day-ahead `positions`, with `risk` and `min_gain` €.
-    pub(crate) fn ida1(
+    /// The re-plan of `day` in `auction` from `positions`, with `risk` and `min_gain` €.
+    fn intraday(
         &self,
         day: Date,
+        auction: Ida,
         risk: Risk,
-        positions: &[Position],
+        positions: Vec<Position>,
         min_gain: u32,
     ) -> Result<IdaPlanned, Problem> {
-        let rules = self.forecasts.rules();
-        let missing = |e: flexpool_rules::Missing| Problem::NotFound(e.to_string());
-        let (gate, _) = rules.gate("ida1.gate", day).map_err(missing)?;
-        let (at, _) = rules.gate("da.publication", day).map_err(missing)?;
-        let (forecast, rho) = self
+        let mut auction = self
             .forecasts
-            .ida1_as_of(day, at)
+            .auction(day, auction)
             .map_err(Problem::NotFound)?;
-        let mut market =
-            Market::from_rules(rules, day).map_err(|e| Problem::NotFound(e.to_string()))?;
-        let (lo, hi, _) = rules
-            .price_limits("ida.price-limits", day)
-            .map_err(missing)?;
-        market.lo = lo.value().to_f64().unwrap_or(-9999.0);
-        market.hi = hi.value().to_f64().unwrap_or(9999.0);
-        // Another seed than the day-ahead's: other draws, equally reproducible.
-        let seed = u64::try_from(day.to_julian_day()).unwrap_or(0) ^ 0x1DA1;
-        let scenarios = draw(&forecast, rho, seed, market.lo, market.hi).map_err(Problem::Plan)?;
-        let starts: Vec<OffsetDateTime> = forecast.intervals.iter().map(|i| i.start).collect();
-        let hours = f64::from(forecast.minutes) / 60.0;
         let pools = positions
-            .iter()
+            .into_iter()
             .map(|(id, name, storage, position, reserve)| {
-                let change = flexpool_plan::rebalance(
-                    storage,
-                    position,
-                    &scenarios,
-                    &starts,
-                    hours,
-                    risk,
-                    &market,
-                    f64::from(min_gain),
-                    reserve.as_ref(),
-                )
-                .map_err(Problem::Plan)?;
+                let change = auction
+                    .rebalance(
+                        &storage,
+                        &position,
+                        risk,
+                        f64::from(min_gain),
+                        reserve.as_ref(),
+                    )
+                    .map_err(|e| match e {
+                        PlanError::Limits(why) => {
+                            Problem::Plan(PlanError::Limits(format!("{name}: {why}")))
+                        }
+                        e => Problem::Plan(e),
+                    })?;
                 Ok(IdaPool {
-                    id: id.clone(),
-                    name: name.clone(),
-                    position: position.clone(),
+                    id,
+                    name,
+                    position,
                     change,
                 })
             })
             .collect::<Result<Vec<_>, Problem>>()?;
+        // Solved on and done with: the plan is kept for the day, its draws are not.
+        auction.scenarios = Vec::new();
         Ok(IdaPlanned {
             day,
-            issued_at: at,
-            gate,
+            auction,
             min_gain,
-            starts,
-            hours,
-            market,
             pools,
         })
     }
 
-    /// [`Plans::ida1`] off the async runtime, one solve at a time (plan/SR-002).
-    pub(crate) async fn ida1_now(
+    /// [`Plans::intraday`] off the async runtime, one solve at a time (plan/SR-002).
+    pub(crate) async fn intraday_now(
         self: &Arc<Self>,
         day: Date,
+        auction: Ida,
         risk: Risk,
         positions: Vec<Position>,
         min_gain: u32,
@@ -261,13 +246,76 @@ impl Plans {
             return Err(Problem::NotFound("the planner is shutting down".into()));
         };
         let p = Arc::clone(self);
-        tokio::task::spawn_blocking(move || p.ida1(day, risk, &positions, min_gain))
+        tokio::task::spawn_blocking(move || p.intraday(day, auction, risk, positions, min_gain))
             .await
             .unwrap_or_else(|_| {
                 Err(Problem::Plan(PlanError::Solver(
                     "the planner failed".into(),
                 )))
             })
+    }
+
+    /// What each intraday auction's re-plans earned on `days` (045 US3), with the installation's
+    /// batteries and settings and without a balancing reserve.
+    fn intraday_backtest(
+        &self,
+        days: &[Date],
+        model: &str,
+        risk: Risk,
+    ) -> Result<IntradayBacktestView, Problem> {
+        let storages: Vec<Storage> = self
+            .pools(self.settings)
+            .into_iter()
+            .filter_map(|p| p.storage)
+            .collect();
+        let mut tracks = self
+            .forecasts
+            .track(
+                days,
+                &storages,
+                model,
+                risk,
+                f64::from(self.settings.ida_min_gain_eur),
+            )
+            .map_err(Problem::Plan)?;
+        tracks.sort_by_key(|t| t.day);
+        let auctions = Ida::ALL
+            .into_iter()
+            .filter(|a| self.forecasts.offers(*a))
+            .map(|a| {
+                let mut v = AuctionBacktestView {
+                    auction: a.name(),
+                    held: 0,
+                    cancelled: 0,
+                    traded: 0,
+                    expected: 0.0,
+                    earned: 0.0,
+                    won: 0,
+                    lost: 0,
+                };
+                for t in &tracks {
+                    let Some(t) = t.intraday[a.index()] else {
+                        v.cancelled += 1;
+                        continue;
+                    };
+                    v.held += 1;
+                    v.traded += usize::from(t.orders > 0);
+                    v.expected += t.expected;
+                    v.earned += t.earned;
+                    v.won += usize::from(t.earned > 0.0);
+                    v.lost += usize::from(t.earned < 0.0);
+                }
+                v.expected = r2(v.expected);
+                v.earned = r2(v.earned);
+                v
+            })
+            .collect();
+        Ok(IntradayBacktestView {
+            model: model.to_owned(),
+            risk,
+            days: tracks.iter().map(|t| t.day.to_string()).collect(),
+            auctions,
+        })
     }
 }
 
@@ -958,6 +1006,41 @@ pub struct BacktestView {
     pub models: Vec<BacktestModelView>,
 }
 
+/// One intraday auction over the backtest's days, all pools.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AuctionBacktestView {
+    /// `ida1`, `ida2` or `ida3`.
+    pub auction: &'static str,
+    /// Days it took place.
+    pub held: usize,
+    /// Days it was cancelled.
+    pub cancelled: usize,
+    /// Days at least one pool traded; on the others every pool kept its position.
+    pub traded: usize,
+    /// The gain the re-plans expected, €.
+    pub expected: f64,
+    /// What the orders earned on top of the position before them, €.
+    pub earned: f64,
+    /// Days it earned money.
+    pub won: usize,
+    /// Days it lost money.
+    pub lost: usize,
+}
+
+/// What re-planning in each intraday auction was worth on the last 14 days.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct IntradayBacktestView {
+    /// The day-ahead forecast model.
+    pub model: String,
+    /// Risk setting.
+    #[schema(value_type = String)]
+    pub risk: Risk,
+    /// The days traded on paper, oldest first.
+    pub days: Vec<String>,
+    /// Per auction the scenario has.
+    pub auctions: Vec<AuctionBacktestView>,
+}
+
 // ── handlers ───────────────────────────────────────────────────────────────────────────────────
 
 /// Query of the plan routes.
@@ -1129,6 +1212,34 @@ async fn get_backtest(State(p): State<Arc<Plans>>, Query(q): Query<PlanParams>) 
         }
         Err(e) => e.into_response(),
     }
+}
+
+/// What each intraday auction was worth: the last 14 days with every result known, traded on paper
+/// with this installation's batteries and settings, the gain expected next to the gain earned. Each
+/// decision reads only what was published when it was due; no balancing reserve is held.
+#[utoipa::path(get, path = "/api/v1/plan/intraday/backtest", tag = "plan", params(PlanParams),
+    responses((status = 200, description = "Expected and earned per auction", body = IntradayBacktestView),
+              (status = 400, description = "Unknown risk or a bad day", body = crate::ProblemSchema),
+              (status = 404, description = "No such forecast model", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "get_intraday_backtest", "level": "read"}))))]
+async fn get_intraday_backtest(
+    State(p): State<Arc<Plans>>,
+    Query(q): Query<PlanParams>,
+) -> Response {
+    let (day, model, risk) = match parse(&p.forecasts, &q) {
+        Ok(v) => v,
+        Err(e) => return e.into_response(),
+    };
+    let days = p.forecasts.settled(day, BACKTEST_DAYS, p.forecasts.now());
+    serve(
+        p,
+        Key::Intraday(days.clone(), model.clone(), risk),
+        move |p| {
+            p.intraday_backtest(&days, &model, risk)
+                .map(|v| serde_json::to_value(v).unwrap_or_default())
+        },
+    )
+    .await
 }
 
 /// One applied rule with its source.
@@ -1647,14 +1758,15 @@ pub fn routes(plans: Arc<Plans>) -> Router {
     Router::new()
         .route("/api/v1/plan/day-ahead", get(get_plan))
         .route("/api/v1/plan/day-ahead/backtest", get(get_backtest))
+        .route("/api/v1/plan/intraday/backtest", get(get_intraday_backtest))
         .route("/api/v1/plan/day-ahead/why", get(get_why))
         .route("/api/v1/plan/day-ahead/what-if", get(get_what_if))
         .with_state(plans)
 }
 
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(get_plan, get_backtest, get_why, get_what_if),
-    components(schemas(BacktestModelView, WhyView, WhyOrderView, WhatIfView, WhatIfUnitView, WhatIfRevenueView, RuleView, PlanView, PoolPlanView, StepView, OrderView, RevenueView, ResultView, SettingsView, SkippedView, BacktestView, BacktestPoolView)),
+#[openapi(paths(get_plan, get_backtest, get_intraday_backtest, get_why, get_what_if),
+    components(schemas(BacktestModelView, WhyView, WhyOrderView, WhatIfView, WhatIfUnitView, WhatIfRevenueView, RuleView, PlanView, PoolPlanView, StepView, OrderView, RevenueView, ResultView, SettingsView, SkippedView, BacktestView, BacktestPoolView, IntradayBacktestView, AuctionBacktestView)),
     tags((name = "plan", description = "The day-ahead plan per battery pool: schedule, water values, protective limit orders and the paper result. Paper only.")))]
 pub(crate) struct PlanDoc;
 

@@ -243,14 +243,14 @@ pub fn controls(inputs: &Inputs<'_>) -> ControlsView {
             settings: vec![set("book.max_day_buy_eur", s.max_day_buy_eur)],
             evidence: vec![
                 "sr_002_limits_and_the_gate_refuse",
-                "ida_sr_002_the_purchase_limit_counts_both_auctions",
+                "ida_sr_002_the_purchase_limit_counts_every_auction",
             ],
         },
         ControlView {
             id: "price-limits",
             group: ControlGroup::PreTrade,
             status: in_force(price),
-            // IDA1 checks its own range (030); without it there is no IDA1, so no gap.
+            // The intraday auctions have their own range (030); without it there are none, so no gap.
             settings: vec![
                 rule("da.price-limits"),
                 rule("ida.price-limits"),
@@ -268,11 +268,13 @@ pub fn controls(inputs: &Inputs<'_>) -> ControlsView {
             settings: vec![
                 rule("da.mtu"),
                 rule("da.volume-granularity"),
+                rule("ida3.delivery"),
                 rule("balancing.product"),
                 rule("balancing.volume-granularity"),
             ],
             evidence: vec![
                 "sr_002_limits_and_the_gate_refuse",
+                "ida_sr_002_the_third_auction_trades_only_from_noon",
                 "balancing_sr_002_offered_before_the_gates_within_the_checks",
             ],
         },
@@ -285,6 +287,8 @@ pub fn controls(inputs: &Inputs<'_>) -> ControlsView {
                 rule("afrr.gate"),
                 rule("da.gate"),
                 rule("ida1.gate"),
+                rule("ida2.gate"),
+                rule("ida3.gate"),
             ],
             evidence: vec![
                 "sr_002_limits_and_the_gate_refuse",
@@ -299,7 +303,7 @@ pub fn controls(inputs: &Inputs<'_>) -> ControlsView {
             settings: Vec::new(),
             evidence: vec![
                 "sr_002_the_kill_switch_withdraws_and_refuses",
-                "ida_sr_003_a_halt_withdraws_the_ida1_release",
+                "ida_sr_003_a_halt_withdraws_every_open_release",
                 "balancing_sr_004_replayed_withdrawn_and_restored",
             ],
         },

@@ -69,7 +69,7 @@ Wasserwert 41–46 %, preisunabhängige Gebote 95–96 % — ohne je blind in ei
 |---|---|---|
 | `plan.round_trip_percent` | `88` | Wirkungsgrad hin und zurück am Netzanschluss, 50–100 % |
 | `plan.cycle_cost` | `0` | Kosten je entladener MWh (Verschleiß, Garantie), 0–1.000 €/MWh |
-| `plan.ida_min_gain_eur` | `50` | Kleinster erwarteter Gewinn je Pool für eine IDA1-Änderung, 0–100.000 € ([IDA1](@/book.de.md#ida1-die-erste-intraday-auktion)) |
+| `plan.ida_min_gain_eur` | `50` | Kleinster erwarteter Gewinn je Pool für den Handel in einer Intraday-Auktion, 0–100.000 € ([Intraday-Auktionen](@/book.de.md#intraday-auktionen)) |
 | `plan.reserve_n_minus_1` | `on` | Reserve je Richtung höchstens die Leistung der Reservegruppe ohne ihre größte Batterie |
 
 Die geltenden Einstellungen stehen unter dem Plan.
@@ -87,6 +87,6 @@ gelöst. Ein unbekanntes Risiko ist ein `400`, ein unbekanntes Modell oder ein T
 
 ## Grenzen
 
-Day-Ahead und IDA1, je Pool, nur Batterien; die Einheiten eines Pools fahren gemeinsam. Ein Tag zur
-Zeit: Der Speicher startet halb voll und endet mindestens so voll. Kein kontinuierliches Intraday,
+Day-Ahead und die drei Intraday-Auktionen, je Pool, nur Batterien; die Einheiten eines Pools fahren gemeinsam. Ein Tag zur
+Zeit: Der Speicher startet halb voll und endet mindestens so voll. Kein kontinuierlicher Intraday-Handel,
 keine verknüpften Gebote, keine Aufteilung je Einheit.

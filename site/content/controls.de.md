@@ -40,9 +40,9 @@ jede Freigabe fest.
 | Größtes Gebot | Vor dem Handel | — (`book.max_order_mw`; 0 begrenzt auf die Nennleistung des Pools) |
 | Regelleistung | Vor dem Handel | `plan.reserve_n_minus_1` ist aus, oder kein Regelwerk deckt den Tag ab (N-1, FCR-Anteil, FCR-Erbringungsdauer) |
 | Größter Tageseinkauf | Vor dem Handel | `book.max_day_buy_eur` ist 0 |
-| Preisgrenzen | Vor dem Handel | kein Regelwerk deckt den Tag ab (Day-Ahead, IDA-Bereich und aFRR-Arbeitspreise) |
+| Preisgrenzen | Vor dem Handel | kein Regelwerk deckt den Tag ab (Day-Ahead, Intraday-Bereich und aFRR-Arbeitspreise) |
 | Marktzeiteinheiten | Vor dem Handel | kein Regelwerk deckt den Tag ab |
-| Gate Closure | Vor dem Handel | kein Regelwerk deckt den Tag ab (FCR-, aFRR-, Day-Ahead- und IDA1-Gate) |
+| Gate Closure | Vor dem Handel | kein Regelwerk deckt den Tag ab (FCR-, aFRR-, Day-Ahead-Gate und die drei Intraday-Gates) |
 | Notaus | Notaus | — ([Buch](@/book.de.md)) |
 | Freigabe durch einen Menschen | Freigabe | — (kein Agent hat ein Werkzeug dafür; siehe [Agenten](@/agents.de.md)) |
 | Alarme | Überwachung | — ([Alarme](@/alarms.de.md)) |

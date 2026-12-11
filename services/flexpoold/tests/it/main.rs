@@ -403,7 +403,12 @@ mod sandbox {
             "name = \"t\"\nday = \"{day}\"\n[market]\nsource = \"synthetic\"\nseed = 7\n"
         ))
         .unwrap();
-        let replay = Replay::new(scenario, RuleBook::bundled().unwrap(), None).unwrap();
+        let replay = Replay::new(
+            scenario,
+            RuleBook::bundled().unwrap(),
+            &flexpool_sim::Files::default(),
+        )
+        .unwrap();
         let config =
             ServiceConfig::from_resolved(&resolve(SERVICE_SCHEMA, None, Vec::new()).unwrap());
         let app = flexpoold::router(
@@ -3532,12 +3537,34 @@ mod book_api {
         journal: &std::path::Path,
         plan: flexpoold::plan::Settings,
     ) -> Daemon {
+        let scenario = std::path::Path::new(SCENARIO);
+        start_on(scenario, portfolio_toml, journal, plan).await
+    }
+
+    /// The demo portfolio on another scenario, its journal beside the scenario's file.
+    async fn start_scenario(scenario: &std::path::Path) -> Daemon {
+        let toml = std::fs::read_to_string(std::path::Path::new(PORTFOLIO).join("portfolio.toml"))
+            .unwrap();
+        let journal = scenario.with_file_name("journal.jsonl");
+        start_on(
+            scenario,
+            &toml,
+            &journal,
+            flexpoold::plan::Settings::default(),
+        )
+        .await
+    }
+
+    async fn start_on(
+        scenario: &std::path::Path,
+        portfolio_toml: &str,
+        journal: &std::path::Path,
+        plan: flexpoold::plan::Settings,
+    ) -> Daemon {
         let mut config =
             ServiceConfig::from_resolved(&resolve(SERVICE_SCHEMA, None, Vec::new()).unwrap());
         config.auth = std::sync::Arc::new(proxied());
-        let sandbox = flexpoold::sandbox::Sandbox::new(
-            flexpoold::sandbox::load(std::path::Path::new(SCENARIO)).unwrap(),
-        );
+        let sandbox = flexpoold::sandbox::Sandbox::new(flexpoold::sandbox::load(scenario).unwrap());
         let dir = std::path::Path::new(PORTFOLIO);
         let portfolio = std::sync::Arc::new(
             flexpool_portfolio::parse(
@@ -4212,8 +4239,14 @@ mod book_api {
     const IDA_CLOSED: &str = "2025-10-01T15:10:00+02:00";
     const IDA_PUBLISHED: &str = "2025-10-01T15:30:00+02:00";
 
-    async fn release_ida1(addr: SocketAddr) -> (u16, String) {
-        post(addr, "/api/v1/book/intraday/release", "{}", "alice").await
+    /// IDA2 is decided from 15:20 to 22:00, IDA3 from 22:20 to 10:00 on the delivery day.
+    const IDA2_OPEN: &str = "2025-10-01T15:30:00+02:00";
+    const IDA3_OPEN: &str = "2025-10-01T22:30:00+02:00";
+    const IDA3_PUBLISHED: &str = "2025-10-02T10:20:00+02:00";
+
+    async fn release_ida(addr: SocketAddr, auction: &str) -> (u16, String) {
+        let body = format!(r#"{{"auction":"{auction}"}}"#);
+        post(addr, "/api/v1/book/intraday/release", &body, "alice").await
     }
 
     /// Releases the day-ahead plan and moves to the open IDA1 window.
@@ -4240,22 +4273,31 @@ mod book_api {
     async fn ida_sr_002_offered_after_the_results_and_refused_without_them() {
         let d = demo().await;
         let b = book(d.addr).await;
-        assert_eq!(b["ida1"]["state"], "unavailable", "{}", b["ida1"]);
-        assert!(b["ida1"]["reason"].as_str().unwrap().contains("day-ahead"));
-        let (s, text) = release_ida1(d.addr).await;
+        assert_eq!(
+            b["intraday"][0]["state"], "unavailable",
+            "{}",
+            b["intraday"][0]
+        );
+        assert!(
+            b["intraday"][0]["reason"]
+                .as_str()
+                .unwrap()
+                .contains("day-ahead")
+        );
+        let (s, text) = release_ida(d.addr, "ida1").await;
         assert_eq!(s, 409, "nothing to correct before the day-ahead: {text}");
         assert!(text.contains("day-ahead"), "{text}");
 
         let (s, text) = post(d.addr, "/api/v1/book/day-ahead/release", "{}", "alice").await;
         assert_eq!(s, 200, "{text}");
         assert_eq!(
-            book(d.addr).await["ida1"]["state"],
+            book(d.addr).await["intraday"][0]["state"],
             "waiting",
             "released, the day-ahead results not out yet"
         );
         advance_to(d.addr, IDA_OPEN).await;
         let b = book(d.addr).await;
-        let ida = &b["ida1"];
+        let ida = &b["intraday"][0];
         assert_eq!(ida["state"], "open", "{ida}");
         assert_eq!(ida["can_release"], true, "{ida}");
         assert!(ida["issued_at"].as_str().is_some());
@@ -4276,7 +4318,7 @@ mod book_api {
             "-9999 … 9999 EUR/MWh"
         );
         // Identical for every read: one plan per day-ahead release.
-        assert_eq!(book(d.addr).await["ida1"], *ida);
+        assert_eq!(book(d.addr).await["intraday"][0], *ida);
 
         // A halt refuses it, naming the halt.
         let (s, _) = post(
@@ -4287,7 +4329,7 @@ mod book_api {
         )
         .await;
         assert_eq!(s, 200);
-        let (s, text) = release_ida1(d.addr).await;
+        let (s, text) = release_ida(d.addr, "ida1").await;
         assert_eq!(s, 409);
         assert!(text.contains("halt"), "{text}");
         let (s, _) = post(
@@ -4301,8 +4343,8 @@ mod book_api {
 
         // After the gate it is closed.
         advance_to(d.addr, IDA_CLOSED).await;
-        assert_eq!(book(d.addr).await["ida1"]["state"], "closed");
-        let (s, text) = release_ida1(d.addr).await;
+        assert_eq!(book(d.addr).await["intraday"][0]["state"], "closed");
+        let (s, text) = release_ida(d.addr, "ida1").await;
         assert_eq!(s, 409);
         assert!(text.contains("gate"), "{text}");
         assert!(
@@ -4323,7 +4365,7 @@ mod book_api {
             "",
         )
         .await;
-        let ida = release_da_then_open(keep.addr).await["ida1"].clone();
+        let ida = release_da_then_open(keep.addr).await["intraday"][0].clone();
         assert_eq!(ida["min_gain_eur"], 100_000);
         assert!(
             ida["pools"]
@@ -4339,11 +4381,11 @@ mod book_api {
     /// 030-intraday-auction/SR-002: the purchase limit counts the day-ahead and the IDA1
     /// purchases together, so an IDA1 change that passes alone is refused.
     #[tokio::test]
-    async fn ida_sr_002_the_purchase_limit_counts_both_auctions() {
+    async fn ida_sr_002_the_purchase_limit_counts_every_auction() {
         let free = demo().await;
         let b = release_da_then_open(free.addr).await;
         let da_buy = b["release"]["buy_eur"].as_f64().unwrap();
-        let both = check(&b["ida1"]["checks"], "day-buy")["value"]
+        let both = check(&b["intraday"][0]["checks"], "day-buy")["value"]
             .as_f64()
             .unwrap();
         assert!(both > da_buy.ceil() + 1.0, "IDA1 buys: {da_buy} → {both}");
@@ -4365,15 +4407,15 @@ mod book_api {
         .await;
         let b = release_da_then_open(tight.addr).await;
         assert!(b["release"].is_object(), "the day-ahead alone passes");
-        let day_buy = check(&b["ida1"]["checks"], "day-buy");
+        let day_buy = check(&b["intraday"][0]["checks"], "day-buy");
         assert_eq!(day_buy["passed"], false, "{day_buy}");
-        assert_eq!(b["ida1"]["can_release"], false);
-        let (s, text) = release_ida1(tight.addr).await;
+        assert_eq!(b["intraday"][0]["can_release"], false);
+        let (s, text) = release_ida(tight.addr, "ida1").await;
         assert_eq!(s, 409);
         assert!(text.contains("day-buy"), "{text}");
     }
 
-    /// 030-intraday-auction/SR-001: the IDA1 release needs authentication and is no MCP tool.
+    /// 030-intraday-auction/SR-001, 045-intraday-auctions/SR-004: the intraday release needs authentication and is no MCP tool.
     #[tokio::test]
     async fn ida_sr_001_the_release_is_authenticated_and_no_tool() {
         const TOKEN: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
@@ -4390,7 +4432,7 @@ mod book_api {
             d.addr,
             "POST",
             "/api/v1/book/intraday/release",
-            Some(("application/json", "{}")),
+            Some(("application/json", r#"{"auction":"ida1"}"#)),
             &[],
         )
         .await;
@@ -4413,9 +4455,9 @@ mod book_api {
         let tools = flexpoold::mcp::tools(&doc);
         assert!(!tools.is_empty());
         assert!(
-            tools.iter().all(|t| t.level == "read"
-                && !t.path.contains("intraday")
-                && !t.name.contains("release")),
+            tools
+                .iter()
+                .all(|t| t.level == "read" && !t.name.contains("release")),
             "{tools:?}"
         );
     }
@@ -4442,9 +4484,9 @@ mod book_api {
             text.split("\r\n\r\n").nth(1).unwrap().to_owned()
         };
         let csv_da = csv(d.addr).await;
-        let (s, text) = release_ida1(d.addr).await;
+        let (s, text) = release_ida(d.addr, "ida1").await;
         assert_eq!(s, 200, "{text}");
-        let release = json_body(&text)["ida1"]["release"].clone();
+        let release = json_body(&text)["intraday"][0]["release"].clone();
         let digest = release["digest"].as_str().unwrap().to_owned();
         assert_eq!(digest.len(), 64, "SHA-256: {release}");
         assert_eq!(release["by"], "alice");
@@ -4458,14 +4500,14 @@ mod book_api {
             line.contains("auction=ida1") && line.contains(&digest),
             "{line}"
         );
-        assert_eq!(json_body(&text)["ida1"]["can_release"], false);
-        let (s, text) = release_ida1(d.addr).await;
+        assert_eq!(json_body(&text)["intraday"][0]["can_release"], false);
+        let (s, text) = release_ida(d.addr, "ida1").await;
         assert_eq!(s, 409, "one IDA1 release per day");
         assert!(text.contains("already released"), "{text}");
 
         advance_to(d.addr, IDA_PUBLISHED).await;
         let b = book(d.addr).await;
-        assert_eq!(b["ida1"]["published"], true);
+        assert_eq!(b["intraday"][0]["published"], true);
         for p in b["positions"].as_array().unwrap() {
             let auctions: Vec<&str> = p["auctions"]
                 .as_array()
@@ -4491,18 +4533,18 @@ mod book_api {
         assert_eq!(s, 200, "{rep}");
         let rep = json_body(&rep);
         assert_eq!(rep["identical"], true, "{rep}");
-        assert_eq!(rep["ida1"]["digest_recorded"], digest.as_str());
-        assert_eq!(rep["ida1"]["identical"], true, "{rep}");
+        assert_eq!(rep["intraday"][0]["digest_recorded"], digest.as_str());
+        assert_eq!(rep["intraday"][0]["identical"], true, "{rep}");
     }
 
-    /// 030-intraday-auction/SR-003: a halt before the IDA1 gate withdraws the IDA1 release and
+    /// 030-intraday-auction/SR-003, 045-intraday-auctions/SR-003: a halt before the gate withdraws the intraday release and
     /// keeps the day-ahead one; the position after the results is the day-ahead one.
     #[tokio::test]
-    async fn ida_sr_003_a_halt_withdraws_the_ida1_release() {
+    async fn ida_sr_003_a_halt_withdraws_every_open_release() {
         let d = demo().await;
         let b = release_da_then_open(d.addr).await;
         let da_digest = b["release"]["digest"].clone();
-        let (s, text) = release_ida1(d.addr).await;
+        let (s, text) = release_ida(d.addr, "ida1").await;
         assert_eq!(s, 200, "{text}");
         let (s, _) = post(
             d.addr,
@@ -4513,7 +4555,11 @@ mod book_api {
         .await;
         assert_eq!(s, 200);
         let b = book(d.addr).await;
-        assert_eq!(b["ida1"]["release"]["withdrawn_by"], "bob", "{}", b["ida1"]);
+        assert_eq!(
+            b["intraday"][0]["release"]["withdrawn_by"], "bob",
+            "{}",
+            b["intraday"][0]
+        );
         assert!(
             b["release"]["withdrawn_at"].is_null(),
             "the day-ahead stays"
@@ -4536,6 +4582,44 @@ mod book_api {
                 "{p}"
             );
         }
+        // The same for a later auction: the withdrawn one is no part of the position it corrects.
+        let resume = r#"{"reason":"calm again"}"#;
+        let (s, _) = post(d.addr, "/api/v1/book/resume", resume, "bob").await;
+        assert_eq!(s, 200);
+        let kept = schedule_rows(d.addr).await;
+        let (s, text) = release_ida(d.addr, "ida2").await;
+        assert_eq!(s, 200, "{text}");
+        let halt = r#"{"reason":"again"}"#;
+        let (s, _) = post(d.addr, "/api/v1/book/halt", halt, "carol").await;
+        assert_eq!(s, 200);
+        advance_to(d.addr, IDA3_OPEN).await;
+        let b = book(d.addr).await;
+        assert_eq!(b["intraday"][1]["release"]["withdrawn_by"], "carol");
+        assert_eq!(schedule_rows(d.addr).await, kept);
+        let (_, rep) = send(d.addr, "GET", "/api/v1/book/day-ahead/replay", None, &[]).await;
+        let rep = json_body(&rep);
+        let again = rep["intraday"].as_array().unwrap();
+        assert!(
+            again.len() == 2 && again.iter().all(|a| a["identical"] == true),
+            "withdrawn decisions are still explained: {rep}"
+        );
+
+        // An auction that already filled stays filled.
+        let d = demo().await;
+        release_da_then_open(d.addr).await;
+        release_ida(d.addr, "ida1").await;
+        advance_to(d.addr, IDA_PUBLISHED).await;
+        let filled = schedule_rows(d.addr).await;
+        assert_ne!(filled, kept);
+        let (s, text) = release_ida(d.addr, "ida2").await;
+        assert_eq!(s, 200, "{text}");
+        let (s, _) = post(d.addr, "/api/v1/book/halt", halt, "carol").await;
+        assert_eq!(s, 200);
+        advance_to(d.addr, IDA3_OPEN).await;
+        let b = book(d.addr).await;
+        assert!(b["intraday"][0]["release"]["withdrawn_at"].is_null());
+        assert_eq!(b["intraday"][1]["release"]["withdrawn_by"], "carol");
+        assert_eq!(schedule_rows(d.addr).await, filled);
     }
 
     /// 030-intraday-auction/SR-003: with journal.path the IDA1 release survives a restart and the
@@ -4548,18 +4632,373 @@ mod book_api {
         let journal_path = dir.path().join("journal.jsonl");
         let mut d = start_journaled(&toml, &journal_path).await;
         release_da_then_open(d.addr).await;
-        let (s, text) = release_ida1(d.addr).await;
+        let (s, text) = release_ida(d.addr, "ida1").await;
         assert_eq!(s, 200, "{text}");
-        let digest = json_body(&text)["ida1"]["release"]["digest"].clone();
+        let digest = json_body(&text)["intraday"][0]["release"]["digest"].clone();
         d.stop.take().unwrap().send(()).unwrap();
         let _ = (&mut d.done).await;
 
         let d = start_journaled(&toml, &journal_path).await;
         advance_to(d.addr, IDA_PUBLISHED).await;
         let b = book(d.addr).await;
-        assert_eq!(b["ida1"]["release"]["digest"], digest, "{}", b["ida1"]);
+        assert_eq!(
+            b["intraday"][0]["release"]["digest"], digest,
+            "{}",
+            b["intraday"][0]
+        );
         let (_, rep) = send(d.addr, "GET", "/api/v1/book/day-ahead/replay", None, &[]).await;
-        assert_eq!(json_body(&rep)["ida1"]["identical"], true, "{rep}");
+        assert_eq!(json_body(&rep)["intraday"][0]["identical"], true, "{rep}");
+    }
+
+    /// 045-intraday-auctions/SR-003: a halt that withdraws the day-ahead takes the intraday releases on
+    /// top of it along, for good: releasing the day-ahead again and a restart bring none back.
+    #[tokio::test]
+    async fn ida_sr_003_a_withdrawn_release_stays_withdrawn_after_a_restart() {
+        let toml = std::fs::read_to_string(std::path::Path::new(PORTFOLIO).join("portfolio.toml"))
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let journal_path = dir.path().join("journal.jsonl");
+        let mut d = start_journaled(&toml, &journal_path).await;
+        let digest = release_da_then_open(d.addr).await["release"]["digest"].clone();
+        let (s, text) = release_ida(d.addr, "ida1").await;
+        assert_eq!(s, 200, "{text}");
+        d.stop.take().unwrap().send(()).unwrap();
+        let _ = (&mut d.done).await;
+
+        // The test clock starts over: the day-ahead gate is open again.
+        let mut d = start_journaled(&toml, &journal_path).await;
+        for (path, body) in [
+            ("/api/v1/book/halt", r#"{"reason":"stop"}"#),
+            ("/api/v1/book/resume", r#"{"reason":"go"}"#),
+            ("/api/v1/book/day-ahead/release", "{}"),
+        ] {
+            let (s, text) = post(d.addr, path, body, "bob").await;
+            assert_eq!(s, 200, "{path}: {text}");
+        }
+        d.stop.take().unwrap().send(()).unwrap();
+        let _ = (&mut d.done).await;
+
+        let d = start_journaled(&toml, &journal_path).await;
+        advance_to(d.addr, IDA_PUBLISHED).await;
+        let b = book(d.addr).await;
+        assert_eq!(b["release"]["digest"], digest, "the day-ahead as before");
+        assert!(b["intraday"][0]["release"].is_null(), "{}", b["intraday"]);
+    }
+
+    /// Releases the day-ahead and IDA1 to IDA3, each while it is open, up to IDA3's results.
+    async fn release_every_auction(addr: SocketAddr) -> serde_json::Value {
+        release_da_then_open(addr).await;
+        for (auction, next) in [
+            ("ida1", IDA2_OPEN),
+            ("ida2", IDA3_OPEN),
+            ("ida3", IDA3_PUBLISHED),
+        ] {
+            let (s, text) = release_ida(addr, auction).await;
+            assert_eq!(s, 200, "{auction}: {text}");
+            advance_to(addr, next).await;
+        }
+        book(addr).await
+    }
+
+    /// 045 US1, 045-intraday-auctions/SR-002, 045-intraday-auctions/SR-003: the auctions follow one
+    /// another: each opens with the results of the one before and corrects the position it left,
+    /// the third only from noon on.
+    #[tokio::test]
+    async fn ida_sr_002_the_third_auction_trades_only_from_noon() {
+        let d = demo().await;
+        let b = release_da_then_open(d.addr).await;
+        let names = |b: &serde_json::Value| -> Vec<(String, String)> {
+            b["intraday"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|a| {
+                    let text = |k: &str| a[k].as_str().unwrap().to_owned();
+                    (text("auction"), text("state"))
+                })
+                .collect()
+        };
+        let are = |b: &serde_json::Value, states: [&str; 3]| {
+            let want: Vec<(String, String)> = ["ida1", "ida2", "ida3"]
+                .iter()
+                .zip(states)
+                .map(|(a, s)| ((*a).to_owned(), s.to_owned()))
+                .collect();
+            assert_eq!(names(b), want);
+        };
+        are(&b, ["open", "waiting", "waiting"]);
+        let (s, text) = release_ida(d.addr, "ida2").await;
+        assert_eq!(s, 409, "{text}");
+        assert!(text.contains("the results of the auction before"), "{text}");
+        let (s, text) = release_ida(d.addr, "ida4").await;
+        assert_eq!(s, 400, "{text}");
+
+        let (s, text) = release_ida(d.addr, "ida1").await;
+        assert_eq!(s, 200, "{text}");
+        advance_to(d.addr, IDA2_OPEN).await;
+        let b = book(d.addr).await;
+        are(&b, ["closed", "open", "waiting"]);
+        // The purchases of the day add up over every release.
+        let bought = b["release"]["buy_eur"].as_f64().unwrap()
+            + b["intraday"][0]["release"]["buy_eur"].as_f64().unwrap();
+        let day_buy = check(&b["intraday"][1]["checks"], "day-buy")["value"]
+            .as_f64()
+            .unwrap();
+        assert!(day_buy >= bought - 0.02, "{day_buy} < {bought}");
+
+        // Nothing released in IDA2: IDA3 corrects what IDA1 left.
+        advance_to(d.addr, IDA3_OPEN).await;
+        let b = book(d.addr).await;
+        are(&b, ["closed", "closed", "open"]);
+        assert_eq!(b["intraday"][2]["from"], "2025-10-02T10:00:00Z");
+        assert_eq!(check(&b["intraday"][2]["checks"], "units")["passed"], true);
+        let before = schedule_rows(d.addr).await;
+        let (s, text) = release_ida(d.addr, "ida3").await;
+        assert_eq!(s, 200, "{text}");
+        advance_to(d.addr, IDA3_PUBLISHED).await;
+        let after = schedule_rows(d.addr).await;
+        let morning = |rows: &[String]| -> Vec<String> {
+            let noon = "2025-10-02T10:00:00Z";
+            let before = |r: &&String| r.split(',').nth(1).is_some_and(|t| t < noon);
+            rows.iter().filter(before).cloned().collect()
+        };
+        assert_ne!(before, after, "the Fahrplan follows IDA3");
+        assert_eq!(morning(&before), morning(&after), "never before noon");
+    }
+
+    /// The rows of the Fahrplan CSV.
+    async fn schedule_rows(addr: SocketAddr) -> Vec<String> {
+        let path = "/api/v1/book/day-ahead/schedule.csv";
+        let (s, text) = send(addr, "GET", path, None, &[]).await;
+        assert_eq!(s, 200, "{text}");
+        let body = text.split("\r\n\r\n").nth(1).unwrap();
+        body.lines().skip(1).map(str::to_owned).collect()
+    }
+
+    /// 045-intraday-auctions/SR-001: every release names the position it starts from; a restarted
+    /// daemon restores all of them, with the same nomination, and *Recompute* finds each identical.
+    #[tokio::test]
+    async fn ida_sr_001_every_release_is_restored_and_recomputed() {
+        let toml = std::fs::read_to_string(std::path::Path::new(PORTFOLIO).join("portfolio.toml"))
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let journal_path = dir.path().join("journal.jsonl");
+        let mut d = start_journaled(&toml, &journal_path).await;
+        let b = release_every_auction(d.addr).await;
+        for p in b["positions"].as_array().unwrap() {
+            let traded = p["auctions"].as_array().unwrap();
+            assert_eq!(traded.len(), 4, "{p}");
+            let sum: f64 = traded.iter().map(|a| a["pnl"].as_f64().unwrap()).sum();
+            assert!((sum - p["pnl"].as_f64().unwrap()).abs() < 0.05, "{p}");
+        }
+        let nominated = nomination(d.addr).await;
+        let lines: Vec<String> = journal(d.addr)
+            .await
+            .iter()
+            .filter(|r| r["kind"].as_str().unwrap().starts_with("released-ida"))
+            .map(|r| r["text"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(lines.len(), 3);
+        let bases: std::collections::BTreeSet<&str> = lines
+            .iter()
+            .flat_map(|l| l.split(' ').find(|f| f.starts_with("base=sha256:")))
+            .collect();
+        assert_eq!(bases.len(), 3, "three different positions: {lines:?}");
+        d.stop.take().unwrap().send(()).unwrap();
+        let _ = (&mut d.done).await;
+
+        let d = start_journaled(&toml, &journal_path).await;
+        advance_to(d.addr, IDA3_PUBLISHED).await;
+        assert_eq!(
+            nomination(d.addr).await["revision"],
+            nominated["revision"],
+            "the same position after a restart"
+        );
+        let (_, rep) = send(d.addr, "GET", "/api/v1/book/day-ahead/replay", None, &[]).await;
+        let rep = json_body(&rep);
+        let again = rep["intraday"].as_array().unwrap();
+        assert_eq!(again.len(), 3, "{rep}");
+        assert!(again.iter().all(|a| a["identical"] == true), "{rep}");
+    }
+
+    /// `days` days of quarter-hourly prices from 2025-11-02, `shift` higher at night: an auction that
+    /// pays more than the one before is worth a re-plan.
+    fn night_csv(days: u32, shift: f64) -> String {
+        use std::fmt::Write as _;
+        let first = time::macros::datetime!(2025-11-01 23:00 UTC);
+        let mut out = String::from("start_utc,price_eur_mwh\n");
+        for i in 0..days * 96 {
+            let at = first + time::Duration::minutes(i64::from(i) * 15);
+            let hour = f64::from(i % 96) / 4.0;
+            let day = f64::from((i / 96) % 7);
+            let wave = 40.0 * ((hour - 7.0) / 12.0 * std::f64::consts::TAU).sin();
+            let night = if hour < 4.0 || hour >= 22.0 {
+                shift
+            } else {
+                0.0
+            };
+            let price = 90.0 + wave + day + night + shift / 10.0 * f64::from(i % 5);
+            let at = at
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap();
+            let _ = writeln!(out, "{at},{price:.2}");
+        }
+        out
+    }
+
+    /// 045-intraday-auctions/SR-001: a release whose recorded position is no longer the day's is not
+    /// restored; the day keeps the position before it, and *Recompute* says why.
+    #[tokio::test]
+    async fn ida_sr_001_a_release_on_another_position_is_not_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |name: &str, text: &str| std::fs::write(dir.path().join(name), text).unwrap();
+        write("da.csv", &night_csv(31, 0.0));
+        let ida1 = night_csv(31, 60.0);
+        write("ida1.csv", &ida1);
+        write("ida2.csv", &night_csv(31, 120.0));
+        write(
+            "s.toml",
+            "name = \"real\"\nday = \"2025-12-02\"\n[market]\nsource = \"file\"\nfile = \"da.csv\"\nida1 = \"ida1.csv\"\nida2 = \"ida2.csv\"\n",
+        );
+        let scenario = dir.path().join("s.toml");
+        let mut d = start_scenario(&scenario).await;
+        let (s, text) = post(d.addr, "/api/v1/book/day-ahead/release", "{}", "alice").await;
+        assert_eq!(s, 200, "{text}");
+        for (at, auction) in [
+            ("2025-12-01T13:00:00+01:00", "ida1"),
+            ("2025-12-01T15:20:00+01:00", "ida2"),
+        ] {
+            advance_to(d.addr, at).await;
+            let (s, text) = release_ida(d.addr, auction).await;
+            assert_eq!(s, 200, "{text}");
+        }
+        d.stop.take().unwrap().send(()).unwrap();
+        let _ = (&mut d.done).await;
+
+        // Other IDA1 results: its sales no longer fill, so IDA2 started from another position.
+        let other: String = ida1
+            .lines()
+            .map(|l| match l.split_once(',') {
+                Some((t, _)) if t >= "2025-12-01T23" && t.starts_with("2025-12") => {
+                    format!("{t},-400.00\n")
+                }
+                _ => format!("{l}\n"),
+            })
+            .collect();
+        write("ida1.csv", &other);
+        let d = start_scenario(&scenario).await;
+        advance_to(d.addr, "2025-12-01T22:20:00+01:00").await;
+        let b = book(d.addr).await;
+        assert!(b["intraday"][0]["release"].is_object(), "IDA1 stands");
+        assert!(b["intraday"][1]["release"].is_null(), "{}", b["intraday"]);
+        for p in b["positions"].as_array().unwrap() {
+            let auctions = p["auctions"].as_array().unwrap();
+            assert!(auctions.iter().all(|a| a["auction"] != "ida2"), "{p}");
+        }
+        let (_, rep) = send(d.addr, "GET", "/api/v1/book/day-ahead/replay", None, &[]).await;
+        let rep = json_body(&rep);
+        assert_eq!(rep["intraday"][0]["identical"], true, "{rep}");
+        assert_eq!(rep["intraday"][1]["identical"], false, "{rep}");
+        assert!(rep["intraday"][1]["problem"].is_string(), "{rep}");
+    }
+
+    /// 045 FR-007: an auction whose results never come was cancelled: its release trades nothing,
+    /// and the next auction corrects the position before it.
+    #[tokio::test]
+    async fn ida_a_cancelled_auction_trades_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let csv = night_csv;
+        // 31 days to 2025-12-02; IDA1 has none of the last, IDA2 is not in the scenario at all.
+        for (name, text) in [
+            ("da.csv", csv(31, 0.0)),
+            ("ida1.csv", csv(30, 60.0)),
+            ("ida3.csv", csv(31, 90.0)),
+        ] {
+            std::fs::write(dir.path().join(name), text).unwrap();
+        }
+        let scenario = dir.path().join("s.toml");
+        std::fs::write(
+            &scenario,
+            "name = \"real\"\nday = \"2025-12-02\"\n[market]\nsource = \"file\"\nfile = \"da.csv\"\nida1 = \"ida1.csv\"\nida3 = \"ida3.csv\"\n",
+        )
+        .unwrap();
+        let d = start_scenario(&scenario).await;
+        let (s, text) = post(d.addr, "/api/v1/book/day-ahead/release", "{}", "alice").await;
+        assert_eq!(s, 200, "{text}");
+        advance_to(d.addr, "2025-12-01T13:00:00+01:00").await;
+        let b = book(d.addr).await;
+        assert_eq!(
+            b["intraday"][0]["state"], "open",
+            "not known to be cancelled"
+        );
+        assert_eq!(b["intraday"][1]["state"], "unavailable");
+        let (s, text) = release_ida(d.addr, "ida2").await;
+        assert_eq!(s, 404, "{text}");
+        let (s, text) = release_ida(d.addr, "ida1").await;
+        assert_eq!(s, 200, "{text}");
+        let before = schedule_rows(d.addr).await;
+        advance_to(d.addr, "2025-12-01T15:20:00+01:00").await;
+        let b = book(d.addr).await;
+        assert_eq!(b["intraday"][0]["state"], "cancelled", "{}", b["intraday"]);
+        assert!(b["intraday"][0]["release"].is_object(), "still on record");
+        assert_eq!(schedule_rows(d.addr).await, before, "its orders are void");
+        advance_to(d.addr, "2025-12-01T22:20:00+01:00").await;
+        let b = book(d.addr).await;
+        assert_eq!(b["intraday"][2]["state"], "open", "{}", b["intraday"]);
+        // Its purchases no longer count against the day.
+        let day_buy = check(&b["intraday"][2]["checks"], "day-buy")["value"]
+            .as_f64()
+            .unwrap();
+        let da_buy = b["release"]["buy_eur"].as_f64().unwrap();
+        let void = b["intraday"][0]["release"]["buy_eur"].as_f64().unwrap();
+        assert!(void > 0.0);
+        let (s, text) = release_ida(d.addr, "ida3").await;
+        assert_eq!(s, 200, "{text}");
+        let own = json_body(&text)["intraday"][2]["release"]["buy_eur"]
+            .as_f64()
+            .unwrap();
+        assert!(
+            (day_buy - da_buy - own).abs() < 0.05,
+            "{day_buy} {da_buy} {own}"
+        );
+    }
+
+    /// 045-intraday-auctions/SR-007, 045-intraday-auctions/SR-008, 045-intraday-auctions/SR-005:
+    /// what the last days earned stands next to what was expected, for days whose results are all
+    /// out, and is computed once.
+    #[tokio::test]
+    async fn ida_sr_007_the_backtest_shows_expected_and_earned() {
+        let d = demo().await;
+        let path = "/api/v1/plan/intraday/backtest?model=blend";
+        let get = || send(d.addr, "GET", path, None, &[]);
+        let days = |v: &serde_json::Value| -> Vec<String> {
+            let days = v["days"].as_array().unwrap().iter();
+            days.map(|d| d.as_str().unwrap().to_owned()).collect()
+        };
+        // Yesterday's IDA3 has no results before 10:20: that day is not counted yet.
+        let (s, text) = get().await;
+        assert_eq!(s, 200, "{text}");
+        assert!(text.contains("x-flexpool-cache: miss"), "{text}");
+        assert_eq!(days(&json_body(&text)).len(), 13);
+        advance_to(d.addr, "2025-10-01T10:20:00+02:00").await;
+        let (_, text) = get().await;
+        assert!(text.contains("x-flexpool-cache: miss"), "{text}");
+        let v = json_body(&text);
+        assert_eq!(days(&v).len(), 14, "{v}");
+        assert_eq!(days(&v)[13], "2025-10-01");
+        let auctions = v["auctions"].as_array().unwrap();
+        assert_eq!(auctions.len(), 3);
+        for a in auctions {
+            assert_eq!(a["held"], 14, "{a}");
+            assert!(a["expected"].as_f64().unwrap() > 0.0, "{a}");
+            assert!(a["earned"].is_f64(), "{a}");
+            assert!(a["won"].as_u64().unwrap() + a["lost"].as_u64().unwrap() <= 14);
+        }
+        // Later the same day nothing it covers has changed.
+        advance_to(d.addr, IDA_OPEN).await;
+        let (_, text) = get().await;
+        assert!(text.contains("x-flexpool-cache: hit"), "{text}");
+        assert_eq!(json_body(&text), v);
     }
 
     const FCR_GATE: &str = "2025-10-01T08:00:00+02:00";
@@ -7566,7 +8005,9 @@ mod market_api {
         );
         // 040-energybench/SR-004: the evidence is read; the bid stays the planner's, no propose tool.
         assert!(
-            names.contains(&"get_forecast_board") && names.contains(&"get_plan_backtest"),
+            names.contains(&"get_forecast_board")
+                && names.contains(&"get_plan_backtest")
+                && names.contains(&"get_intraday_backtest"),
             "{names:?}"
         );
         assert!(!names.iter().any(|n| n.contains("send")

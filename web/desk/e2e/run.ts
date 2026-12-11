@@ -448,7 +448,7 @@ try {
       await page.keyboard.press("n");
       await page.getByText(/Uhr gestellt: Day-Ahead-Gate/).waitFor();
       await page.keyboard.press("n");
-      await page.getByText("Positionen nach der Auktion").waitFor({ timeout: 10000 });
+      await page.getByText("Positionen nach den Auktionen").waitFor({ timeout: 10000 });
       await page.getByRole("link", { name: "Fahrplan als CSV" }).waitFor();
       // 014: where the Fahrplan goes, per pool, and the nomination for mako.
       await page.getByRole("heading", { name: "Wohin der Fahrplan geht" }).waitFor();
@@ -477,12 +477,14 @@ try {
       await page.getByText("11XFLEXPOOLNORDQ → 11XFLEXPOOLSUEDG").waitFor();
       await axe(page, "Buch route changed since release");
       await page.unroute(/\/api\/v1\/book\/day-ahead\?/);
-      // 030: IDA1 re-plans against the day-ahead results; a person releases the change.
-      await page.getByRole("heading", { name: "IDA1 · erste Intraday-Auktion" }).waitFor({
+      // 030, 045: each intraday auction re-plans against the results before it; a person releases.
+      await page.getByRole("heading", { name: "Intraday-Auktionen" }).waitFor({
         timeout: 15000,
       });
       await page.getByText("Offen bis 15:00").waitFor({ timeout: 15000 });
       await page.getByText("Prüfungen der Position nach IDA1").waitFor();
+      // 045: what the auction earned over the last days, beside what its re-plans promised.
+      await page.getByText(/Letzte \d+ Tage auf Papier/).waitFor({ timeout: 30000 });
       await axe(page, "Buch IDA1 open");
       await page.getByRole("button", { name: /IDA1-Gebote freigeben/ }).click();
       await page.getByText(/IDA1 freigegeben von .* Gebote/).waitFor();
@@ -498,10 +500,26 @@ try {
         .first()
         .waitFor({ timeout: 10000 });
       await axe(page, "Buch positions per auction");
+      // 045: IDA2 is open now and corrects the position IDA1 left.
+      await page.getByText("Prüfungen der Position nach IDA2").waitFor({ timeout: 15000 });
+      await axe(page, "Buch IDA2 open");
+      const size = page.viewportSize();
+      await page.setViewportSize({ width: 360, height: 800 });
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(wide <= 360, `the intraday card scrolls the page at 360 px: ${wide}`);
+      if (size) await page.setViewportSize(size);
+      await page.getByRole("button", { name: /IDA2-Gebote freigeben/ }).click();
+      await page.getByText(/IDA2 freigegeben von .* Gebote/).waitFor();
+      await page
+        .locator("section[aria-labelledby=book-day]")
+        .getByRole("button", { name: "Nachrechnen" })
+        .click();
+      await page.getByText(/IDA2 nachgerechnet: identisch/).waitFor({ timeout: 15000 });
       // The handover lists the trading events.
       await page.goto(`${own.url}/?view=handover`);
       await page.getByRole("heading", { name: "Handel" }).waitFor({ timeout: 8000 });
       await page.getByText("Freigabe IDA1").first().waitFor();
+      await page.getByText("Freigabe IDA2").first().waitFor();
       expect(errors.length === 0, `console: ${errors.join(" | ")}`);
       await page.close();
     } finally {

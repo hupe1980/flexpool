@@ -5,13 +5,13 @@ description = "Open-source virtual power plant for aggregators: forecast, plan, 
 [extra]
 seo_title = "flexpool · Open-source virtual power plant for aggregators"
 headline = "Flexibility you can explain."
-lede = "flexpool pools batteries, homes and depots, plans them against day-ahead prices, offers their flexibility to grid operators and proves what was delivered. Every number is exact, every decision has a reason, and every step can be replayed."
+lede = "flexpool pools batteries, homes and depots, plans them for the day-ahead and intraday auctions, offers their flexibility to grid operators and proves what was delivered. Every number is exact, every decision has a reason, and every step can be replayed."
 reference = "The services are the reference implementation: run them as they are, or build your own on the published crates (flexpool-service, flexpool-events) and stay interchangeable by speaking the same contracts."
 demo_anchor = "with-docker-three-minutes"
 terminal_label = "Running the demo"
 terminal = """<span class="c">$</span> just demo
 <span class="c">$</span> curl -s localhost:8380/healthz
-{"status":"ok","version":"0.10.0","service":"flexpoold"}
+{"status":"ok","version":"0.11.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run examples/scenarios/demo.toml
 day       2025-10-02
 events
@@ -21,6 +21,7 @@ events
   2025-10-01 12:57 +02:00  published    da.prices
   2025-10-01 15:00 +02:00  gate closed  ida1.gate
   2025-10-01 15:20 +02:00  published    ida1.prices
+  …
 prices    96 intervals  mean 84.82 EUR/MWh"""
 desk_title = "The operator desk"
 desk_text = "Calm by default, loud on exception. Every value shows its age, every order has a reason, and nothing reaches a market until a person releases it."
@@ -48,7 +49,7 @@ link = "@/forecast.md"
 
 [[extra.features]]
 title = "A plan with a risk knob"
-text = "Scenarios, a storage optimiser with CVaR, water values and protective limit orders per battery pool, balancing reserve chosen in the same model, corrected in IDA1 once the day-ahead results are in."
+text = "Scenarios, a storage optimiser with CVaR, water values and protective limit orders per battery pool, balancing reserve chosen in the same model, corrected in each of the three intraday auctions."
 link = "@/plan.md"
 
 [[extra.features]]
@@ -108,8 +109,8 @@ text = "recomputed, digest compared"
 [[extra.shots]]
 view = "book"
 title = "Book and delivery"
-text = "The release with its digest, positions after the auction, and the Fahrplan against measured power, with what to trade back."
-alt = "The Book view during delivery: 76 released orders with their digest, positions per pool, and a battery trip in Pool Nord with buy proposals for the next hour."
+text = "The release with its digest, positions after the auctions, and the Fahrplan against measured power, with what to trade back."
+alt = "The Book view during delivery: the three intraday auctions released, each pool's position per auction, and a battery trip in Pool Nord with buy proposals for the next hour."
 
 [[extra.shots]]
 view = "timeline"
@@ -125,7 +126,7 @@ alt = "The Flexibility view: a request for 0.2 to 0.6 MW less consumption, the o
 
 [[extra.faq]]
 q = "What is flexpool?"
-a = "An open-source virtual power plant for aggregators. It pools batteries, homes and depots, plans them against day-ahead prices, offers their flexibility to grid operators and proves what was delivered."
+a = "An open-source virtual power plant for aggregators. It pools batteries, homes and depots, plans them for the day-ahead and intraday auctions, offers their flexibility to grid operators and proves what was delivered."
 
 [[extra.faq]]
 q = "Can flexpool trade on an exchange or control a battery?"
@@ -137,11 +138,15 @@ a = "No. Forecasts, plans, orders and offers are computed by deterministic code,
 
 [[extra.faq]]
 q = "Can I use real market prices and my own forecast?"
-a = "Yes. flexpool replays day-ahead prices from the ENTSO-E Transparency Platform, and any forecast sent to its API is scored beside the built-in models."
+a = "Yes. flexpool replays day-ahead and intraday auction prices from the ENTSO-E Transparency Platform, and any forecast sent to its API is scored beside the built-in models."
+
+[[extra.faq]]
+q = "What does a battery earn in the day-ahead and intraday auctions?"
+a = "On paper, a 20 MW, 40 MWh battery on Slovak prices earned €3,558 a day in the day-ahead auction and €1,247 more in the first intraday auction, over the 365 days to 10 December 2026. The command flexpool backtest computes it for your battery and your prices."
 
 [[extra.faq]]
 q = "Which markets does it cover?"
-a = "German day-ahead (SDAC), the first intraday auction (IDA1), FCR and aFRR capacity, and local flexibility markets over UFTP."
+a = "German day-ahead (SDAC), the three intraday auctions (IDA1, IDA2, IDA3), FCR and aFRR capacity, and local flexibility markets over UFTP."
 
 [[extra.faq]]
 q = "What does it cost and how is it licensed?"

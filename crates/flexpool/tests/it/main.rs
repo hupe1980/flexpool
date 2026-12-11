@@ -89,7 +89,7 @@ fn a44_document() -> String {
 #[test]
 fn prices_url_prints_the_request_and_never_a_token() {
     let out = flexpool()
-        .args(["prices", "url", "2025-10-02", "--sequence", "2"])
+        .args(["prices", "url", "2025-10-02", "--auction", "exaa"])
         .env("ENTSOE_TOKEN", "secret-token-value")
         .output()
         .unwrap();
@@ -120,6 +120,18 @@ fn prices_url_prints_the_request_and_never_a_token() {
             && text.contains("--day 2025-10-30 --days 61"),
         "{text}"
     );
+    // 045: an intraday auction is asked for by its contract type, into its own file.
+    let out = flexpool()
+        .args(["prices", "url", "2025-10-30", "--auction", "ida3"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.contains("contract_MarketAgreement.type=A07")
+            && text.contains("AttributeInstanceComponent.position=3")
+            && text.contains("--auction ida3 --out 2025-10-30-ida3.csv"),
+        "{text}"
+    );
     let bad = flexpool()
         .args(["prices", "url", "2025-13-02"])
         .output()
@@ -147,7 +159,7 @@ fn prices_import_writes_the_strict_csv_a_scenario_replays() {
     );
     assert!(
         String::from_utf8_lossy(&out.stderr)
-            .contains("✓ 96 prices of 2025-10-02 (SDAC, 15 minutes), 61.1 EUR/MWh … 156.1 EUR/MWh"),
+            .contains("✓ 96 prices of 2025-10-02 (sdac, 15 minutes), 61.1 EUR/MWh … 156.1 EUR/MWh"),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
@@ -180,12 +192,12 @@ fn prices_import_writes_the_strict_csv_a_scenario_replays() {
     let out = flexpool()
         .args(["prices", "import"])
         .arg(&xml)
-        .args(["--day", "2025-10-02", "--sequence", "2"])
+        .args(["--day", "2025-10-02", "--auction", "exaa"])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
     assert!(
-        String::from_utf8_lossy(&out.stderr).contains("the document holds sequence 1 at PT15M"),
+        String::from_utf8_lossy(&out.stderr).contains("the document holds sdac at PT15M"),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
@@ -206,9 +218,180 @@ fn prices_import_writes_the_strict_csv_a_scenario_replays() {
     assert_eq!(out.status.code(), Some(2));
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        err.contains("for 2025-10-01; the document holds sequence 1 at PT15M; its prices of sequence 1 are for 2025-10-02"),
+        err.contains(
+            "for 2025-10-01; the document holds sdac at PT15M; its sdac prices are for 2025-10-02"
+        ),
         "{err}"
     );
+}
+
+/// 045-intraday-auctions/SR-006: an intraday auction is checked against its own rules: IDA3 from
+/// noon on, a day it does not hold is left out, a hole is refused.
+#[test]
+fn prices_import_reads_an_intraday_auction() {
+    let dir = tempfile::tempdir().unwrap();
+    let xml = dir.path().join("ida3.xml");
+    let document = a44_document()
+        .replace(
+            "<contract_MarketAgreement.type>A01</contract_MarketAgreement.type>",
+            "<contract_MarketAgreement.type>A07</contract_MarketAgreement.type>\
+             <classificationSequence_AttributeInstanceComponent.position>3</classificationSequence_AttributeInstanceComponent.position>",
+        );
+    std::fs::write(&xml, &document).unwrap();
+    let import = |auction: &str| {
+        flexpool()
+            .args(["prices", "import"])
+            .arg(&xml)
+            .args(["--day", "2025-10-02", "--days", "2", "--auction", auction])
+            .output()
+            .unwrap()
+    };
+    let out = import("ida3");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.success()
+            && err.contains("48 prices")
+            && err.contains("1 day(s) without the auction"),
+        "{err}"
+    );
+    let csv = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        csv.starts_with("start_utc,price_eur_mwh\n2025-10-02T10:00:00Z,109.10\n"),
+        "{csv}"
+    );
+    // Asked for another auction it names the one it holds.
+    let out = import("ida1");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("the document holds ida3 at PT15M"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// 045 US3: the backtest trades the last days of the files, counts a cancelled auction out, and
+/// says the same twice.
+#[test]
+fn backtest_reports_every_auction() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str, csv: String| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, csv).unwrap();
+        path
+    };
+    let day_ahead = price_csv(36, 15);
+    // IDA1 moves the evening up; it has no prices on the last day. IDA3 is there in part.
+    let moved: Vec<String> = day_ahead
+        .lines()
+        .skip(1)
+        .filter(|l| !l.starts_with("2025-12-06") || l.starts_with("2025-12-06T23"))
+        .filter(|l| !l.starts_with("2025-12-05T23"))
+        .map(|l| {
+            let (t, p) = l.split_once(',').unwrap();
+            let p: f64 = p.parse().unwrap();
+            let up = if t.contains("T18") { 60.0 } else { 0.0 };
+            format!("{t},{:.2}", p + up)
+        })
+        .collect();
+    let ida1 = file(
+        "ida1.csv",
+        format!("start_utc,price_eur_mwh\n{}\n", moved.join("\n")),
+    );
+    let da = file("da.csv", day_ahead.clone());
+    let run = |extra: &[&std::ffi::OsStr]| {
+        flexpool()
+            .arg("backtest")
+            .arg(&da)
+            .args(["--days", "8"])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let out = run(&["--ida1".as_ref(), ida1.as_os_str()]);
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        text.starts_with("8 days, 2025-11-29 to 2025-12-06: 10 MW, 20 MWh"),
+        "{text}"
+    );
+    let held = |name: &str| {
+        text.lines()
+            .find(|l| l.starts_with(name))
+            .and_then(|l| l.split_whitespace().nth(1))
+            .map(str::to_owned)
+    };
+    assert_eq!(held("day-ahead").as_deref(), Some("8"));
+    assert_eq!(held("IDA1").as_deref(), Some("7"), "{text}");
+    assert_eq!(held("IDA2"), None, "no file, no row");
+    assert_eq!(
+        run(&["--ida1".as_ref(), ida1.as_os_str()]).stdout,
+        out.stdout
+    );
+    // A hole in an auction names the auction and the quarter hour.
+    let holed = file(
+        "ida3.csv",
+        day_ahead
+            .lines()
+            .filter(|l| !l.starts_with("2025-12-01T15:30"))
+            .map(|l| format!("{l}\n"))
+            .collect(),
+    );
+    let out = run(&["--ida3".as_ref(), holed.as_os_str()]);
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("ida3: missing interval 2025-12-01T15:30:00Z"),
+        "{err}"
+    );
+    // 045-intraday-auctions/SR-008: a file over the limit is refused unread.
+    let huge = dir.path().join("huge.csv");
+    std::fs::File::create(&huge)
+        .and_then(|f| f.set_len(flexpool_files::MAX_SCENARIO_BYTES + 1))
+        .unwrap();
+    let out = flexpool().arg("backtest").arg(&huge).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("larger than 16777216 bytes"), "{err}");
+    // A gap skips the days a model cannot forecast, and says how many.
+    let gap = file(
+        "gap.csv",
+        day_ahead
+            .lines()
+            .filter(|l| {
+                !("2025-12-01T23:00:00Z".."2025-12-02T23:00:00Z").contains(&&l[..l.len().min(20)])
+            })
+            .map(|l| format!("{l}\n"))
+            .collect(),
+    );
+    let out = flexpool()
+        .arg("backtest")
+        .arg(&gap)
+        .args(["--days", "6", "--model", "naive-day"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.contains("1 day(s) skipped"), "{text}");
+    // An instant no calendar holds is a problem of its line, never a panic.
+    let far = file(
+        "far.csv",
+        "start_utc,price_eur_mwh\n9999-12-31T23:00:00-05:00,1\n".to_owned(),
+    );
+    let out = flexpool().arg("backtest").arg(&far).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    // Too short a file says what it needs.
+    let short = file("short.csv", price_csv(20, 15));
+    let out = flexpool().arg("backtest").arg(&short).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("learn from 28"));
 }
 
 // ── 044: forecast ──────────────────────────────────────────────────────────────────────────
@@ -369,7 +552,8 @@ fn sr_007_the_energybench_entry_refuses_another_binary() {
         eprintln!("skipped: no bash or sha256sum");
         return;
     }
-    // A release archive whose `flexpool` only says so, on a pretended x86-64 Linux.
+    // A release archive whose `flexpool` only says so, on a pretended x86-64 Linux whose `curl`
+    // hands out `$ARCHIVE` instead of downloading.
     let version = script
         .lines()
         .find_map(|l| l.strip_prefix("VERSION="))
@@ -380,6 +564,10 @@ fn sr_007_the_energybench_entry_refuses_another_binary() {
     for (file, body) in [
         (format!("{name}/flexpool"), "#!/bin/sh\necho installed\n"),
         ("shim/uname".to_owned(), "#!/bin/sh\necho x86_64\n"),
+        (
+            "shim/curl".to_owned(),
+            "#!/bin/sh\nwhile [ \"$1\" != -o ]; do shift; done\ncp \"$ARCHIVE\" \"$2\"\n",
+        ),
     ] {
         std::fs::write(at(&file), body).unwrap();
         std::fs::set_permissions(at(&file), std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -402,7 +590,7 @@ fn sr_007_the_energybench_entry_refuses_another_binary() {
     };
     let install = |archive: &str| {
         sh(&format!(
-            "PATH=\"$PWD/shim:$PATH\" bash install.sh {archive}"
+            "ARCHIVE={archive} PATH=\"$PWD/shim:$PATH\" bash install.sh env/bin"
         ))
     };
 
@@ -417,9 +605,9 @@ fn sr_007_the_energybench_entry_refuses_another_binary() {
     std::fs::write(at("b.tar.gz"), bytes).unwrap();
     let (ok, text) = install("b.tar.gz");
     assert!(!ok && text.contains("not the pinned one"), "{text}");
-    assert!(!at("bin").exists(), "nothing installed");
+    assert!(!at("env").exists(), "nothing installed");
 
     let (ok, text) = install("a.tar.gz");
     assert!(ok && text.contains("installed"), "{text}");
-    assert!(at("bin/flexpool").exists());
+    assert!(at("env/bin/flexpool").exists());
 }

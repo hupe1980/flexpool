@@ -4,8 +4,8 @@
 //! name = "demo"
 //! day  = "2025-10-02"
 //! [market]
-//! source = "synthetic"   # or "file"
-//! seed   = 7
+//! source = "synthetic"   # or "file", with file = "da.csv" and, where you have them,
+//! seed   = 7             # ida1 = "ida1.csv", ida2 = "ida2.csv", ida3 = "ida3.csv"
 //! [clock]
 //! start = "2025-10-01T10:00:00+02:00"   # optional; default 10:00 Berlin on the day before
 //! [[fault]]                               # optional, any number: disturb one asset
@@ -37,6 +37,8 @@ use serde::Deserialize;
 use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
 
+use crate::import::Auction;
+
 /// Where the scenario's market data comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MarketSource {
@@ -53,9 +55,11 @@ pub enum MarketSource {
     File {
         /// Path as written in the scenario.
         path: PathBuf,
-        /// The auction taken from an A44 document: 1 the SDAC coupling, 2 the second auction
-        /// (EXAA for DE-LU and AT). Never merged.
-        sequence: u32,
+        /// The day-ahead auction taken from an A44 document: the SDAC coupling or EXAA.
+        auction: Auction,
+        /// The files of the intraday auctions, if any: a day such a file does not hold is an
+        /// auction that was cancelled.
+        ida: [Option<PathBuf>; 3],
     },
 }
 
@@ -166,7 +170,10 @@ struct RawMarket {
     seed: Option<u64>,
     file: Option<String>,
     history_days: Option<i64>,
-    sequence: Option<i64>,
+    auction: Option<String>,
+    ida1: Option<String>,
+    ida2: Option<String>,
+    ida3: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -182,7 +189,16 @@ const KNOWN: &[(&str, &[&str])] = &[
     ),
     (
         "market",
-        &["source", "seed", "file", "history_days", "sequence"],
+        &[
+            "source",
+            "seed",
+            "file",
+            "history_days",
+            "auction",
+            "ida1",
+            "ida2",
+            "ida3",
+        ],
     ),
     ("clock", &["start", "end"]),
     (
@@ -391,15 +407,20 @@ fn dso(raw: RawDso, quarters: u16, problems: &mut Vec<ScenarioProblem>) -> Optio
     })
 }
 
-/// The data file a scenario names, read best-effort so its problems can be reported even when
-/// other fields are invalid.
+/// The data files a scenario names with their keys, read best-effort so their problems can be
+/// reported even when other fields are invalid: the day-ahead's, then the intraday auctions'.
 #[must_use]
-pub fn data_file(text: &str) -> Option<PathBuf> {
-    let table: toml::Table = text.parse().ok()?;
-    let market = table.get("market")?.as_table()?;
-    (market.get("source")?.as_str()? == "file")
-        .then(|| market.get("file")?.as_str().map(PathBuf::from))?
+pub fn data_files(text: &str) -> [Option<PathBuf>; 4] {
+    let market = text
+        .parse::<toml::Table>()
+        .ok()
+        .and_then(|t| t.get("market")?.as_table().cloned())
+        .filter(|m| m.get("source").and_then(toml::Value::as_str) == Some("file"));
+    DATA_KEYS.map(|key| market.as_ref()?.get(key)?.as_str().map(PathBuf::from))
 }
+
+/// The keys of `[market]` that name a data file, in the order of [`data_files`].
+pub const DATA_KEYS: [&str; 4] = ["file", "ida1", "ida2", "ida3"];
 
 fn problem(location: &str, message: impl Into<String>) -> ScenarioProblem {
     ScenarioProblem {
@@ -409,9 +430,12 @@ fn problem(location: &str, message: impl Into<String>) -> ScenarioProblem {
 }
 
 fn instant(location: &str, s: &str, problems: &mut Vec<ScenarioProblem>) -> Option<OffsetDateTime> {
-    match OffsetDateTime::parse(s, &Rfc3339) {
-        Ok(t) => Some(t.to_offset(time::UtcOffset::UTC)),
-        Err(_) => {
+    let utc = OffsetDateTime::parse(s, &Rfc3339)
+        .ok()
+        .and_then(|t| t.checked_to_offset(time::UtcOffset::UTC));
+    match utc {
+        Some(t) => Some(t),
+        None => {
             problems.push(problem(
                 location,
                 format!("{s:?} is not an RFC 3339 instant like 2025-10-01T10:00:00+02:00"),
@@ -486,97 +510,105 @@ impl Scenario {
                 ));
                 None
             }
-            Some(m) => match (m.source.as_deref(), m.seed, m.file) {
-                (Some("synthetic"), _, _) if m.sequence.is_some() => {
-                    problems.push(problem(
-                        "market.sequence",
-                        "applies to an ENTSO-E A44 file (source = \"file\", file = \"….xml\") only",
+            Some(m) => {
+                let ida = [m.ida1, m.ida2, m.ida3].map(|p| p.map(PathBuf::from));
+                match (m.source.as_deref(), m.seed, m.file) {
+                    (Some("synthetic"), _, _)
+                        if m.auction.is_some() || ida.iter().any(Option::is_some) =>
+                    {
+                        problems.push(problem(
+                        if m.auction.is_some() {
+                            "market.auction"
+                        } else {
+                            "market"
+                        },
+                        "auction, ida1, ida2 and ida3 apply to source = \"file\" only; a synthetic day has every auction",
                     ));
-                    None
-                }
-                (Some("synthetic"), Some(seed), None) => match m.history_days {
-                    None => Some(MarketSource::Synthetic {
-                        seed,
-                        history_days: DEFAULT_HISTORY_DAYS,
-                    }),
-                    Some(d) => match u16::try_from(d).ok().filter(|d| *d <= MAX_HISTORY_DAYS) {
-                        Some(history_days) => Some(MarketSource::Synthetic { seed, history_days }),
-                        None => {
-                            problems.push(problem(
-                                "market.history_days",
-                                format!("{d} must be 0–{MAX_HISTORY_DAYS}"),
-                            ));
-                            None
-                        }
-                    },
-                },
-                (Some("synthetic"), None, None) => {
-                    problems.push(problem(
-                        "market.seed",
-                        "required for source = \"synthetic\"",
-                    ));
-                    None
-                }
-                (Some("file"), None, Some(_)) if m.history_days.is_some() => {
-                    problems.push(problem(
-                        "market.history_days",
-                        "applies to source = \"synthetic\" only; a file's history is the days it holds before the replayed one",
-                    ));
-                    None
-                }
-                (Some("file"), None, Some(file)) => {
-                    let a44 = std::path::Path::new(&file)
-                        .extension()
-                        .is_some_and(|e| e.eq_ignore_ascii_case("xml"));
-                    match m.sequence {
-                        None => Some(MarketSource::File {
-                            path: PathBuf::from(file),
-                            sequence: crate::import::SDAC,
+                        None
+                    }
+                    (Some("synthetic"), Some(seed), None) => match m.history_days {
+                        None => Some(MarketSource::Synthetic {
+                            seed,
+                            history_days: DEFAULT_HISTORY_DAYS,
                         }),
-                        Some(_) if !a44 => {
-                            problems.push(problem(
-                                "market.sequence",
-                                "applies to an ENTSO-E A44 file (.xml) only; a CSV holds one series",
-                            ));
-                            None
-                        }
-                        Some(n) => match u32::try_from(n).ok().filter(|n| *n >= 1) {
-                            Some(sequence) => Some(MarketSource::File {
-                                path: PathBuf::from(file),
-                                sequence,
-                            }),
+                        Some(d) => match u16::try_from(d).ok().filter(|d| *d <= MAX_HISTORY_DAYS) {
+                            Some(history_days) => {
+                                Some(MarketSource::Synthetic { seed, history_days })
+                            }
                             None => {
                                 problems.push(problem(
-                                    "market.sequence",
-                                    format!("{n} must be 1 (SDAC, the default) or 2 (the second auction, EXAA)"),
+                                    "market.history_days",
+                                    format!("{d} must be 0–{MAX_HISTORY_DAYS}"),
                                 ));
                                 None
                             }
                         },
+                    },
+                    (Some("synthetic"), None, None) => {
+                        problems.push(problem(
+                            "market.seed",
+                            "required for source = \"synthetic\"",
+                        ));
+                        None
+                    }
+                    (Some("file"), None, Some(_)) if m.history_days.is_some() => {
+                        problems.push(problem(
+                        "market.history_days",
+                        "applies to source = \"synthetic\" only; a file's history is the days it holds before the replayed one",
+                    ));
+                        None
+                    }
+                    (Some("file"), None, Some(file)) => {
+                        let a44 = std::path::Path::new(&file)
+                            .extension()
+                            .is_some_and(|e| e.eq_ignore_ascii_case("xml"));
+                        let auction = match m.auction.as_deref().map(str::parse) {
+                            None => Some(Auction::Sdac),
+                            Some(_) if !a44 => {
+                                problems.push(problem(
+                                "market.auction",
+                                "applies to an ENTSO-E A44 file (.xml) only; a CSV holds one auction",
+                            ));
+                                None
+                            }
+                            Some(Ok(a @ (Auction::Sdac | Auction::Exaa))) => Some(a),
+                            Some(_) => {
+                                problems.push(problem(
+                                    "market.auction",
+                                    "must be \"sdac\" (the default) or \"exaa\"",
+                                ));
+                                None
+                            }
+                        };
+                        auction.map(|auction| MarketSource::File {
+                            path: PathBuf::from(file),
+                            auction,
+                            ida,
+                        })
+                    }
+                    (Some("file"), None, None) => {
+                        problems.push(problem("market.file", "required for source = \"file\""));
+                        None
+                    }
+                    (Some(s @ ("synthetic" | "file")), _, _) => {
+                        problems.push(problem(
+                            "market",
+                            format!(
+                                "source = {s:?} takes {} only",
+                                if s == "file" { "file" } else { "seed" }
+                            ),
+                        ));
+                        None
+                    }
+                    (other, _, _) => {
+                        problems.push(problem(
+                            "market.source",
+                            format!("{other:?} must be \"synthetic\" or \"file\""),
+                        ));
+                        None
                     }
                 }
-                (Some("file"), None, None) => {
-                    problems.push(problem("market.file", "required for source = \"file\""));
-                    None
-                }
-                (Some(s @ ("synthetic" | "file")), _, _) => {
-                    problems.push(problem(
-                        "market",
-                        format!(
-                            "source = {s:?} takes {} only",
-                            if s == "file" { "file" } else { "seed" }
-                        ),
-                    ));
-                    None
-                }
-                (other, _, _) => {
-                    problems.push(problem(
-                        "market.source",
-                        format!("{other:?} must be \"synthetic\" or \"file\""),
-                    ));
-                    None
-                }
-            },
+            }
         };
         let clock = raw.clock.unwrap_or(RawClock {
             start: None,

@@ -1,4 +1,4 @@
-// The pre-trade checks as the server computed them: one list for the day-ahead, IDA1 and balancing release.
+// The pre-trade checks as the server computed them: one list for the day-ahead, intraday and balancing releases.
 import type { CheckView } from "../data/schema.ts";
 import { amount, euros } from "../format/number.ts";
 import type { Catalogue } from "../i18n/index.ts";
@@ -25,13 +25,13 @@ export function checkText(t: Catalogue, c: CheckView, loc: string): string {
   }
 }
 
-export type Auction = "da" | "ida1" | "balancing";
+export type Auction = "da" | "ida" | "balancing";
 
-/** The label of a check; IDA1 names the two checks that measure the position after it. */
+/** The label of a check; an intraday auction names the two that measure the position after it. */
 export function checkLabel(t: Catalogue, id: string, auction: Auction): string {
   if (auction === "balancing" && id === "units") return t["bal.check.units"];
-  if (auction === "ida1" && id === "order-size") return t["ida.check.order-size"];
-  if (auction === "ida1" && id === "day-buy") return t["ida.check.day-buy"];
+  if (auction === "ida" && id === "order-size") return t["ida.check.order-size"];
+  if (auction === "ida" && id === "day-buy") return t["ida.check.day-buy"];
   return t[`book.check.${id}` as "book.check.gate"] ?? id;
 }
 

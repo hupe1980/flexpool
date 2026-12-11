@@ -8,6 +8,7 @@
 //! [`flexpool_core::quantize()`].
 
 mod change;
+mod intraday;
 mod lp;
 mod orders;
 mod reserve;
@@ -16,10 +17,11 @@ mod scenarios;
 use serde::Serialize;
 use time::OffsetDateTime;
 
-pub use change::{Change, execute_change, rebalance};
+pub use change::{Change, Session, execute_change, rebalance};
+pub use intraday::{Auction, DayTrack, Terms, Traded, apply, track};
 pub use lp::{
     AFRR_NEG, AFRR_POS, CVAR_ALPHA, FCR, Reserve, ReserveKind, SOC_MAX, SOC_MIN, SOC_START,
-    Schedule, Solved, Storage, check_reserve, solve, solve_with,
+    Schedule, Solved, Storage, solve, solve_from, solve_with,
 };
 pub use orders::{Fill, Market, Order, Side, execute, orders};
 pub use reserve::{Bid, Capacity, Offer, Proposal, Tender, pay_as_bid, propose};

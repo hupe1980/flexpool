@@ -1,9 +1,9 @@
 # ⚡ flexpool
 
 **An open-source virtual power plant for aggregators.** flexpool pools batteries, homes and
-depots, plans them against day-ahead prices, offers their flexibility to grid operators and
-proves what was delivered. Every number is exact, every decision has a reason, and every step
-can be replayed.
+depots, plans them for the day-ahead and intraday auctions, offers their flexibility to grid
+operators and proves what was delivered. Every number is exact, every decision has a reason, and
+every step can be replayed.
 
 The services (`flexpoold`, `flexrtd`) are the reference implementation: run them as they are, or
 build your own on the published crates ([`flexpool-service`](crates/flexpool-service),
@@ -37,7 +37,8 @@ open http://localhost:8380            # 🖥️ the operator desk
 open http://localhost:8390            # ⏱️ the real-time core (node 1 of 3; :8391, :8392), waiting for its first plan
 ```
 
-The demo replays a market day on a test clock, with 400 assets in two pools. Some of the API:
+The demo replays a market day on a test clock, with 400 assets in two pools. To build nothing, run the
+[published image](https://hupe1980.github.io/flexpool/getting-started/#container-images). Some of the API:
 
 ```sh
 curl -s localhost:8380/api/v1/portfolio                       # pools, assets, MW and MWh
@@ -64,8 +65,8 @@ nothing reaches a market until a person releases it. In German and English, ligh
 
 | | |
 |---|---|
-| <a href="site/static/img/desk-book.en.webp"><img width="420" src="site/static/img/desk-book.en.webp" alt="The Book view during delivery: 76 released orders with their digest, positions per pool, and a battery trip in Pool Nord with buy proposals for the next hour."></a> | <a href="site/static/img/desk-timeline.en.webp"><img width="420" src="site/static/img/desk-timeline.en.webp" alt="The Timeline view: the day's prices inside the forecast's fan of central intervals, the gates as markers, and below it Pool Nord's planned position and state of charge."></a> |
-| 📒 **Book and delivery:** the release with its digest, positions after the auction, the Fahrplan against measured power | 📈 **Timeline:** prices, the forecast fan and a pool's planned position on one axis |
+| <a href="site/static/img/desk-book.en.webp"><img width="420" src="site/static/img/desk-book.en.webp" alt="The Book view during delivery: the three intraday auctions released, each pool's position per auction, and a battery trip in Pool Nord with buy proposals for the next hour."></a> | <a href="site/static/img/desk-timeline.en.webp"><img width="420" src="site/static/img/desk-timeline.en.webp" alt="The Timeline view: the day's prices inside the forecast's fan of central intervals, the gates as markers, and below it Pool Nord's planned position and state of charge."></a> |
+| 📒 **Book and delivery:** the release with its digest, positions after the auctions, the Fahrplan against measured power | 📈 **Timeline:** prices, the forecast fan and a pool's planned position on one axis |
 | <a href="site/static/img/desk-flex.en.webp"><img width="420" src="site/static/img/desk-flex.en.webp" alt="The Flexibility view: a grid operator's request, the offered 0.28 MW against the requested band, the offer sent and ordered, and the settlement disputed at ISP 72."></a> | <a href="site/static/img/desk-overview.en.webp"><img width="420" src="site/static/img/desk-overview.en.webp" alt="The Overview: the open alarm, the connection, the sandbox scenario, the next gate and the portfolio's feed-in and stored energy."></a> |
 | 🤝 **Flexibility:** a grid operator's request answered, sent by a person, the settlement recomputed | 🧭 **Overview:** what matters now, readable in five seconds |
 
@@ -81,11 +82,11 @@ nothing reaches a market until a person releases it. In German and English, ligh
 | 📒 | **Book** | Pre-trade checks, a release a person makes, a kill switch, positions and the Fahrplan nomination for mako |
 | 🔋 | **Balancing reserve** | FCR and aFRR capacity bids chosen in the same storage model as the energy, priced from their opportunity cost, secured N-1, released by a person and kept free in every later plan |
 | 🎯 | **Prequalification** | The TSO's operating test for FCR and aFRR rehearsed on the sandbox and judged by the PQ conditions; evidence per technical unit recomputed from the journal; the portfolio against the KRITIS thresholds |
-| 🔁 | **IDA1** | After the day-ahead results, the plan re-solved against them: per pool the change worth trading in the first intraday auction, checked on the position after it, released by a person and recomputable |
+| 🔁 | **Intraday auctions** | IDA1, IDA2 and IDA3: after each result the plan re-solved against it, per pool only the change worth trading, released by a person and recomputable, with what each auction [earned against what it promised](https://hupe1980.github.io/flexpool/book/#expected-and-earned) |
 | ⏱️ | **Real-time reserve** | `flexrtd`, a second service, follows the TSO's aFRR setpoint each second from a signed plan, ramps to 0 when it goes missing, keeps delivering without the planner, fails over in seconds and keeps the 1-second PQ archive (sandbox only) |
 | ⚡ | **Delivery** | The Fahrplan against measured power, the running quarter projected, and what to trade back |
 | 💬 | **Explanations** | *Why?* on every order from its facts, *What if …* for risk, reserve, order limit and cycle cost on the real timeline, and *Recompute* for any release from its journal record |
-| 🧪 | **Sandbox** | A market day replayed on a test clock, synthetic or from ENTSO-E day-ahead prices (SDAC or EXAA), with faults to rehearse |
+| 🧪 | **Sandbox** | A market day replayed on a test clock, synthetic or from ENTSO-E prices (SDAC or EXAA, IDA1 to IDA3), with faults to rehearse |
 | 🛡️ | **Trading controls** | Every control between plan and market with its values now, gaps first, fingerprinted into each release and downloadable as REMIT Art. 5a documentation |
 | 🤝 | **Flexibility market** | UFTP 3.1 requests become offers built from the units behind a congestion point, delivered exactly as recorded across restarts; every settlement is recomputed before it is accepted |
 | 🔌 | **Interfaces** | REST with OpenAPI 3.1, CloudEvents with published schemas, Standard Webhooks, read-only MCP tools, W3C Trace Context, OpenTelemetry traces over OTLP |
@@ -99,8 +100,8 @@ nothing reaches a market until a person releases it. In German and English, ligh
 | [flexpool-portfolio](crates/flexpool-portfolio) | Parse, check, query and summarise the portfolio |
 | [flexpool-telemetry](crates/flexpool-telemetry) | Measurement quality, the live store, quarter-hour means, the sandbox simulator |
 | [flexpool-alarms](crates/flexpool-alarms) | The alarm engine, the hash-chained journal (flexpool's system of record, outbox obligations included), handover and KPIs |
-| [flexpool-forecast](crates/flexpool-forecast) | Probabilistic day-ahead forecasts and their scoring |
-| [flexpool-plan](crates/flexpool-plan) | Scenarios, the storage optimiser with CVaR, water values, orders |
+| [flexpool-forecast](crates/flexpool-forecast) | Probabilistic price forecasts, day-ahead and intraday, and their scoring |
+| [flexpool-plan](crates/flexpool-plan) | Scenarios, the storage optimiser with CVaR, water values, orders, the intraday re-plan |
 | [flexpool-rt](crates/flexpool-rt) | The real-time core's logic: the plan and its checks, the controller, the corridor, the signed report |
 | [flexpool-pq](crates/flexpool-pq) | The TSO's operating test: programme, simulated response and verdict by the PQ conditions |
 | [flexpool-rules](crates/flexpool-rules) | Dated market and alarm rules, each citing its source ([`rules/`](rules)) |

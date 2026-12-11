@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, reason = "tests fail loudly")]
 
-use flexpool_rules::{RuleBook, SourceStatus};
+use flexpool_rules::{Ida, RuleBook, SourceStatus};
 use time::macros::{date, datetime};
 
 const SOURCES: &str = r#"
@@ -267,14 +267,48 @@ status = "checked"
     assert!(problems(rate).contains("window_secs"));
 }
 
-/// 030: IDA1 results 20 minutes after its gate; the SIDC price range, not the day-ahead's.
+/// 045: three intraday auctions, results 20 minutes after each gate, IDA3 from noon on the delivery
+/// day; the SIDC price range, not the day-ahead's.
 #[test]
-fn ida1_publication_and_price_range() {
+fn intraday_auctions_and_their_price_range() {
     let book = RuleBook::bundled().unwrap();
     let day = date!(2026 - 01 - 15);
-    let (gate, _) = book.gate("ida1.gate", day).unwrap();
-    let (published, _) = book.gate("ida1.publication", day).unwrap();
-    assert_eq!(published - gate, time::Duration::minutes(20));
+    let midnight = datetime!(2026-01-15 00:00 +01:00);
+    for (auction, gate, from) in [
+        (Ida::First, datetime!(2026-01-14 15:00 +01:00), midnight),
+        (Ida::Second, datetime!(2026-01-14 22:00 +01:00), midnight),
+        (
+            Ida::Third,
+            datetime!(2026-01-15 10:00 +01:00),
+            datetime!(2026-01-15 12:00 +01:00),
+        ),
+    ] {
+        let times = book.ida(auction, day).unwrap();
+        assert_eq!((times.gate, times.from), (gate, from));
+        assert_eq!(times.results - times.gate, time::Duration::minutes(20));
+        assert!(times.decided < times.gate);
+        assert_eq!(Ida::parse(auction.name()), Some(auction));
+    }
+    for (results, delivery) in [
+        ("ida1.publication", "ida1.delivery"),
+        ("ida2.publication", "ida2.delivery"),
+        ("ida3.publication", "ida3.delivery"),
+    ] {
+        let at = |rule| book.gate(rule, day).unwrap();
+        assert!(at(results).0 < at(delivery).0, "{results}");
+        assert_ne!(at(results).1.source, "", "{results}");
+    }
+    // 045-intraday-auctions/SR-002: noon is local, also on the days the clocks change.
+    for (day, noon) in [
+        (date!(2026 - 03 - 29), datetime!(2026-03-29 12:00 +02:00)),
+        (date!(2026 - 10 - 25), datetime!(2026-10-25 12:00 +01:00)),
+    ] {
+        assert_eq!(book.ida(Ida::Third, day).unwrap().from, noon);
+    }
+    // Before the auctions began there is no rule, and the error names it.
+    let missing = book.ida(Ida::Second, date!(2024 - 01 - 15)).unwrap_err();
+    assert!(missing.to_string().contains("ida2"), "{missing}");
+    assert_eq!(Ida::parse("ida4"), None);
     let (lo, hi, _) = book.price_limits("ida.price-limits", day).unwrap();
     assert_eq!(
         (lo.to_string(), hi.to_string()),

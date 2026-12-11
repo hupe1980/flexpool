@@ -119,6 +119,29 @@ impl Reserve {
     pub fn blocks(&self) -> usize {
         self.block.last().map_or(0, |b| b + 1)
     }
+
+    /// The same reserve over the units from `first` on.
+    #[must_use]
+    pub fn after(&self, first: usize) -> Self {
+        let skip = self.block.get(first).copied().unwrap_or(0);
+        let tail = |v: &[[f64; 3]]| v.get(skip..).unwrap_or_default().to_vec();
+        Self {
+            block: self.block.iter().skip(first).map(|b| b - skip).collect(),
+            endurance_h: self.endurance_h,
+            kind: match &self.kind {
+                ReserveKind::Hold(held) => ReserveKind::Hold(tail(held)),
+                ReserveKind::Choose {
+                    value,
+                    cap,
+                    direction,
+                } => ReserveKind::Choose {
+                    value: tail(value),
+                    cap: *cap,
+                    direction: *direction,
+                },
+            },
+        }
+    }
 }
 
 /// A solved schedule with its reserve.
@@ -155,9 +178,32 @@ pub fn solve(
 ///
 /// # Errors
 /// As [`solve`]; [`PlanError::Limits`] if the reserve's blocks do not match the units.
-#[expect(clippy::too_many_lines, reason = "one problem, built in one place")]
 pub fn solve_with(
     storage: &Storage,
+    scenarios: &[Vec<f64>],
+    hours: f64,
+    beta: f64,
+    reserve: Option<&Reserve>,
+) -> Result<Solved, PlanError> {
+    solve_from(
+        storage,
+        storage.start_mwh(),
+        scenarios,
+        hours,
+        beta,
+        reserve,
+    )
+}
+
+/// [`solve_with`] from `start` MWh in store instead of the day's start: what is left of a day.
+/// The day still ends at or above [`Storage::start_mwh`].
+///
+/// # Errors
+/// As [`solve_with`].
+#[expect(clippy::too_many_lines, reason = "one problem, built in one place")]
+pub fn solve_from(
+    storage: &Storage,
+    start: f64,
     scenarios: &[Vec<f64>],
     hours: f64,
     beta: f64,
@@ -168,6 +214,7 @@ pub fn solve_with(
     if t_len == 0 || s_len == 0 {
         return Err(PlanError::Solver("no scenarios".to_owned()));
     }
+    let mut start = start;
     if let Some(r) = reserve {
         let held = match &r.kind {
             ReserveKind::Hold(h) => Some(h.len()),
@@ -181,6 +228,21 @@ pub fn solve_with(
             return Err(PlanError::Limits(
                 "the reserve's blocks do not match the units".to_owned(),
             ));
+        }
+        // What is left of a day starts where the day stands. Say so where that cannot carry the
+        // reserve, rather than report a problem without a solution.
+        if let ReserveKind::Hold(held) = &r.kind {
+            let (low, high) = window(storage, r.endurance_h, &held[0]);
+            let slack = 1e-3 * storage.energy_mwh.max(1.0);
+            if start < low - slack || start > high + slack {
+                return Err(PlanError::Limits(format!(
+                    "{start:.1} MWh in store cannot carry the reserve held: it needs {low:.1} to \
+                     {high:.1} MWh"
+                )));
+            }
+            // Within the slack, left by orders rounded to the market's step, it counts as on the
+            // edge: the programme's own rows have none.
+            start = start.max(low).min(high);
         }
     }
     let risky = beta > 0.0;
@@ -245,7 +307,7 @@ pub fn solve_with(
         }
         put(row, c + t, -eta_c * hours);
         put(row, d + t, hours / eta_d);
-        b.push(if t == 0 { storage.start_mwh() } else { 0.0 });
+        b.push(if t == 0 { start } else { 0.0 });
         row += 1;
     }
     if risky {
@@ -339,8 +401,8 @@ pub fn solve_with(
                     put(row + 1, e + t - 1, 1.0);
                     b.push(hi);
                 } else {
-                    b.push(storage.start_mwh() - lo);
-                    b.push(hi - storage.start_mwh());
+                    b.push(start - lo);
+                    b.push(hi - start);
                 }
                 put(row, f, up_f);
                 put(row, pos, up_p);
@@ -410,6 +472,7 @@ pub fn solve_with(
     let tol = tolerance(storage);
     let schedule = rounded(
         storage,
+        start,
         hours,
         &sol.x[c..c + t_len],
         &sol.x[d..d + t_len],
@@ -431,7 +494,7 @@ pub fn solve_with(
             .collect()
     };
     if let Some(r) = reserve {
-        check_reserve(storage, &schedule, r, &held, tol)?;
+        check_reserve(storage, start, &schedule, r, &held, tol)?;
     }
     Ok(Solved {
         schedule,
@@ -462,6 +525,7 @@ fn drift(storage: &Storage, hours: f64, units: usize) -> f64 {
 /// dropped noise explain is refused.
 fn rounded(
     storage: &Storage,
+    start: f64,
     hours: f64,
     charge: &[f64],
     discharge: &[f64],
@@ -497,7 +561,7 @@ fn rounded(
         soc: Vec::with_capacity(units),
         water_value,
     };
-    let mut level = storage.start_mwh();
+    let mut level = start;
     for (c, d) in charge.iter().zip(discharge) {
         let (mut c, mut d) = (flow(*c, "charge")?, flow(*d, "discharge")?);
         if c + d > power + tol {
@@ -523,25 +587,32 @@ fn rounded(
     Ok(schedule)
 }
 
-/// Whether `schedule` keeps `held` (MW per block and product) as [`solve_with`] promises — the check
-/// every schedule passes before it is used: no plan leaves the solver unchecked.
-///
-/// # Errors
-/// [`PlanError::Limits`] naming the first unit that does not.
-pub fn check_reserve(
+/// The energy in store that can deliver `held` MW per product for its endurance, MWh: (low, high).
+fn window(storage: &Storage, endurance_h: [f64; 3], held: &[f64; 3]) -> (f64, f64) {
+    let [tf, tp, tn] = endurance_h;
+    let up = (tf * held[FCR] + tp * held[AFRR_POS]) / storage.eta_discharge();
+    let down = (tf * held[FCR] + tn * held[AFRR_NEG]) * storage.eta_charge();
+    (
+        SOC_MIN * storage.energy_mwh + up,
+        SOC_MAX * storage.energy_mwh - down,
+    )
+}
+
+/// Whether `schedule`, from `start` MWh in store, keeps `held` (MW per block and product) as
+/// [`solve_with`] promises — the check every schedule passes before it is used: no plan leaves the
+/// solver unchecked.
+fn check_reserve(
     storage: &Storage,
+    start: f64,
     schedule: &Schedule,
     reserve: &Reserve,
     held: &[[f64; 3]],
     tol: f64,
 ) -> Result<(), PlanError> {
-    let (eta_c, eta_d) = (storage.eta_charge(), storage.eta_discharge());
-    let (lo, hi) = (SOC_MIN * storage.energy_mwh, SOC_MAX * storage.energy_mwh);
-    let [tf, tp, tn] = reserve.endurance_h;
     // Dropping the solver's noise moves the state of charge by at most about this much.
     let e_tol =
         tol + 1e-3 * storage.energy_mwh.max(1.0) + drift(storage, 0.25, schedule.charge.len());
-    let mut before = storage.start_mwh();
+    let mut before = start;
     for t in 0..schedule.charge.len() {
         let Some(h) = reserve.block.get(t).and_then(|b| held.get(*b)) else {
             return Err(PlanError::Limits(
@@ -549,8 +620,7 @@ pub fn check_reserve(
             ));
         };
         let net = schedule.discharge[t] - schedule.charge[t];
-        let up = (tf * h[FCR] + tp * h[AFRR_POS]) / eta_d;
-        let down = (tf * h[FCR] + tn * h[AFRR_NEG]) * eta_c;
+        let (low, high) = window(storage, reserve.endurance_h, h);
         let first = t == 0 || reserve.block[t - 1] != reserve.block[t];
         let ends = if first {
             vec![before, schedule.soc[t]]
@@ -559,9 +629,7 @@ pub fn check_reserve(
         };
         if net + h[FCR] + h[AFRR_POS] > storage.power_mw + tol
             || -net + h[FCR] + h[AFRR_NEG] > storage.power_mw + tol
-            || ends
-                .iter()
-                .any(|e| *e < lo + up - e_tol || *e > hi - down + e_tol)
+            || ends.iter().any(|e| *e < low - e_tol || *e > high + e_tol)
         {
             return Err(PlanError::Limits(format!(
                 "unit {t} does not keep the reserve {h:?}"
@@ -598,7 +666,15 @@ mod tests {
             charge.push(0.0);
             discharge.push(share * down);
         }
-        let s = rounded(&POOL, 0.25, &charge, &discharge, Vec::new()).expect("a plan");
+        let s = rounded(
+            &POOL,
+            POOL.start_mwh(),
+            0.25,
+            &charge,
+            &discharge,
+            Vec::new(),
+        )
+        .expect("a plan");
         let mut level = POOL.start_mwh();
         for ((c, d), soc) in s.charge.iter().zip(&s.discharge).zip(&s.soc) {
             level += 0.25 * (POOL.eta_charge() * c - d / POOL.eta_discharge());
@@ -609,7 +685,14 @@ mod tests {
         // Half a MWh past the window is no rounding: refused.
         discharge[93] += 2.0;
         assert!(matches!(
-            rounded(&POOL, 0.25, &charge, &discharge, Vec::new()),
+            rounded(
+                &POOL,
+                POOL.start_mwh(),
+                0.25,
+                &charge,
+                &discharge,
+                Vec::new()
+            ),
             Err(PlanError::Limits(_))
         ));
     }

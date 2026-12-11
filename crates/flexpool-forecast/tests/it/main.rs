@@ -4,7 +4,7 @@
 use flexpool_core::BusinessDay;
 use flexpool_forecast::{
     Board, ENSEMBLE, Forecast, Interval, LEVELS, MEDIAN, Model, Models, NoForecast, REFERENCE,
-    RIDGE, Submitted, error_lag1,
+    RIDGE, error_lag1, submitted,
 };
 use flexpool_rules::RuleBook;
 use flexpool_sim::{Replay, Scenario, View};
@@ -21,7 +21,7 @@ fn replay_with(day: &str, history_days: u16) -> Replay {
     Replay::new(
         Scenario::parse(&text).unwrap(),
         RuleBook::bundled().unwrap(),
-        None,
+        &flexpool_sim::Files::default(),
     )
     .unwrap()
 }
@@ -94,7 +94,7 @@ fn without_history_there_is_no_guess() {
     let r = Replay::new(
         Scenario::parse(text).unwrap(),
         RuleBook::bundled().unwrap(),
-        None,
+        &flexpool_sim::Files::default(),
     )
     .unwrap();
     let d = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
@@ -145,27 +145,25 @@ fn the_ridge_crosses_daylight_saving() {
 /// 044 US1: prices that never move are forecast as they are, without a spread.
 #[test]
 fn constant_prices_are_forecast_exactly() {
-    use flexpool_forecast::probcast::{Day, Forecaster, Levels, Series, jiff};
+    use flexpool_forecast::probcast::{Cutoff, Day, Forecaster, Levels, Series, jiff};
     let day = Day::berlin(jiff::civil::date(2026, 6, 30)).unwrap();
     let mut first = day.clone();
     for _ in 0..28 {
         first = first.previous().unwrap();
     }
     let values = vec![42.0; 28 * 96];
-    let history = Series::new(first.start(), 15, &values).unwrap();
-    let q = flexpool_forecast::Ridge
-        .forecast(history, &day, &Levels::deciles())
-        .unwrap();
+    let levels = Levels::deciles();
+    let ridge = |values: &[f64]| {
+        let history = Series::new(first.start(), 15, values).unwrap();
+        let task = Cutoff::Prices(11, 30).task(history, &day, &levels);
+        flexpool_forecast::Ridge.forecast(&task.unwrap())
+    };
+    let q = ridge(&values).unwrap();
     assert!(q.values().iter().all(|v| (v - 42.0).abs() < 1e-9));
     // One unknown quarter hour yesterday, and there is no forecast rather than a guess.
     let mut gap = values;
     gap[27 * 96 + 40] = f64::NAN;
-    let history = Series::new(first.start(), 15, &gap).unwrap();
-    assert!(
-        flexpool_forecast::Ridge
-            .forecast(history, &day, &Levels::deciles())
-            .is_err()
-    );
+    assert!(ridge(&gap).is_err());
 }
 
 /// SC-001, SC-002, SC-003; 040 US1/AC1; 044 US3: over 14 days the climatology, the ridge and the
@@ -254,16 +252,8 @@ fn a_late_submission_is_never_scored() {
     .unwrap();
     let mut late = early.clone();
     late.issued_at = gate - time::Duration::minutes(10);
-    let on_time = Submitted {
-        name: "on-time".into(),
-        versions: vec![early],
-    };
-    let after = Submitted {
-        name: "late".into(),
-        versions: vec![late],
-    };
-    let submitted = [on_time, after];
-    let board = Board::compute(r.series(), &rules, now, 14, &Models::new(&submitted));
+    let models = [submitted("on-time", [&early]), submitted("late", [&late])];
+    let board = Board::compute(r.series(), &rules, now, 14, &Models::new(&models));
     let get = |m: &str| board.rows.iter().find(|x| x.model == m).unwrap();
     assert_eq!(get("on-time").scores.len(), 1);
     assert!(!get("on-time").builtin);
@@ -301,14 +291,11 @@ fn the_ensemble_is_the_median_of_its_members() {
         i.q = [1000.0; 9];
     }
     let with = |issued_at| {
-        let submitted = [Submitted {
-            name: "high".into(),
-            versions: vec![Forecast {
-                issued_at,
-                ..high.clone()
-            }],
-        }];
-        Models::new(&submitted)
+        let sent = Forecast {
+            issued_at,
+            ..high.clone()
+        };
+        Models::new(&[submitted("high", [&sent])])
             .forecast(ENSEMBLE, &view, &d, 15)
             .unwrap()
     };
@@ -317,6 +304,37 @@ fn the_ensemble_is_the_median_of_its_members() {
         with(view.instant() + time::Duration::seconds(1)).intervals,
         e.intervals
     );
+}
+
+/// Of a submitted model's versions the latest issued by the instant counts; of two stamped alike,
+/// the one sent last.
+#[test]
+fn the_latest_version_issued_in_time_counts() {
+    let r = replay("2025-10-02");
+    let d = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
+    let view = r.series().at(datetime!(2025-10-01 08:00 UTC));
+    let sent = |price: f64, minutes: i64| {
+        let mut f = one("blend", &view, &d, 15).unwrap();
+        f.issued_at = view.instant() + time::Duration::minutes(minutes);
+        f.intervals.iter_mut().for_each(|i| i.q = [price; 9]);
+        f
+    };
+    let versions = [sent(1.0, -60), sent(2.0, 0), sent(3.0, 0), sent(4.0, 1)];
+    let models = [submitted("v", &versions)];
+    let f = Models::new(&models).forecast("v", &view, &d, 15).unwrap();
+    assert!(f.intervals.iter().all(|i| i.q == [3.0; 9]));
+}
+
+/// Once tomorrow's prices are published, this afternoon's forecast of the day after uses them.
+#[test]
+fn published_prices_of_tomorrow_are_used_for_the_day_after() {
+    let r = replay("2025-10-02");
+    let d = BusinessDay::new(date!(2025 - 10 - 02)).unwrap();
+    let at = |t| one("naive-day", &r.series().at(t), &d, 15);
+    let morning = datetime!(2025-09-30 08:00 UTC);
+    let evening = datetime!(2025-09-30 18:00 UTC);
+    assert!(at(morning).is_err(), "yesterday's prices are not out yet");
+    assert!(at(evening).is_ok());
 }
 
 #[test]
@@ -336,4 +354,47 @@ fn a_forecast_with_decreasing_deciles_is_not_scored() {
     assert!(f(q).quantiles().is_ok());
     q[3] = 0.0;
     assert!(f(q).quantiles().is_err());
+}
+
+/// 045 US1, 045-intraday-auctions/SR-005: an intraday auction starts from the latest auction with
+/// results by the instant asked for: its median is that auction's price plus the usual move.
+#[test]
+fn an_intraday_forecast_starts_from_the_latest_auction() {
+    use flexpool_forecast::auction;
+    use flexpool_rules::Ida;
+    let r = replay("2025-11-20");
+    let rules = RuleBook::bundled().unwrap();
+    let d = *r.business_day();
+    let make = |auctions: &flexpool_sim::Auctions, a: Ida, at| auction(auctions, &rules, a, &d, at);
+    for (a, from, units) in [
+        (Ida::First, None, 96),
+        (Ida::Second, Some(Ida::First), 96),
+        (Ida::Third, Some(Ida::Second), 48),
+    ] {
+        let at = rules.ida(a, d.date()).unwrap().decided;
+        let f = make(r.auctions(), a, at).unwrap();
+        assert_eq!((f.from, f.forecast.intervals.len()), (from, units));
+        assert!((0.0..1.0).contains(&f.rho));
+        let reference = from.map_or(r.series(), |b| r.auctions().ida(b)).at(at);
+        let first = f.forecast.intervals[0].start;
+        assert_eq!(first, rules.ida(a, d.date()).unwrap().from);
+        let start = reference.range(first, d.end());
+        let spread = f.forecast.intervals[0].q[8] - f.forecast.intervals[0].q[0];
+        assert!(spread > 1.0, "{spread}");
+        for (i, o) in f.forecast.intervals.iter().zip(&start) {
+            let price: f64 = o.value.value().to_string().parse().unwrap();
+            assert!((i.q[MEDIAN] - price).abs() < 30.0);
+        }
+    }
+    // A second before IDA2's results IDA3 starts from IDA1, as it does when IDA2 was cancelled.
+    let at = datetime!(2025-11-19 22:20 +01:00);
+    let before = make(r.auctions(), Ida::Third, at - time::Duration::SECOND).unwrap();
+    assert_eq!(before.from, Some(Ida::First));
+    let mut cancelled = r.auctions().clone();
+    cancelled.intraday[1] = flexpool_sim::Series::new();
+    let f = make(&cancelled, Ida::Third, at).unwrap();
+    assert_eq!(f.from, Some(Ida::First));
+    // Nothing to start from before the day-ahead results.
+    let early = make(r.auctions(), Ida::First, datetime!(2025-11-19 12:00 +01:00)).unwrap_err();
+    assert_eq!(early, NoForecast::NotPublished(d.date()));
 }

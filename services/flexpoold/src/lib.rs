@@ -325,7 +325,7 @@ pub const DAEMON_SETTINGS: &[Setting] = &[
     },
     Setting {
         key: "plan.ida_min_gain_eur",
-        help: "The least expected gain per pool, EUR, for which the IDA1 re-plan trades (below it the pool keeps its day-ahead position)",
+        help: "The least expected gain per pool, EUR, for which the re-plan in an intraday auction trades (below it the pool keeps its position)",
         default: Some("50"),
         secret: false,
         kind: Kind::UInt {

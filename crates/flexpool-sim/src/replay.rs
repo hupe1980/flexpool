@@ -3,12 +3,13 @@
 use std::fmt::Write as _;
 
 use flexpool_core::{BusinessDay, EurPerMwh};
-use flexpool_rules::{Entry, RuleBook};
+use flexpool_rules::{Entry, Ida, RuleBook};
 use rust_decimal::Decimal;
 use time::OffsetDateTime;
 
+use crate::auctions::Auctions;
 use crate::clock::{Clock, Event, EventKind};
-use crate::import::{DayPrices, ImportProblem, PriceFile};
+use crate::import::{Auction, DayPrices, ImportProblem, PriceFile};
 use crate::scenario::{MAX_HISTORY_DAYS, MarketSource, Scenario};
 use crate::series::{Series, View};
 use crate::synthetic;
@@ -41,6 +42,37 @@ pub enum ReplayError {
     NoData,
 }
 
+/// The texts of the files a scenario names, as their caller read them.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Files<'a> {
+    /// `market.file`.
+    pub day_ahead: Option<&'a str>,
+    /// `market.ida1` to `market.ida3`.
+    pub intraday: [Option<&'a str>; 3],
+}
+
+/// Reads a price file by its extension: an A44 document (`.xml`) or the strict CSV.
+fn read(path: &std::path::Path, text: &str, auction: Auction) -> Result<PriceFile, ReplayError> {
+    let a44 = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("xml"));
+    let file = if a44 {
+        PriceFile::a44(text, auction)
+    } else {
+        PriceFile::csv(text)
+    };
+    file.map_err(|ps| {
+        ReplayError::Data(
+            ps.into_iter()
+                .map(|p| ImportProblem {
+                    message: format!("{}: {}", path.display(), p.message),
+                    ..p
+                })
+                .collect(),
+        )
+    })
+}
+
 /// The day-ahead result as known at an instant.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct DayAhead<'a> {
@@ -63,9 +95,9 @@ pub struct Replay {
     scenario: Scenario,
     rules: RuleBook,
     clock: Clock,
-    prices: Series,
-    /// The first intraday auction's results (IDA1), synthetic scenarios only (030).
-    ida1: Series,
+    prices: Auctions,
+    /// The intraday auctions the scenario has at all, held on the day or cancelled.
+    offered: [bool; 3],
     /// The balancing capacity clearing prices per 4-hour block, FCR, aFRR⁺, aFRR⁻ (031).
     capacity: [Series; 3],
     /// Earlier days with prices, unbroken up to the replayed one.
@@ -73,38 +105,40 @@ pub struct Replay {
     day: BusinessDay,
     mtu: u16,
     publication: OffsetDateTime,
-    ida1_publication: Option<OffsetDateTime>,
 }
 
 impl Replay {
-    /// Builds the replay of `scenario`. `data` is the text of the scenario's data file, if any.
+    /// Builds the replay of `scenario` from the texts of the `files` it names.
     ///
     /// # Errors
     /// [`ReplayError`] if a rule is missing for the day or the data is invalid.
     pub fn new(
         scenario: Scenario,
         rules: RuleBook,
-        data: Option<&str>,
+        files: &Files<'_>,
     ) -> Result<Self, ReplayError> {
         let day = BusinessDay::new(scenario.day)?;
         let (mtu, _) = rules.da_mtu(day.date())?;
         let (min, max, _) = rules.da_price_limits(day.date())?;
         let (step, _) = rules.granularity("da.price-granularity", day.date())?;
         let (publication, _) = rules.gate("da.publication", day.date())?;
-        let file = match &scenario.market {
-            MarketSource::Synthetic { .. } => None,
-            MarketSource::File { path, sequence } => {
-                let text = data.ok_or(ReplayError::NoData)?;
-                let a44 = path
-                    .extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("xml"));
-                let file = if a44 {
-                    PriceFile::a44(text, *sequence)
-                } else {
-                    PriceFile::csv(text)
-                };
-                Some(file.map_err(ReplayError::Data)?)
+        let (file, ida_files) = match &scenario.market {
+            MarketSource::Synthetic { .. } => (None, [const { None }; 3]),
+            MarketSource::File { path, auction, ida } => {
+                let text = files.day_ahead.ok_or(ReplayError::NoData)?;
+                let mut later = [const { None }; 3];
+                for a in Ida::ALL {
+                    if let Some(path) = &ida[a.index()] {
+                        let text = files.intraday[a.index()].ok_or(ReplayError::NoData)?;
+                        later[a.index()] = Some(read(path, text, Auction::Ida(a))?);
+                    }
+                }
+                (Some(read(path, text, *auction)?), later)
             }
+        };
+        let offered = match &scenario.market {
+            MarketSource::Synthetic { .. } => [true; 3],
+            MarketSource::File { ida, .. } => ida.each_ref().map(Option::is_some),
         };
         // One day's prices under its own rules; `None` when the file has none of it.
         let prices_of = |d: &BusinessDay,
@@ -116,7 +150,7 @@ impl Replay {
                 (MarketSource::Synthetic { seed, .. }, _) => {
                     Ok(Some(synthetic::day_ahead(d, m, *seed, step, limits)))
                 }
-                (_, Some(file)) => file.day(d, m, limits).map_err(ReplayError::Data),
+                (_, Some(file)) => file.day(d, d.start(), m, limits).map_err(ReplayError::Data),
                 (_, None) => Ok(None),
             }
         };
@@ -125,30 +159,41 @@ impl Replay {
                 ReplayError::Data(f.without(&day, mtu))
             })
         })?;
-        let mut prices = Series::new();
-        let mut ida1 = Series::new();
-        let ida1_publication = rules
-            .gate("ida1.publication", day.date())
-            .ok()
-            .map(|(t, _)| t);
-        // IDA1 results exist for synthetic days, at the day-ahead's resolution (030).
-        let add_ida1 = |ida1: &mut Series,
-                        d: &BusinessDay,
-                        rows: &[(OffsetDateTime, EurPerMwh)],
-                        m: u16,
-                        st: flexpool_core::Granularity| {
-            let (MarketSource::Synthetic { seed, .. }, Ok((published, _)), Ok((lo, hi, _))) = (
-                &scenario.market,
-                rules.gate("ida1.publication", d.date()),
-                rules.price_limits("ida.price-limits", d.date()),
-            ) else {
-                return;
+        let mut prices = Auctions::default();
+        // The day's intraday auctions, per quarter hour: from the files, or made from the seed, each
+        // following the one before.
+        let add_intraday = |prices: &mut Auctions,
+                            d: &BusinessDay,
+                            rows: &[(OffsetDateTime, EurPerMwh)],
+                            m: u16,
+                            st: flexpool_core::Granularity|
+         -> Result<(), ReplayError> {
+            let MarketSource::Synthetic { seed, .. } = &scenario.market else {
+                return prices
+                    .add_intraday_files(&rules, &ida_files, d)
+                    .map_err(ReplayError::Data);
             };
-            for (start, price) in synthetic::ida1(d, rows, *seed, st, (lo, hi)) {
-                let _ = ida1.insert(start, m, price, published);
+            let step = time::Duration::minutes(15);
+            let quarters: DayPrices = rows
+                .iter()
+                .flat_map(|(t, p)| (0..i32::from(m / 15)).map(move |q| (*t + step * q, *p)))
+                .collect();
+            let mut earlier: Option<DayPrices> = None;
+            for a in Ida::ALL {
+                let (Ok(times), Ok((lo, hi, _))) = (
+                    rules.ida(a, d.date()),
+                    rules.price_limits("ida.price-limits", d.date()),
+                ) else {
+                    break;
+                };
+                let made =
+                    synthetic::intraday(a, d, &quarters, earlier.as_deref(), *seed, st, (lo, hi));
+                prices.add_intraday(a, &made, &times);
+                earlier = Some(made);
             }
+            Ok(())
         };
-        add_ida1(&mut ida1, &day, &rows, mtu, step);
+        add_intraday(&mut prices, &day, &rows, mtu, step)?;
         // Balancing capacity results exist for synthetic days, each product known from its own
         // publication (031).
         let mut capacity: [Series; 3] = Default::default();
@@ -172,10 +217,7 @@ impl Replay {
             }
         };
         add_capacity(&mut capacity, &day);
-        for (start, price) in rows {
-            // One version per interval in a fresh series: insertion cannot fail.
-            let _ = prices.insert(start, mtu, price, publication);
-        }
+        prices.add_day_ahead(&rows, mtu, publication);
         // Earlier days, each with its own rules (hourly before the 15-minute go-live) and known
         // from its own publication: the history forecasts learn from, never ahead of the clock. A
         // file's history is the unbroken run of days before the replayed one; a day that is there
@@ -203,11 +245,9 @@ impl Replay {
             let Some(rows) = prices_of(&d, m, st, (lo, hi))? else {
                 break;
             };
-            add_ida1(&mut ida1, &d, &rows, m, st);
+            add_intraday(&mut prices, &d, &rows, m, st)?;
             add_capacity(&mut capacity, &d);
-            for (start, price) in rows {
-                let _ = prices.insert(start, m, price, published);
-            }
+            prices.add_day_ahead(&rows, m, published);
             history_days += 1;
         }
         let mut events = vec![
@@ -224,11 +264,19 @@ impl Replay {
                 kind: EventKind::DayEnded,
             },
         ];
-        if let Some(at) = ida1_publication.filter(|_| !ida1.is_empty()) {
-            events.push(Event {
-                at,
-                kind: EventKind::Published("ida1.prices".into()),
-            });
+        for a in Ida::ALL {
+            if let Ok(times) = rules.ida(a, day.date())
+                && !prices
+                    .ida(a)
+                    .at(times.results)
+                    .range(day.start(), day.end())
+                    .is_empty()
+            {
+                events.push(Event {
+                    at: times.results,
+                    kind: EventKind::Published(format!("{}.prices", a.name())),
+                });
+            }
         }
         if !capacity[0].is_empty() {
             for (rule, what) in [
@@ -264,13 +312,12 @@ impl Replay {
             rules,
             clock,
             prices,
-            ida1,
+            offered,
             capacity,
             history_days,
             day,
             mtu,
             publication,
-            ida1_publication,
         })
     }
 
@@ -300,13 +347,20 @@ impl Replay {
     /// The bitemporal day-ahead prices: the replayed day and its history.
     #[must_use]
     pub const fn series(&self) -> &Series {
+        &self.prices.day_ahead
+    }
+
+    /// The bitemporal prices of every auction: the replayed day and its history.
+    #[must_use]
+    pub const fn auctions(&self) -> &Auctions {
         &self.prices
     }
 
-    /// The bitemporal IDA1 results: the replayed day and its history; empty for a data file (030).
+    /// Whether the scenario has `auction` at all. Its prices for the day may still be missing: then
+    /// it was cancelled, which is known once its results are due.
     #[must_use]
-    pub const fn ida1_series(&self) -> &Series {
-        &self.ida1
+    pub const fn offers(&self, auction: Ida) -> bool {
+        self.offered[auction.index()]
     }
 
     /// The bitemporal balancing capacity clearing prices, FCR, aFRR⁺, aFRR⁻, one per 4-hour block
@@ -314,12 +368,6 @@ impl Replay {
     #[must_use]
     pub const fn capacity_series(&self) -> &[Series; 3] {
         &self.capacity
-    }
-
-    /// When the IDA1 results of the replayed day are published, if the rules say.
-    #[must_use]
-    pub const fn ida1_publication(&self) -> Option<OffsetDateTime> {
-        self.ida1_publication
     }
 
     /// The delivery day replayed.
@@ -337,7 +385,7 @@ impl Replay {
     /// A view of the market data at the clock's instant.
     #[must_use]
     pub fn view(&self) -> View<'_> {
-        self.prices.at(self.clock.now())
+        self.prices.day_ahead.at(self.clock.now())
     }
 
     /// When the day-ahead prices are published.

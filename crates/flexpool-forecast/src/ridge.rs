@@ -14,7 +14,7 @@
 //! 2026-03 and then left alone.
 
 use probcast::jiff::civil::Weekday;
-use probcast::{Day, Error, Forecaster, Levels, Quantiles, Result, Series, conformal};
+use probcast::{Day, Error, Forecaster, Quantiles, Result, Series, Task, conformal};
 
 /// Days of history read, the days its errors come from included.
 pub const RIDGE_DAYS: usize = 28;
@@ -79,7 +79,10 @@ impl Window {
         let slots = 24 * 60 / usize::from(day.step_minutes());
         let mut days: Vec<Option<Vec<f64>>> = calendar[..RIDGE_DAYS]
             .iter()
-            .map(|d| by_local_time(&history.on(d), &d.slots(), slots))
+            .map(|d| {
+                let prices = history.by_local_time(d);
+                prices.iter().all(|p| !p.is_nan()).then_some(prices)
+            })
             .collect();
         days.push(None);
         let weekend = calendar
@@ -257,31 +260,6 @@ fn half_life(age: usize, days: f64) -> f64 {
     0.5_f64.powf(age as f64 / days)
 }
 
-/// One day's values by local time: the hour an autumn day repeats is averaged, the hour a spring
-/// day skips takes the value before it. `None` when an interval of the day is not known.
-fn by_local_time(values: &[f64], slots: &[usize], n: usize) -> Option<Vec<f64>> {
-    let mut out = vec![(0.0, 0.0); n];
-    for (v, s) in values.iter().zip(slots) {
-        if v.is_nan() {
-            return None;
-        }
-        let cell = out.get_mut(*s)?;
-        cell.0 += v;
-        cell.1 += 1.0;
-    }
-    let mut last = values.first().copied()?;
-    Some(
-        out.into_iter()
-            .map(|(sum, count)| {
-                if count > 0.0 {
-                    last = sum / count;
-                }
-                last
-            })
-            .collect(),
-    )
-}
-
 /// What the model makes of a history: the point forecast of the day, and its errors before it.
 pub(crate) struct Fitted {
     /// One value per interval of the day.
@@ -294,10 +272,10 @@ pub(crate) struct Fitted {
 
 impl Ridge {
     pub(crate) fn fitted(history: &Series<'_>, day: &Day) -> Result<Fitted> {
-        let missing = || Error::NoHistory {
-            model: RIDGE.to_owned(),
-            day: day.date().to_string(),
-            needed: "it needs yesterday, the same day last week, and at least 11 of the last 28 days",
+        let missing = || {
+            let reason =
+                "it needs yesterday, the same day last week, and at least 11 of the last 28 days";
+            Error::no_forecast(RIDGE, day, reason)
         };
         let (window, calendar) = Window::read(history, day)?;
         let mut points = window.points();
@@ -332,9 +310,9 @@ impl Forecaster for Ridge {
         RIDGE
     }
 
-    fn forecast(&self, history: Series<'_>, day: &Day, levels: &Levels) -> Result<Quantiles> {
-        let f = Self::fitted(&history, day)?;
-        let errors = Series::new(f.start, day.step_minutes(), &f.errors)?;
-        conformal(&f.centre, day, errors, levels)
+    fn forecast(&self, task: &Task<'_>) -> Result<Quantiles> {
+        let f = Self::fitted(&task.history, task.day)?;
+        let errors = Series::new(f.start, task.day.step_minutes(), &f.errors)?;
+        conformal(&f.centre, task.day, errors, task.levels)
     }
 }

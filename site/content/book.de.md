@@ -1,9 +1,9 @@
 +++
 title = "Buch"
-description = "Zwischen Plan und Markt: Vorhandelsprüfungen, die Freigabe durch einen Menschen, der Kill-Switch, Positionen und der Fahrplan. Nur auf Papier."
+description = "Zwischen Plan und Markt: Vorhandelsprüfungen, die Freigabe durch einen Menschen, die drei Intraday-Auktionen, der Kill-Switch und der Fahrplan. Nur auf Papier."
 
 [extra]
-seo_title = "Vorhandelsprüfung, Freigabe und Kill-Switch · flexpool"
+seo_title = "Intraday-Auktionen, Vorhandelsprüfung, Kill-Switch · flexpool"
 +++
 
 Der Plan sagt, was gut zu tun wäre. Im Buch entscheidet ein Mensch: die Prüfungen, die Freigabe, der
@@ -12,7 +12,7 @@ Freigabe ist ein Journaleintrag.
 
 ## Im Desk
 
-{{ <screenshot view="book" alt="Buch während der Lieferung: die bezuschlagte Regelleistung auf eine Zeile gefaltet, die Day-Ahead-Freigabe von 76 Geboten mit Prüfsumme, die Positionen nach der Auktion je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde." eager={true} lang="de" /> }}
+{{ <screenshot view="book" alt="Buch während der Lieferung: die drei Intraday-Auktionen freigegeben, die Position je Pool und Auktion und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde." eager={true} lang="de" /> }}
 
 *Buch* (<kbd>g</kbd> <kbd>b</kbd>):
 
@@ -34,11 +34,11 @@ Freigabe ist ein Journaleintrag.
   ausgeführt wurden, der **Fahrplan** als CSV, die **Nominierung** als JSON und je Pool, wohin sein
   Fahrplan geht. Ohne Freigabe: *Nicht freigegeben — es wurde nichts
   gehandelt.*
-- **IDA1** — nach den Day-Ahead-Ergebnissen wird der Plan gegen sie neu gerechnet und als Korrektur
-  für die erste Intraday-Auktion angeboten (Gate 15:00 am Vortag): je Pool die Änderung, ihr
-  erwarteter Gewinn mit P10–P90, die Prüfungen der Position danach und *IDA1-Gebote freigeben*
-  ([IDA1](#ida1-die-erste-intraday-auktion)). Nach ihren Ergebnissen zeigt jede Position den
-  Day-Ahead- und den IDA1-Anteil.
+- **Intraday-Auktionen** — IDA1, IDA2 und IDA3 nebeneinander mit ihren Gates, geöffnet bei der, die
+  offen ist: je Pool die Änderung, die sich lohnt, ihr erwarteter Gewinn mit P10–P90, die Prüfungen der
+  Position danach, die Freigabe und was diese Auktion in den letzten 14 Tagen verdient hat
+  ([Intraday-Auktionen](#intraday-auktionen)). Nach den Ergebnissen jeder Auktion zeigen die Positionen
+  ihren Anteil.
 - **Handelskontrollen** — jede Kontrolle zwischen Plan und Markt mit ihren Werten jetzt, Lücken
   zuerst, und ein Markdown-Download für die Kontrolldokumentation ([Handelskontrollen](@/controls.de.md)).
 
@@ -64,7 +64,8 @@ Kontrolle.
 | `POST` | `/api/v1/book/day-ahead/release` | `{day, model, risk}` → freigegeben, oder [`409 conflict`](@/problems/conflict.de.md) mit Halt, Gate oder verletzter Prüfung |
 | `POST` | `/api/v1/book/balancing/release` | `{day, model, risk}` → die Gebote mit offenem Gate freigegeben, oder [`409 conflict`](@/problems/conflict.de.md) mit früherer Freigabe, Halt, beiden Gates vorbei oder verletzter Prüfung |
 | `GET` | `/api/v1/book/balancing/replay?day=` | Die Regelleistungsfreigabe aus ihrem Journal-Eintrag nachgerechnet: `identical` und beide Prüfsummen |
-| `POST` | `/api/v1/book/intraday/release` | `{day}` → die IDA1-Änderung freigegeben, oder [`409 conflict`](@/problems/conflict.de.md) mit fehlender Day-Ahead-Freigabe, früherer IDA1-Freigabe, Halt, Gate oder verletzter Prüfung |
+| `POST` | `/api/v1/book/intraday/release` | `{auction, day}` (`ida1`, `ida2`, `ida3`) → die Änderung dieser Auktion freigegeben, oder [`409 conflict`](@/problems/conflict.de.md) mit fehlender Day-Ahead-Freigabe, früherer Freigabe für sie, Halt, Gate oder verletzter Prüfung |
+| `GET` | `/api/v1/plan/intraday/backtest?day=&model=&risk=` | Je Auktion über die letzten 14 Tage auf Papier: erwartet und verdient, Tage mit Gewinn und Verlust, Absagen |
 | `GET` | `/api/v1/book/halt` | `{halted, since, by, reason}` |
 | `POST` | `/api/v1/book/halt` · `/api/v1/book/resume` | `{reason}` (1–500 Zeichen) |
 | `GET` | `/api/v1/book/day-ahead/delivery?day=` | Fahrplan gegen gemessene Lieferung je Pool und Viertelstunde ([Lieferung](@/delivery.de.md)) |
@@ -100,25 +101,65 @@ aus demselben Speicherplan wie seine Energie:
 |---|---|---|
 | `plan.reserve_n_minus_1` | `on` | Reserve je Richtung höchstens die Leistung der Gruppe ohne ihre größte Batterie |
 
-## IDA1: die erste Intraday-Auktion
+## Intraday-Auktionen
 
-IDA1 schließt um 15:00 am Vortag. Nach den Day-Ahead-Ergebnissen wird jeder Pool gegen sie und die
-IDA1-Preisszenarien neu geplant, ausgehend von seiner freigegebenen Position:
+Europas drei gekoppelte Intraday-Auktionen (SIDC) handeln nach dem Day-Ahead Viertelstunden. In jeder
+wird jeder Pool gegen die Ergebnisse der Auktion davor neu geplant, ausgehend von der Position, die er
+hält:
 
-- **Nur die Änderung.** Die Gebote sind der Unterschied zwischen Neuplanung und Day-Ahead-Position.
+{{ <screenshot view="intraday" alt="Die Intraday-Auktionen im Buch: IDA1 freigegeben, IDA2 offen mit Änderung und erwartetem Gewinn je Pool, den Prüfungen der Position danach und dem Ergebnis der letzten 14 Tage, IDA3 wartet." lang="de" /> }}
+
+| Auktion | Gate | Handelt | Entschieden auf den Ergebnissen von |
+|---|---|---|---|
+| IDA1 | 15:00 am Vortag | den ganzen Tag | Day-Ahead |
+| IDA2 | 22:00 am Vortag | den ganzen Tag | IDA1 |
+| IDA3 | 10:00 am Tag | 12:00–24:00 | IDA2 |
+
+- **Nur die Änderung.** Die Gebote sind der Unterschied zwischen Neuplanung und Position davor.
+  Einheiten, die die Auktion nicht handelt, bleiben, wie sie sind.
 - **Nur wenn es sich lohnt.** Ein Pool mit erwartetem Gewinn unter `plan.ida_min_gain_eur` behält
   seine Position.
-- **Deterministisch.** Entschieden zum Stand der Day-Ahead-Veröffentlichung; jede Abfrage ist
-  derselbe Plan.
-- **Geprüft nach der Änderung.** Nettogebotsgröße je Viertelstunde, Einkauf Day-Ahead plus IDA1, der
-  IDA-Preisbereich (±9.999 €/MWh), das IDA1-Gate, der Halt.
-- **Einmal freigegeben, durch einen Menschen.** Der Journal-Eintrag `released-ida1` nennt die
-  Day-Ahead-Prüfsumme, die er korrigiert; ein Halt vor 15:00 zieht ihn zurück. Nach den
-  IDA1-Ergebnissen folgen Fahrplan, Nominierung und Lieferung beiden Auktionen.
+- **Deterministisch.** Entschieden zum Stand der Ergebnisse davor; jede Abfrage ist derselbe Plan.
+- **Geprüft nach der Änderung.** Nettogebotsgröße je Viertelstunde, Einkauf über alle Auktionen, der
+  Intraday-Preisbereich (±9.999 €/MWh), das Gate der Auktion, der Halt.
+- **Durch einen Menschen freigegeben, einmal je Auktion.** Die Journal-Einträge `released-ida1`,
+  `released-ida2` und `released-ida3` nennen die Position, von der sie ausgehen; *Nachrechnen* prüft
+  jeden. Ein Halt zieht jede Freigabe zurück, deren Gate noch offen ist.
+- **Eine abgesagte Auktion handelt nichts.** Die Position davor gilt weiter, und die nächste Auktion
+  geht von den letzten vorhandenen Ergebnissen aus.
+
+Nach den Ergebnissen jeder Auktion folgen Fahrplan, Nominierung und Lieferung allen bisherigen
+Auktionen.
 
 | Einstellung | Standard | Bedeutung |
 |---|---|---|
-| `plan.ida_min_gain_eur` | `50` | Kleinster erwarteter Gewinn je Pool für eine IDA1-Änderung, € (0–100.000) |
+| `plan.ida_min_gain_eur` | `50` | Kleinster erwarteter Gewinn je Pool, ab dem eine Intraday-Auktion gehandelt wird, € (0–100.000) |
+
+### Erwartet und verdient
+
+Eine Neuplanung wählt die Viertelstunden, die am besten aussehen, und ein Teil davon ist Rauschen. Ihr
+erwarteter Gewinn ist deshalb zu hoch. Die Leitwarte zeigt unter jeder Auktion die letzten 14 Tage auf
+Papier: was die Neuplanungen erwartet und was sie verdient haben.
+
+`flexpool backtest` beantwortet dieselbe Frage offline für jede Batterie und jeden Zeitraum:
+
+```sh
+flexpool backtest da.csv --ida1 ida1.csv --ida2 ida2.csv --ida3 ida3.csv \
+  --days 365 --power 20 --energy 40 --cycle-cost 10
+```
+
+Eine Batterie mit 20 MW und 40 MWh auf slowakischen Preisen ([OKTE](https://www.okte.sk)), 365 Tage bis
+zum 10. Dezember 2026:
+
+| Auktion | Verdient, €/Tag | Ohne die besten und schlechtesten 2 % der Tage | Erwartet, €/Tag | Tage Gewinn–Verlust |
+|---|---|---|---|---|
+| Day-Ahead | 3.558 ± 294 | 3.423 | – | 351–10 |
+| IDA1 | +1.247 ± 159 | +1.196 | 1.746 | 321–26 |
+| IDA2 | +432 ± 143 | +364 | 855 | 205–120 |
+| IDA3 | +1.732 ± 1.071 | +637 | 3.938 | 202–87 |
+
+Die Spannen sind 95-%-Intervalle. Jedes Gebot wird zum Auktionspreis ausgeführt und bewegt keinen Markt;
+das ist in einer kleinen Zone optimistisch. Den Mittelwert von IDA3 tragen wenige extreme Tage.
 
 ## Der Fahrplan
 

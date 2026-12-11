@@ -5,13 +5,13 @@ description = "Quelloffenes virtuelles Kraftwerk für Aggregatoren: Flexibilitä
 [extra]
 seo_title = "flexpool · Quelloffenes virtuelles Kraftwerk für Aggregatoren"
 headline = "Flexibilität mit Begründung."
-lede = "flexpool bündelt Batteriespeicher, Haushalte und Depots, plant sie gegen Day-Ahead-Preise, bietet ihre Flexibilität Netzbetreibern an und weist nach, was geliefert wurde. Jede Zahl ist exakt, jede Entscheidung begründet, jeder Schritt nachrechenbar."
+lede = "flexpool bündelt Batteriespeicher, Haushalte und Depots, plant sie für die Day-Ahead- und Intraday-Auktionen, bietet ihre Flexibilität Netzbetreibern an und weist nach, was geliefert wurde. Jede Zahl ist exakt, jede Entscheidung begründet, jeder Schritt nachrechenbar."
 reference = "Die Dienste sind die Referenzimplementierung: Betreibe sie, wie sie sind, oder baue eigene auf den veröffentlichten Crates (flexpool-service, flexpool-events) und bleibe austauschbar, indem du dieselben Verträge sprichst."
 demo_anchor = "mit-docker-drei-minuten"
 terminal_label = "Die Demo starten"
 terminal = """<span class="c">$</span> just demo
 <span class="c">$</span> curl -s localhost:8380/healthz
-{"status":"ok","version":"0.10.0","service":"flexpoold"}
+{"status":"ok","version":"0.11.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run examples/scenarios/demo.toml
 day       2025-10-02
 events
@@ -21,6 +21,7 @@ events
   2025-10-01 12:57 +02:00  published    da.prices
   2025-10-01 15:00 +02:00  gate closed  ida1.gate
   2025-10-01 15:20 +02:00  published    ida1.prices
+  …
 prices    96 intervals  mean 84.82 EUR/MWh"""
 desk_title = "Der Leitstand"
 desk_text = "Ruhig im Normalfall, laut bei Abweichung. Jeder Wert zeigt sein Alter, jedes Gebot hat eine Begründung, und nichts geht an einen Markt, bevor ein Mensch freigibt."
@@ -48,7 +49,7 @@ link = "@/forecast.md"
 
 [[extra.features]]
 title = "Ein Plan mit Risikoregler"
-text = "Szenarien, ein Speicheroptimierer mit CVaR, Wasserwerte und Schutz-Limitorders je Batteriepool, Regelleistung im selben Modell gewählt, in IDA1 korrigiert, sobald die Day-Ahead-Ergebnisse da sind."
+text = "Szenarien, ein Speicheroptimierer mit CVaR, Wasserwerte und Schutz-Limitorders je Batteriepool, Regelleistung im selben Modell gewählt, in jeder der drei Intraday-Auktionen korrigiert."
 link = "@/plan.md"
 
 [[extra.features]]
@@ -108,8 +109,8 @@ text = "nachgerechnet, Digest verglichen"
 [[extra.shots]]
 view = "book"
 title = "Buch und Lieferung"
-text = "Die Freigabe mit Prüfsumme, die Positionen nach der Auktion und der Fahrplan gegen gemessene Leistung – mit dem, was nachzuhandeln ist."
-alt = "Die Buch-Ansicht während der Lieferung: 76 freigegebene Gebote mit Prüfsumme, Positionen je Pool und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde."
+text = "Die Freigabe mit Prüfsumme, die Positionen nach den Auktionen und der Fahrplan gegen gemessene Leistung – mit dem, was nachzuhandeln ist."
+alt = "Die Buch-Ansicht während der Lieferung: die drei Intraday-Auktionen freigegeben, die Position je Pool und Auktion und ein ausgefallener Speicher in Pool Nord mit Kaufvorschlägen für die nächste Stunde."
 
 [[extra.shots]]
 view = "timeline"
@@ -125,7 +126,7 @@ alt = "Die Flexibilität-Ansicht: eine Anfrage über 0,2 bis 0,6 MW weniger Verb
 
 [[extra.faq]]
 q = "Was ist flexpool?"
-a = "Ein quelloffenes virtuelles Kraftwerk für Aggregatoren. Es bündelt Batteriespeicher, Haushalte und Depots, plant sie gegen Day-Ahead-Preise, bietet ihre Flexibilität Netzbetreibern an und weist nach, was geliefert wurde."
+a = "Ein quelloffenes virtuelles Kraftwerk für Aggregatoren. Es bündelt Batteriespeicher, Haushalte und Depots, plant sie für die Day-Ahead- und Intraday-Auktionen, bietet ihre Flexibilität Netzbetreibern an und weist nach, was geliefert wurde."
 
 [[extra.faq]]
 q = "Kann flexpool an einer Börse handeln oder einen Speicher steuern?"
@@ -137,11 +138,15 @@ a = "Nein. Prognosen, Pläne, Gebote und Angebote berechnet deterministischer Co
 
 [[extra.faq]]
 q = "Kann ich echte Marktpreise und meine eigene Prognose verwenden?"
-a = "Ja. flexpool spielt Day-Ahead-Preise der ENTSO-E Transparency Platform nach, und jede an die API gesendete Prognose wird neben den eingebauten Modellen bewertet."
+a = "Ja. flexpool spielt Day-Ahead- und Intraday-Auktionspreise der ENTSO-E Transparency Platform nach, und jede an die API gesendete Prognose wird neben den eingebauten Modellen bewertet."
+
+[[extra.faq]]
+q = "Was verdient ein Batteriespeicher in den Day-Ahead- und Intraday-Auktionen?"
+a = "Auf Papier verdiente ein Speicher mit 20 MW und 40 MWh auf slowakischen Preisen 3.558 € am Tag in der Day-Ahead-Auktion und 1.247 € mehr in der ersten Intraday-Auktion, über die 365 Tage bis zum 10. Dezember 2026. Der Befehl flexpool backtest rechnet das für deinen Speicher und deine Preise."
 
 [[extra.faq]]
 q = "Welche Märkte deckt es ab?"
-a = "Den deutschen Day-Ahead-Markt (SDAC), die erste Intraday-Auktion (IDA1), FCR- und aFRR-Leistung und lokale Flexibilitätsmärkte über UFTP."
+a = "Den deutschen Day-Ahead-Markt (SDAC), die drei Intraday-Auktionen (IDA1, IDA2, IDA3), FCR- und aFRR-Leistung und lokale Flexibilitätsmärkte über UFTP."
 
 [[extra.faq]]
 q = "Was kostet es, und unter welcher Lizenz steht es?"
