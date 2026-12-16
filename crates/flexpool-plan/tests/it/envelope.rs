@@ -1,7 +1,7 @@
 //! What a pool's batteries can deliver together: the summed battery, the members, the inner hull
 //! (048).
 
-use flexpool_plan::{Member, Members, members_of};
+use flexpool_plan::{Member, Members, members_of, shares};
 
 const RT: f64 = 0.88;
 
@@ -114,6 +114,60 @@ fn sr_001_every_schedule_of_the_shared_battery_has_a_split() {
     let equal = Members::new(&[one; 40], RT).unwrap();
     let s = equal.shared().unwrap();
     assert!((s.power_mw - 0.2).abs() < 1e-12 && (s.energy_mwh - 0.408).abs() < 1e-12);
+}
+
+/// Whether `member`, carrying `share` of every interval of `net` (MW, quarter hours), stays within
+/// its power and its 10–90 % state of charge from half full.
+fn carries(member: Member, share: f64, net: &[f64]) -> bool {
+    let eta = RT.sqrt();
+    let mut soc = 0.5 * member.energy_mwh;
+    net.iter().all(|n| {
+        let p = n * share;
+        soc -= if p > 0.0 {
+            p * 0.25 / eta
+        } else {
+            p * 0.25 * eta
+        };
+        p.abs() <= member.power_mw + 1e-9
+            && soc >= 0.1 * member.energy_mwh - 1e-9
+            && soc <= 0.9 * member.energy_mwh + 1e-9
+    })
+}
+
+/// 048-pool-envelope/SR-001: the shares the schedule is split by (dispatch, delivery, setpoints)
+/// are a split of every schedule of the shared battery; shares by rated power are not.
+#[test]
+fn sr_001_split_by_shares_every_battery_carries_its_part() {
+    let list = [
+        Member {
+            power_mw: 1.0,
+            energy_mwh: 4.0,
+        },
+        Member {
+            power_mw: 1.0,
+            energy_mwh: 0.5,
+        },
+    ];
+    let s = shares(&list);
+    assert!((s.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+    // r = 4.5 / 2 = 2.25 h: the large battery counts 1 MW, the small one 0.5 / 2.25 MW.
+    assert!(
+        (s[1] - (0.5 / 2.25) / (1.0 + 0.5 / 2.25)).abs() < 1e-12,
+        "{s:?}"
+    );
+    let shared = mixed().shared().unwrap();
+    let all = schedules(shared, 40, 11);
+    for net in &all {
+        for (m, share) in list.iter().zip(&s) {
+            assert!(carries(*m, *share, net), "{m:?} at {share}");
+        }
+    }
+    let by_rated = all.iter().filter(|net| !carries(list[1], 0.5, net)).count();
+    assert!(
+        by_rated > 0,
+        "half the schedule each asks too much of the small battery"
+    );
+    assert_eq!(shares(&[]), Vec::<f64>::new());
 }
 
 /// Equal batteries group into one kind, and then the sum is exact.

@@ -421,6 +421,36 @@ impl SplitMix {
     }
 }
 
+/// Each member's share of the shared battery ([`Members::shared`]), in order: `min(P, E / r)` over
+/// its sum, with `r` the members' summed energy over their summed power. A schedule of the shared
+/// battery split by these shares never asks a member for more than its power or its energy. All
+/// zero without power.
+#[must_use]
+pub fn shares(members: &[Member]) -> Vec<f64> {
+    let power: f64 = members.iter().map(|m| m.power_mw.max(0.0)).sum();
+    let energy: f64 = members.iter().map(|m| m.energy_mwh.max(0.0)).sum();
+    if power <= 0.0 {
+        return vec![0.0; members.len()];
+    }
+    let r = energy / power;
+    let counted: Vec<f64> = members
+        .iter()
+        .map(|m| {
+            let p = m.power_mw.max(0.0);
+            if r > 0.0 {
+                p.min(m.energy_mwh.max(0.0) / r)
+            } else {
+                p
+            }
+        })
+        .collect();
+    let sum: f64 = counted.iter().sum();
+    counted
+        .into_iter()
+        .map(|c| if sum > 0.0 { c / sum } else { 0.0 })
+        .collect()
+}
+
 /// The batteries of `pool` in `portfolio`, as the plan sums them (every battery asset of the pool
 /// with its rated power and usable energy).
 #[must_use]

@@ -6,6 +6,14 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-16
+
+### Fixed
+
+- A pool's schedule is split among its batteries by their shares of the shared battery the plan is
+  made on, min(P, E / r), in the sandbox dispatch, delivery, the setpoints now and flexrtd's
+  operating points. The split by rated power asked short-duration batteries for more than they hold.
+
 ## [0.12.0] - 2026-12-16
 
 ### Added
@@ -582,7 +590,8 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/hupe1980/flexpool/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/hupe1980/flexpool/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/hupe1980/flexpool/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/hupe1980/flexpool/compare/v0.9.0...v0.10.0

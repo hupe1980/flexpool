@@ -551,9 +551,9 @@ try {
       await page.getByRole("columnheader", { name: "Abweichung", exact: true }).waitFor();
       // 012: the running quarter projected, Kiel named, buy proposals for the next hour.
       await page.getByText("Nachhandeln in der nächsten Stunde").waitFor();
-      await page.getByText(/bess-kiel-1 liefert 0 MW von 14,9 MW/).waitFor();
+      await page.getByText(/bess-kiel-1 liefert 0 MW von 15 MW/).waitFor();
       expect(
-        (await page.getByText(/^Kauf 14,8 MW$/).count()) >= 1,
+        (await page.getByText(/^Kauf 14,9 MW$/).count()) >= 1,
         "a buy proposal for Kiel's share",
       );
       expect(

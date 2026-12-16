@@ -68,7 +68,8 @@ that no battery can supply.
 
 So each pool is planned as a **shared battery**. With r the pool's hours (summed energy over summed
 power), each battery counts min(P, E / r). Every schedule of the shared battery splits into shares no
-battery exceeds. The demo holds back 0.28 of Pool Nord's 45.82 MW and 0.29 of Pool Süd's 13.38 MW;
+battery exceeds; the same shares split the schedule for dispatch, delivery and setpoints. The demo
+holds back 0.28 of Pool Nord's 45.82 MW and 0.29 of Pool Süd's 13.38 MW;
 the plan says so under each pool: *0.3 MW held back so each of the 121 batteries can carry its share*.
 
 The pre-trade check **Batteries can follow the plan** proves the split independently: a linear

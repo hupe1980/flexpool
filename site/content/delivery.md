@@ -45,9 +45,9 @@ unacknowledged like every other alarm. The threshold is a dated rule in `rules/a
 
 ## In the sandbox
 
-Released and filled, the sandbox batteries follow the Fahrplan — pro rata by rated power, starting
-half full, with the round-trip losses — so the whole chain plan → release → delivery runs on the test
-clock. The demo scenario trips *BESS Kiel* during the evening discharge:
+Released and filled, the sandbox batteries follow the Fahrplan — each its share of the
+[shared battery](@/plan.md#what-the-batteries-can-carry), starting half full, with the round-trip
+losses — so the whole chain plan → release → delivery runs on the test clock. The demo scenario trips *BESS Kiel* during the evening discharge:
 
 ```toml
 [[fault]]

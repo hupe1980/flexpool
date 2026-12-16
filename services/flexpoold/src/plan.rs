@@ -600,7 +600,7 @@ impl Plans {
             .and_then(|p| p.fahrplan.clone())
     }
 
-    /// The battery assets of `pool` (010: the schedule is split among them by rated power).
+    /// The battery assets of `pool`; [`Plans::shares`] gives each one's part of the schedule.
     pub(crate) fn batteries(&self, pool: &str) -> Vec<flexpool_portfolio::Asset> {
         self.portfolio
             .assets()
@@ -612,6 +612,23 @@ impl Plans {
                         .is_some_and(|p| p.as_str() == pool)
             })
             .cloned()
+            .collect()
+    }
+
+    /// The pool's batteries, each with its share of the shared battery the plan is made on (048):
+    /// a schedule split by these shares asks no battery for more than its power or energy.
+    pub(crate) fn shares(&self, pool: &str) -> Vec<(flexpool_portfolio::Asset, f64)> {
+        let batteries = self.batteries(pool);
+        let members: Vec<flexpool_plan::Member> = batteries
+            .iter()
+            .map(|a| flexpool_plan::Member {
+                power_mw: flexpool_telemetry::rated_kw(a) / 1000.0,
+                energy_mwh: flexpool_telemetry::energy_kwh(a).unwrap_or(0.0) / 1000.0,
+            })
+            .collect();
+        batteries
+            .into_iter()
+            .zip(flexpool_plan::shares(&members))
             .collect()
     }
 

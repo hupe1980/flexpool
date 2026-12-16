@@ -48,9 +48,9 @@ datierte Regel in `rules/alarms.toml`.
 
 ## In der Sandbox
 
-Freigegeben und ausgeführt, folgen die Sandbox-Batterien dem Fahrplan — anteilig nach Nennleistung,
-halb voll beginnend, mit den Wirkungsgradverlusten —, sodass die ganze Kette Plan → Freigabe → Lieferung
-auf der Testuhr läuft. Das Demo-Szenario lässt *BESS Kiel* während der Abendentladung ausfallen
+Freigegeben und ausgeführt, folgen die Sandbox-Batterien dem Fahrplan — jede mit ihrem Anteil an der
+[gemeinsamen Batterie](@/plan.de.md#was-die-batterien-tragen), halb voll beginnend, mit den
+Wirkungsgradverlusten —, sodass die ganze Kette Plan → Freigabe → Lieferung auf der Testuhr läuft. Das Demo-Szenario lässt *BESS Kiel* während der Abendentladung ausfallen
 (`kind = "tripped"`: erreichbar und meldend, aber 0 kW). Freigeben, die Uhr in den Abend stellen:
 Pool Nord liefert rund 7,5 MWh zu wenig, *Meldungen* hat die Meldung. Eine Sandbox-Batterie liefert
 auch die aFRR, die der Kern als erbracht meldet, nach ihrem Anteil an der Nennleistung der

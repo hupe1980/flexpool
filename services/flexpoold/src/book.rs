@@ -493,13 +493,13 @@ impl Book {
         })
     }
 
-    /// The batteries of `pool`, as the schedule spreads it.
-    pub(crate) fn pool_batteries(&self, pool: &str) -> Vec<flexpool_portfolio::Asset> {
-        self.plans.batteries(pool)
+    /// The batteries of `pool` with their shares of its schedule: the shared battery's (048).
+    pub(crate) fn pool_shares(&self, pool: &str) -> Vec<(flexpool_portfolio::Asset, f64)> {
+        self.plans.shares(pool)
     }
 
-    /// Lets the sandbox batteries follow every published, released day's schedule — pro rata by
-    /// rated power, starting half full (010, FR-001). Idempotent; refused with real devices.
+    /// Lets the sandbox batteries follow every published, released day's schedule — each its share
+    /// of the shared battery (048), starting half full (010, FR-001). Idempotent; refused with real devices.
     fn sync_dispatch(&self) {
         let f = self.plans.forecasts();
         let now = f.now();
@@ -522,21 +522,14 @@ impl Book {
             let unit_secs = (r.hours * 3600.0).round() as i64;
             let mut schedules = Vec::new();
             for (p, kw) in r.pools.iter().zip(Self::filled_kw(&r, &prices, &ida)) {
-                let batteries = self.plans.batteries(&p.id);
-                let total: f64 = batteries.iter().map(flexpool_telemetry::rated_kw).sum();
-                for a in &batteries {
-                    let share = if total > 0.0 {
-                        flexpool_telemetry::rated_kw(a) / total
-                    } else {
-                        0.0
-                    };
+                for (a, share) in self.plans.shares(&p.id) {
                     let units = r
                         .starts
                         .iter()
                         .zip(&kw)
                         .map(|(s, k)| (s.unix_timestamp(), k * share))
                         .collect();
-                    let energy = flexpool_telemetry::energy_kwh(a).unwrap_or(0.0);
+                    let energy = flexpool_telemetry::energy_kwh(&a).unwrap_or(0.0);
                     schedules.push((
                         a.id.clone(),
                         Dispatch::new(units, unit_secs, 50.0, energy, round_trip),
@@ -694,8 +687,11 @@ impl Book {
             .iter()
             .zip(Self::filled_kw(r, prices, &ida))
             .map(|(p, kw)| {
-                let batteries = self.plans.batteries(&p.id);
-                let total: f64 = batteries.iter().map(flexpool_telemetry::rated_kw).sum();
+                let batteries = self.plans.shares(&p.id);
+                let total: f64 = batteries
+                    .iter()
+                    .map(|(a, _)| flexpool_telemetry::rated_kw(a))
+                    .sum();
                 let mut units = Vec::new();
                 let (mut short, mut long, mut value, mut lowest) = (0.0, 0.0, 0.0, 1.0_f64);
                 let (mut scheduled_mwh, mut measured_mwh) = (0.0, 0.0);
@@ -706,8 +702,9 @@ impl Book {
                     if to > now_unix {
                         break;
                     }
-                    let (mut measured, mut rated) = (0.0, 0.0);
-                    for a in &batteries {
+                    // The measured batteries' part of the schedule: the sum of their shares.
+                    let (mut measured, mut share) = (0.0, 0.0);
+                    for (a, s) in &batteries {
                         let q = self.telemetry.quarters(a, from, to, now_unix);
                         let good: Vec<f64> = q
                             .iter()
@@ -718,10 +715,9 @@ impl Book {
                             #[expect(clippy::cast_precision_loss, reason = "four quarters at most")]
                             let mean = good.iter().sum::<f64>() / good.len() as f64;
                             measured += mean;
-                            rated += flexpool_telemetry::rated_kw(a);
+                            share += s;
                         }
                     }
-                    let share = if total > 0.0 { rated / total } else { 0.0 };
                     let scheduled = kw[t];
                     // The accepted aFRR energy is booked into the balance group by the TSO: part
                     // of the schedule, not a deviation (035-afrr-energy/FR-003).
@@ -797,7 +793,7 @@ impl Book {
         day: Date,
         r: &Release,
         kw: &[f64],
-        batteries: &[flexpool_portfolio::Asset],
+        batteries: &[(flexpool_portfolio::Asset, f64)],
         prices: &[f64],
         now: i64,
     ) -> Option<OutlookView> {
@@ -813,8 +809,7 @@ impl Book {
         let volume = Market::from_rules(self.plans.forecasts().rules(), day)
             .ok()
             .map(|m| m.volume);
-        let total: f64 = batteries.iter().map(flexpool_telemetry::rated_kw).sum();
-        if total <= 0.0 {
+        if batteries.iter().all(|(_, s)| *s <= 0.0) {
             return None;
         }
         // Each battery now: its share of the schedule against its latest value.
@@ -831,9 +826,8 @@ impl Book {
         }
         let seen: Vec<(Seen, &flexpool_portfolio::Asset)> = batteries
             .iter()
-            .map(|a| {
-                let rated = flexpool_telemetry::rated_kw(a);
-                let share = rated / total;
+            .map(|(a, share)| {
+                let (rated, share) = (flexpool_telemetry::rated_kw(a), *share);
                 let state = self.telemetry.asset_now(a, now);
                 let power = (state.quality == flexpool_telemetry::Quality::Good)
                     .then(|| state.power.map(|p| p.value))

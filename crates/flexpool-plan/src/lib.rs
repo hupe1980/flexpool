@@ -22,7 +22,7 @@ use serde::Serialize;
 use time::OffsetDateTime;
 
 pub use change::{Change, Session, execute_change, rebalance};
-pub use envelope::{FOLLOW_TOLERANCE_MW, Follow, Hull, Member, Members, members_of};
+pub use envelope::{FOLLOW_TOLERANCE_MW, Follow, Hull, Member, Members, members_of, shares};
 pub use heat::{
     Boiler, HEAT_TOLERANCE_MW, HeatDay, HeatPlan, HeatSchedule, HeatSite, HeatUnit, Tank, plan_heat,
 };

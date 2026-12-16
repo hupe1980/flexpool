@@ -72,7 +72,8 @@ Viertelstunde bis zu 0,24 MW verkaufen, die keine Batterie liefern kann.
 
 Darum wird jeder Pool als **gemeinsame Batterie** geplant. Mit r den Stunden des Pools
 (Energiesumme durch Leistungssumme) zählt jede Batterie mit min(P, E / r). Jeder Fahrplan der
-gemeinsamen Batterie lässt sich in Anteile teilen, die keine Batterie überschreiten. Die Demo hält
+gemeinsamen Batterie lässt sich in Anteile teilen, die keine Batterie überschreiten; dieselben Anteile
+teilen den Fahrplan für den Sandbox-Betrieb, die Lieferung und die Sollwerte. Die Demo hält
 0,28 der 45,82 MW von Pool Nord und 0,29 der 13,38 MW von Pool Süd zurück; der Plan nennt das unter
 jedem Pool: *0,3 MW zurückgehalten, damit jede der 121 Batterien ihren Anteil tragen kann*.
 

@@ -267,8 +267,9 @@ impl Rt {
             } else {
                 0.0
             };
-            // The schedule spreads a pool's position over all its batteries by rated power.
-            let all: f64 = self.book.pool_batteries(pool).iter().map(rated).sum();
+            // The schedule spreads a pool's position over its batteries by their shares of the
+            // shared battery the plan was made on (048).
+            let shares = self.book.pool_shares(pool);
             let pool_kw = schedule.as_ref().and_then(|s| {
                 s.pools
                     .iter()
@@ -293,8 +294,11 @@ impl Rt {
                     .iter()
                     .map(|a| {
                         let r = rated(a);
-                        let kw =
-                            unit_kw.map_or(0.0, |kw| if all > 0.0 { kw * r / all } else { 0.0 });
+                        let s = shares
+                            .iter()
+                            .find(|(b, _)| b.id == a.id)
+                            .map_or(0.0, |(_, s)| *s);
+                        let kw = unit_kw.map_or(0.0, |kw| kw * s);
                         #[expect(clippy::cast_possible_truncation, reason = "kW of one battery")]
                         let cap = r as i64;
                         whole_kw(kw, RoundDirection::NearestHalfEven).clamp(-cap, cap)

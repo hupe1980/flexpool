@@ -12,7 +12,7 @@ seo_title = "Run a virtual power plant locally · flexpool"
 git clone https://github.com/hupe1980/flexpool && cd flexpool
 just demo                 # docker compose -f deploy/compose.yaml up -d --build --wait
 curl -s localhost:8380/healthz
-# {"status":"ok","version":"0.12.0","service":"flexpoold"}
+# {"status":"ok","version":"0.12.1","service":"flexpoold"}
 ```
 
 The stack runs both services: `flexpoold` on `127.0.0.1:8380` and the real-time core `flexrtd`

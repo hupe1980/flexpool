@@ -6774,6 +6774,59 @@ mod book_api {
         // Kiel's rated power: its share of a later quarter hour can exceed the running one's.
         let rated = 15.0;
         assert!(imp[0]["setpoint_mw"].as_f64().unwrap() <= rated);
+        // 048-pool-envelope/SR-001: the setpoint is Kiel's share of the shared battery the plan was
+        // made on, min(P, E / r) over the pool's sum, never its share of the rated power.
+        let dir = std::path::Path::new(PORTFOLIO);
+        let portfolio = flexpool_portfolio::parse(
+            &std::fs::read_to_string(dir.join("portfolio.toml")).unwrap(),
+            &std::fs::read_to_string(dir.join("assets.csv")).unwrap(),
+        )
+        .unwrap();
+        let (ids, members): (Vec<String>, Vec<flexpool_plan::Member>) = portfolio
+            .assets()
+            .filter(|a| {
+                a.kind == flexpool_portfolio::AssetKind::Battery
+                    && portfolio.pool_of(a).is_some_and(|p| p.as_str() == "nord")
+            })
+            .map(|a| {
+                let mw = |d: rust_decimal::Decimal| d.to_string().parse::<f64>().unwrap() / 1000.0;
+                (
+                    a.id.as_str().to_owned(),
+                    flexpool_plan::Member {
+                        power_mw: mw(a.rated_kw.value()),
+                        energy_mwh: mw(a.energy_kwh.unwrap().value()),
+                    },
+                )
+            })
+            .unzip();
+        let shares = flexpool_plan::shares(&members);
+        let kiel = shares[ids.iter().position(|i| i == "bess-kiel-1").unwrap()];
+        // The running quarter hour (16:45 UTC) is the day's 76th: the day starts 22:00 UTC.
+        let n = nomination(d.addr).await;
+        let nord = n["pools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["pool"] == "nord")
+            .unwrap();
+        let kw = |k: &str| nord[k][75].as_f64().unwrap();
+        let scheduled = (kw("sell_kw") - kw("buy_kw")) / 1000.0;
+        assert!(scheduled.abs() > 1.0, "the pool discharges: {scheduled}");
+        let setpoint = imp[0]["setpoint_mw"].as_f64().unwrap();
+        assert!(
+            (setpoint - scheduled * kiel).abs() < 0.02,
+            "{setpoint} MW, not {kiel} of {scheduled} MW"
+        );
+        // Batteries short of the pool's hours give up share; the others, Kiel among them, carry it.
+        let power: f64 = members.iter().map(|m| m.power_mw).sum();
+        assert!(kiel > 15.0 / power, "Kiel counts its full power");
+        assert!(
+            members
+                .iter()
+                .zip(&shares)
+                .any(|(m, s)| *s < m.power_mw / power - 1e-6),
+            "some battery is held back"
+        );
         let units = o["units"].as_array().unwrap();
         assert_eq!(units.len(), 4);
         for u in units {
