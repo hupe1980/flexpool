@@ -18,7 +18,7 @@ const position = (name: string, route: RouteView | null): PositionView => ({
 });
 
 const nord: RouteView = {
-  sender: "11XFLEXPOOL-ESS5",
+  sender: "11XFLEXPOOLNORDQ",
   balance_group: "11XFLEXPOOLNORDQ",
   counterparty: "11XFLEXPOOL-TRDF",
   control_area: "10YDE-EON------1",
@@ -33,7 +33,7 @@ describe("Routes", () => {
         t={de}
         positions={[
           position("<img src=x onerror=alert(1)>", {
-            sender: "11XFLEXPOOL-ESS5",
+            sender: "11XFLEXPOOLNORDQ",
             balance_group: "11XFLEXPOOLNORDQ",
             counterparty: "11XFLEXPOOL-TRDF",
             control_area: "10YDE-EON------1",
@@ -50,20 +50,20 @@ describe("Routes", () => {
     expect(screen.getByText(de["book.route.none"])).toBeTruthy();
   });
 
-  it("names who sends the Fahrplan, and the sender from the next release when it changed (037)", () => {
+  it("names the service provider that transmits, from the next release when it changed (049)", () => {
     const { container } = render(
       <Routes
         t={de}
         positions={[
-          { ...position("Pool Nord", nord), next_route: { ...nord, sender: "11XFLEXPOOLAGGRH" } },
+          { ...position("Pool Nord", nord), next_route: { ...nord, submitter: "9900000000029" } },
         ]}
       />,
     );
     const view = within(container);
-    expect(view.getAllByText(de["book.route.sender"], { exact: false })).toHaveLength(2);
-    expect(view.getByText("11XFLEXPOOL-ESS5")).toBeTruthy();
-    expect(view.getByText("11XFLEXPOOLAGGRH")).toBeTruthy();
+    expect(view.getAllByText(de["book.route.submitter"], { exact: false })).toHaveLength(1);
+    expect(view.getByText("9900000000029")).toBeTruthy();
     expect(view.getByText(de["book.route.changed"])).toBeTruthy();
+    expect(view.queryByText("Absender", { exact: false })).toBeNull();
   });
 
   it("marks a route changed since the release and shows the one from the next release (028)", () => {

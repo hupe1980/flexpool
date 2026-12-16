@@ -11,10 +11,11 @@ Container-Image tut das von Haus aus: nach `just demo` unter [localhost:8380](ht
 
 ## Lage
 
-{{ <screenshot view="overview" alt="Lage: die offene Meldung, die Verbindung zu flexpoold, das Sandbox-Szenario, das nächste Gate mit Restzeit und Einspeisung, Bezug und gespeicherte Energie des Portfolios." dark={true} eager={true} lang="de" /> }}
+{{ <screenshot view="overview" alt="Lage: die offene Meldung, die Verbindung zu flexpoold, das Sandbox-Szenario, das nächste Gate mit Restzeit, der Preis jetzt mit Tief und Hoch des Tages sowie Einspeisung, Bezug und gespeicherte Energie des Portfolios." dark={true} eager={true} lang="de" /> }}
 
 Was jetzt zählt, in fünf Sekunden lesbar: ob flexpoold erreichbar ist, in welchem Modus, das nächste
-Gate mit Restzeit und ob die Day-Ahead-Preise schon bekannt sind. Jeder Wert zeigt sein Alter; ältere
+Gate mit Restzeit und der Day-Ahead-Tag: der Preis jetzt, Tief und Hoch mit Uhrzeit, der Tag als
+Stufenlinie, oder wann die Preise erscheinen. Jeder Wert zeigt sein Alter; ältere
 Werte oder Werte bei getrennter Verbindung erscheinen als veraltet, nie als aktuell.
 
 ## Zeitstrahl

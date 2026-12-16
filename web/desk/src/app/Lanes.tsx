@@ -1,7 +1,7 @@
 // The Zeitstrahl's lanes (042): under the prices, one pool's planned position and, once asked,
 // a what-if's variant and its delta — on the price chart's time axis, with one shared cursor.
 // The what-if is a question the server answers on the plan's own scenarios (036); the desk asks
-// it once per change of pool, model, risk or change, never per poll (042/SR-001).
+// it once per change of pool, model, risk or change, never per poll (042-zeitstrahl-lanes/SR-001).
 import { useCallback, useEffect, useRef, useState } from "react";
 import uPlot from "uplot";
 import type { Problem } from "../data/api.ts";
@@ -217,7 +217,7 @@ export function Lanes(props: Props) {
   const stepped = steppedPaths ? { paths: steppedPaths } : {};
   const bars = barPaths ? { paths: barPaths } : {};
   const positionKey = `${current.pool}|${issued}|${variant?.change ?? ""}|${current.reserve.length}|${loc}`;
-  // The headroom (043): rated power at ±P, and inside it what the balancing reserve leaves.
+  // The headroom (043): the plannable power at ±P (048), and inside it what the reserve leaves.
   const power = current.power_mw;
   const reserved = reservedPerUnit(steps, current.reserve, power);
   const holds = current.reserve.length > 0;

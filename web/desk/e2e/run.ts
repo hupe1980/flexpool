@@ -272,7 +272,7 @@ try {
       await page
         .getByText("Für Regelreserve vorgehalten", { exact: true })
         .waitFor({ timeout: 5000 });
-      await page.getByText(/^Nennleistung ±45,8 MW$/).waitFor();
+      await page.getByText(/^Planbare Leistung ±45,5 MW$/).waitFor();
       await page
         .getByRole("img", {
           name: /Für Regelreserve vorgehalten: oben 10 MW 12:00–16:00; unten 24 MW 08:00–12:00, 10 MW 12:00–16:00, 24 MW 20:00–00:00\./,
@@ -551,9 +551,9 @@ try {
       await page.getByRole("columnheader", { name: "Abweichung", exact: true }).waitFor();
       // 012: the running quarter projected, Kiel named, buy proposals for the next hour.
       await page.getByText("Nachhandeln in der nächsten Stunde").waitFor();
-      await page.getByText(/bess-kiel-1 liefert 0 MW von 15 MW/).waitFor();
+      await page.getByText(/bess-kiel-1 liefert 0 MW von 14,9 MW/).waitFor();
       expect(
-        (await page.getByText(/^Kauf 14,9 MW$/).count()) >= 1,
+        (await page.getByText(/^Kauf 14,8 MW$/).count()) >= 1,
         "a buy proposal for Kiel's share",
       );
       expect(
@@ -586,6 +586,34 @@ try {
       await axe(page, "Plan bid board");
       await page.getByRole("button", { name: "climatology", exact: true }).click();
       await page.waitForURL(/model=climatology/);
+      expect(errors.length === 0, `console: ${errors.join(" | ")}`);
+      await page.close();
+    } finally {
+      own.proc.kill();
+    }
+  });
+
+  await test("Plan shows the heat site: what the tank saves, the hours by keyboard (047 US2)", async () => {
+    const own = await startDaemon(
+      resolve(repo, "examples/scenarios/demo.toml"),
+      resolve(repo, "examples/portfolios/demo"),
+      { FLEXPOOL_HEAT_SITE: resolve(repo, "examples/heat/nahwaerme-nord.toml") },
+    );
+    try {
+      const { page, errors } = await openPage(browser, `${own.url}/?view=plan`);
+      await page
+        .getByRole("heading", { name: /Wärme · Nahwärme Nord/, level: 2 })
+        .waitFor({ timeout: 20000 });
+      await page.getByText("Der Speicher spart").waitFor();
+      await page.getByText(/der Kosten ohne ihn/).waitFor();
+      await page.getByText(/Bedarf in jedem Intervall gedeckt/).waitFor();
+      await page.getByRole("img", { name: /Speicherstand von Nahwärme Nord/ }).waitFor();
+      // The keyboard path: the hours open from the summary with Enter.
+      const summary = page.getByText("Stunden als Tabelle");
+      await summary.focus();
+      await page.keyboard.press("Enter");
+      await page.getByRole("columnheader", { name: "Speicher MWh" }).waitFor();
+      await axe(page, "Plan heat site");
       expect(errors.length === 0, `console: ${errors.join(" | ")}`);
       await page.close();
     } finally {

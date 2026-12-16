@@ -22,7 +22,8 @@ Freigabe ist ein Journaleintrag.
   Ergebnissen zeigt jedes Gebot seinen Zuschlag ([Regelleistung](#regelleistung-fcr-und-afrr)).
 - **Vorhandelsprüfungen** für den in *Plan* gewählten Plan (Modell und Risiko): größtes Gebot,
   höchster Einkauf am Tag, Limits innerhalb der Preisgrenzen, Gebote auf den Marktzeiteinheiten des
-  Tages, Gate noch offen, Handel nicht angehalten. Jede mit Wert und Grenze.
+  Tages, die Batterien können dem Plan folgen ([Plan](@/plan.de.md#was-die-batterien-tragen)), Gate
+  noch offen, Handel nicht angehalten. Jede mit Wert und Grenze.
 - **Freigabe** — ein Knopf, nur aktiv, wenn jede Prüfung erfüllt ist. Die Freigabe nennt wer, wann,
   den Plan, die Energie und den höchsten möglichen Einkauf sowie eine SHA-256-Prüfsumme der genauen
   Gebote. *Nachrechnen* berechnet sie allein aus dem Journal-Eintrag neu
@@ -178,14 +179,15 @@ Reihen ganzer kW, nie negativ:
 | `sell_kw` | `balance_group` (der Pool) | `counterparty` |
 | `buy_kw` | `counterparty` | `balance_group` |
 
-ESS-Sender ist `sender`, Empfänger `tso`, Gebiet `control_area`, AS4-Empfänger `tso_mp_id`.
+ESS-Sender ist der Bilanzkreis des Pools (`sender`, immer gleich `balance_group`), Empfänger `tso`,
+Gebiet `control_area`, AS4-Empfänger `tso_mp_id`; `submitter`, wenn genannt, übermittelt per AS4.
 Beide Dateien kommen aus denselben Viertelstunden; `sell_kw − buy_kw` ist die MW der CSV in kW. Ein
 Pool mit `"route": null` kann nicht nominiert werden.
 
 ### Eine Nominierung, die nicht wandert
 
-Die Freigabe friert die [Route](@/portfolio.de.md) jedes Pools ein (Sender, Bilanzkreis,
-Gegenpartei, Gebiet, ÜNB) und schreibt sie mit ihrem SHA-256 ins Journal (`routes=sha256:…`). Eine
+Die Freigabe friert die [Route](@/portfolio.de.md) jedes Pools ein (Bilanzkreis,
+Gegenpartei, Gebiet, ÜNB, dessen MP-ID und den Übermittler) und schreibt sie mit ihrem SHA-256 ins Journal (`routes=sha256:…`). Eine
 spätere Portfolioänderung gilt ab der nächsten Freigabe: *Buch* markiert den Pool mit *Route
 geändert seit Freigabe*, die Positionen tragen sie als `next_route`.
 

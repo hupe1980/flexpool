@@ -11,7 +11,7 @@ demo_anchor = "mit-docker-drei-minuten"
 terminal_label = "Die Demo starten"
 terminal = """<span class="c">$</span> just demo
 <span class="c">$</span> curl -s localhost:8380/healthz
-{"status":"ok","version":"0.11.0","service":"flexpoold"}
+{"status":"ok","version":"0.12.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run examples/scenarios/demo.toml
 day       2025-10-02
 events
@@ -49,8 +49,13 @@ link = "@/forecast.md"
 
 [[extra.features]]
 title = "Ein Plan mit Risikoregler"
-text = "Szenarien, ein Speicheroptimierer mit CVaR, Wasserwerte und Schutz-Limitorders je Batteriepool, Regelleistung im selben Modell gewählt, in jeder der drei Intraday-Auktionen korrigiert."
+text = "Szenarien, ein Speicheroptimierer mit CVaR, Wasserwerte und Schutz-Limitorders je Batteriepool, Regelleistung im selben Modell gewählt, in jeder der drei Intraday-Auktionen korrigiert. Ein Pool wird nur so weit geplant, wie jede Batterie folgen kann."
 link = "@/plan.md"
+
+[[extra.features]]
+title = "Wärme mit Speicher"
+text = "Ein BHKW oder eine Wärmepumpe mit Wärmespeicher und Spitzenkessel, gegen Day-Ahead-Preise geplant, der Bedarf jede Stunde gedeckt, und was der Speicher gegenüber dem Betrieb ohne ihn spart."
+link = "@/heat.md"
 
 [[extra.features]]
 title = "Ein Buch mit Not-Aus"
@@ -143,6 +148,14 @@ a = "Ja. flexpool spielt Day-Ahead- und Intraday-Auktionspreise der ENTSO-E Tran
 [[extra.faq]]
 q = "Was verdient ein Batteriespeicher in den Day-Ahead- und Intraday-Auktionen?"
 a = "Auf Papier verdiente ein Speicher mit 20 MW und 40 MWh auf slowakischen Preisen 3.558 € am Tag in der Day-Ahead-Auktion und 1.247 € mehr in der ersten Intraday-Auktion, über die 365 Tage bis zum 10. Dezember 2026. Der Befehl flexpool backtest rechnet das für deinen Speicher und deine Preise."
+
+[[extra.faq]]
+q = "Wie stellt flexpool sicher, dass ein Pool liefern kann, was er bietet?"
+a = "Es plant jeden Pool als gemeinsame Batterie, der jedes Mitglied folgen kann, jedes mit höchstens seiner eigenen Leistung und Energie, und eine Vorhandelsprüfung beweist die Aufteilung, bevor eine Order freigegeben wird. Ein Pool, dem 0,1 MW oder mehr fehlen, wird nicht freigegeben."
+
+[[extra.faq]]
+q = "Kann flexpool ein BHKW oder eine Wärmepumpe mit Wärmespeicher planen?"
+a = "Ja, einen Wärmestandort: BHKW oder Wärmepumpe mit Speicher und Spitzenkessel, gegen Day-Ahead-Preise geplant, sodass der Bedarf jede Stunde gedeckt ist. Er zeigt die Kosten mit und ohne Speicher und was der Speicher spart."
 
 [[extra.faq]]
 q = "Welche Märkte deckt es ab?"

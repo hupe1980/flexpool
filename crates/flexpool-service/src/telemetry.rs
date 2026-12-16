@@ -6,11 +6,11 @@
 //!   `OTEL_EXPORTER_OTLP_*` variables configure the exporter. Without it no exporter exists.
 //! - Only the spans named in [`EXPORTED`] leave: a request (method, route template, status) and
 //!   a webhook delivery (event type, receiver key, status). Their fields are chosen where they are
-//!   made, so no URL, secret or person reaches the collector (028/SR-006).
+//!   made, so no URL, secret or person reaches the collector (028-umbrella-train/SR-006).
 //! - Each exported span's parent is the [`Trace`] flexpool already carries, so its trace id is the
 //!   one in `traceparent` and in the CloudEvents a request leads to.
 //! - Spans wait in the batch processor's bounded queue; a slow collector drops spans, never
-//!   delays a request (028/SR-007).
+//!   delays a request (028-umbrella-train/SR-007).
 
 use opentelemetry::trace::{
     SpanContext, TraceContextExt as _, TraceFlags, TraceState, TracerProvider as _,

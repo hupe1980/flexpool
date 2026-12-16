@@ -524,18 +524,29 @@ fn sr_002_sr_003_forecast_refuses_bad_and_unbounded_input() {
     assert!(err.contains("built in are blend, climatology"), "{err}");
 }
 
-/// 044-real-price-forecasts/SR-007: the EnergyBench entry installs the pinned binary and no other.
+/// 044-real-price-forecasts/SR-007: the EnergyBench entry builds the pinned commit with its locked
+/// dependencies, and nothing when the tag names another commit or cargo is missing.
 #[cfg(unix)]
 #[test]
-fn sr_007_the_energybench_entry_refuses_another_binary() {
+fn sr_007_the_energybench_entry_builds_the_pinned_commit_only() {
     use std::os::unix::fs::PermissionsExt as _;
     let entry = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../examples/energybench/flexpool_ridge/install.sh"
     );
     let script = std::fs::read_to_string(entry).unwrap();
+    let pin = |key: &str| {
+        script
+            .lines()
+            .find_map(|l| l.strip_prefix(key))
+            .unwrap()
+            .to_owned()
+    };
+    let (repo, tag, commit) = (pin("REPO="), pin("TAG="), pin("COMMIT="));
+    assert_eq!(commit.len(), 40, "a full commit id");
     let dir = tempfile::tempdir().unwrap();
     let at = |p: &str| dir.path().join(p);
+    std::fs::write(at("install.sh"), &script).unwrap();
     let sh = |command: &str| {
         let out = Command::new("sh")
             .args(["-c", command])
@@ -548,66 +559,138 @@ fn sr_007_the_energybench_entry_refuses_another_binary() {
                 + &String::from_utf8_lossy(&out.stderr),
         )
     };
-    if !sh("command -v bash && command -v sha256sum").0 {
-        eprintln!("skipped: no bash or sha256sum");
+    if !sh("command -v bash").0 {
+        eprintln!("skipped: no bash");
         return;
     }
-    // A release archive whose `flexpool` only says so, on a pretended x86-64 Linux whose `curl`
-    // hands out `$ARCHIVE` instead of downloading.
-    let version = script
-        .lines()
-        .find_map(|l| l.strip_prefix("VERSION="))
-        .unwrap();
-    let name = format!("flexpool-{version}-x86_64-unknown-linux-gnu");
-    std::fs::create_dir_all(at(&name)).unwrap();
+    // `git ls-remote` answers `$TAGGED`; `cargo` records its arguments and builds a `flexpool`
+    // that only says so.
     std::fs::create_dir_all(at("shim")).unwrap();
     for (file, body) in [
-        (format!("{name}/flexpool"), "#!/bin/sh\necho installed\n"),
-        ("shim/uname".to_owned(), "#!/bin/sh\necho x86_64\n"),
         (
-            "shim/curl".to_owned(),
-            "#!/bin/sh\nwhile [ \"$1\" != -o ]; do shift; done\ncp \"$ARCHIVE\" \"$2\"\n",
+            "shim/git",
+            "#!/bin/sh\nprintf '%s\\trefs/tags/x\\n' \"$TAGGED\"\n",
+        ),
+        (
+            "shim/cargo",
+            "#!/bin/sh\necho \"$@\" > \"$PWD/cargo.args\"\n\
+             while [ \"$1\" != --root ]; do shift; done\nmkdir -p \"$2/bin\"\n\
+             printf '#!/bin/sh\\necho installed\\n' > \"$2/bin/flexpool\"\nchmod +x \"$2/bin/flexpool\"\n",
         ),
     ] {
-        std::fs::write(at(&file), body).unwrap();
-        std::fs::set_permissions(at(&file), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(at(file), body).unwrap();
+        std::fs::set_permissions(at(file), std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    let (ok, sum) = sh(&format!("tar -czf a.tar.gz {name} && sha256sum a.tar.gz"));
-    assert!(ok, "{sum}");
-    let sum = sum.split_whitespace().next().unwrap();
-    let pinned = |sum: &str| {
-        let lines: Vec<String> = script
-            .lines()
-            .map(|l| {
-                if l.starts_with("SHA256_x86_64=") {
-                    format!("SHA256_x86_64={sum}")
-                } else {
-                    l.to_owned()
-                }
-            })
-            .collect();
-        std::fs::write(at("install.sh"), lines.join("\n")).unwrap();
-    };
-    let install = |archive: &str| {
+    let install = |tagged: &str, path: &str| {
         sh(&format!(
-            "ARCHIVE={archive} PATH=\"$PWD/shim:$PATH\" bash install.sh env/bin"
+            "TAGGED={tagged} PATH=\"{path}\" bash install.sh env/bin"
         ))
     };
+    let shimmed = format!("{}:/usr/bin:/bin", at("shim").display());
 
-    pinned("");
-    let (ok, text) = install("a.tar.gz");
-    assert!(!ok && text.contains("no SHA-256 is pinned"), "{text}");
+    let (ok, text) = install("0123456789abcdef0123456789abcdef01234567", &shimmed);
+    assert!(!ok && text.contains("refusing to install"), "{text}");
+    assert!(
+        !at("env").exists() && !at("cargo.args").exists(),
+        "nothing built or installed"
+    );
 
-    pinned(sum);
-    let mut bytes = std::fs::read(at("a.tar.gz")).unwrap();
-    let middle = bytes.len() / 2;
-    bytes[middle] ^= 1;
-    std::fs::write(at("b.tar.gz"), bytes).unwrap();
-    let (ok, text) = install("b.tar.gz");
-    assert!(!ok && text.contains("not the pinned one"), "{text}");
-    assert!(!at("env").exists(), "nothing installed");
+    std::fs::rename(at("shim/cargo"), at("cargo")).unwrap();
+    let (ok, text) = install(&commit, &shimmed);
+    assert!(!ok && text.contains("cargo is needed"), "{text}");
+    std::fs::rename(at("cargo"), at("shim/cargo")).unwrap();
 
-    let (ok, text) = install("a.tar.gz");
+    let (ok, text) = install(&commit, &shimmed);
     assert!(ok && text.contains("installed"), "{text}");
     assert!(at("env/bin/flexpool").exists());
+    let args = std::fs::read_to_string(at("cargo.args")).unwrap();
+    assert!(
+        args.starts_with(&format!(
+            "install --git {repo} --rev {commit} --locked --root "
+        )),
+        "{args}"
+    );
+    assert!(tag.starts_with('v'), "{tag}");
+}
+
+const HEAT_SITE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../examples/heat/nahwaerme-nord.toml"
+);
+const DEMO_SCENARIO: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../examples/scenarios/demo.toml"
+);
+
+/// 047 US1, SC-002: the demo site on the demo day: demand met, the tank saves money, every
+/// quarter-hour in the JSON.
+#[test]
+fn heat_plan_shows_what_the_tank_saves() {
+    let out = flexpool()
+        .args(["heat", "plan", HEAT_SITE, "--scenario", DEMO_SCENARIO])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.contains("Nahwärme Nord · 2025-10-02"), "{text}");
+    assert!(text.contains("→ the tank saves"), "{text}");
+    assert!(text.contains("✓ demand met in every interval"), "{text}");
+    let out = flexpool()
+        .args([
+            "heat",
+            "plan",
+            HEAT_SITE,
+            "--scenario",
+            DEMO_SCENARIO,
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["intervals"].as_array().unwrap().len(), 96);
+    assert!(json["saving_eur"].as_f64().unwrap() > 0.0);
+    let check = flexpool()
+        .args(["heat", "check", HEAT_SITE])
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&check.stdout).contains("✓"));
+}
+
+/// 047 US3: a broken site exits 2 naming file, line and field; a day without demand is named.
+#[test]
+fn heat_refuses_a_broken_site_and_a_missing_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = std::fs::read_to_string(HEAT_SITE).unwrap();
+    std::fs::copy(
+        HEAT_SITE.replace(".toml", ".csv"),
+        dir.path().join("nahwaerme-nord.csv"),
+    )
+    .unwrap();
+    let broken = dir.path().join("broken.toml");
+    std::fs::write(&broken, text.replace("= 2.2", "= -2")).unwrap();
+    let out = flexpool()
+        .args(["heat", "check", broken.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("[chp.heat_mw]"), "{err}");
+    let out = flexpool()
+        .args([
+            "heat",
+            "plan",
+            HEAT_SITE,
+            "--scenario",
+            DEMO_SCENARIO,
+            "--day",
+            "2026-01-15",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no heat demand"));
 }

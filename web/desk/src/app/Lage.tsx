@@ -1,4 +1,4 @@
-// Lage: what matters now — connection, mode, the next gate, the day-ahead status, the portfolio.
+// Lage: what matters now — connection, mode, the next gate, the day's prices, the portfolio.
 // Calm by default; a disturbed connection is said in every tile it affects.
 import type { Problem } from "../data/api.ts";
 import type { Live } from "../data/poll.ts";
@@ -15,6 +15,7 @@ import { mega, power } from "../format/number.ts";
 import { berlinTime, duration, utc } from "../format/time.ts";
 import { type Lang, locale, useT } from "../i18n/index.ts";
 import { PriorityBadge, textOf } from "./alarmParts.tsx";
+import { PriceDay } from "./PriceDay.tsx";
 import { ProblemView } from "./ProblemView.tsx";
 import { age, eventLabel, Instant, Tile } from "./parts.tsx";
 
@@ -145,7 +146,12 @@ export function Lage(props: Props) {
           }
         >
           {dayAhead.data ? (
-            t["lage.dayahead.known"](dayAhead.data.prices.length, dayAhead.data.mtu_minutes)
+            <PriceDay
+              prices={dayAhead.data.prices}
+              mtuMinutes={dayAhead.data.mtu_minutes}
+              now={testNow ?? now}
+              loc={loc}
+            />
           ) : pendingAt ? (
             <time dateTime={pendingAt} title={`UTC ${utc(pendingAt)}`}>
               {t["lage.dayahead.pending"](berlinTime(pendingAt, loc))}

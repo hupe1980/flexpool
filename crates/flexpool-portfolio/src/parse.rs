@@ -129,7 +129,9 @@ struct RawPool {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawRoute {
-    sender: Spanned<String>,
+    /// Removed (049): read only to refuse it with the reason.
+    sender: Option<Spanned<String>>,
+    submitter: Option<Spanned<String>>,
     balance_group: Spanned<String>,
     counterparty: Spanned<String>,
     control_area: Spanned<String>,
@@ -162,11 +164,25 @@ fn route(r: &RawRoute, lines: &Lines<'_>, c: &mut Collector) -> Option<FahrplanR
         Ok(e) => Err(format!("object type {}", e.type_char())),
         Err(e) => Err(e.to_string()),
     };
-    let sender = field("sender", &r.sender, PARTY, party, lines, c);
+    const GROUP: &str = "a 16-character EIC with object type X or Y and a valid check character";
+    // The TSOs name the Bilanzkreis the schedule is sent for as its sender (Prozessbeschreibung
+    // Fahrplananmeldung v4.6, Annex A.2.1.1 f): the pool's balance group, never a third party.
+    // Every problem of the route is reported in one pass; `ok` turns false on any.
+    let mut ok = true;
+    if let Some(sender) = &r.sender {
+        c.toml(
+            lines.of(sender.span().start),
+            "fahrplan.sender is not a field: the balance group sends the schedule (TSOs' \
+             Fahrplananmeldung v4.6, A.2.1.1 f); a service provider that transmits it is the \
+             `submitter` (its MP-ID)"
+                .to_owned(),
+        );
+        ok = false;
+    }
     let balance_group = field(
         "balance_group",
         &r.balance_group,
-        PARTY,
+        GROUP,
         BilanzkreisId::new,
         lines,
         c,
@@ -174,7 +190,7 @@ fn route(r: &RawRoute, lines: &Lines<'_>, c: &mut Collector) -> Option<FahrplanR
     let counterparty = field(
         "counterparty",
         &r.counterparty,
-        PARTY,
+        GROUP,
         BilanzkreisId::new,
         lines,
         c,
@@ -203,19 +219,54 @@ fn route(r: &RawRoute, lines: &Lines<'_>, c: &mut Collector) -> Option<FahrplanR
             lines.of(r.counterparty.span().start),
             format!("fahrplan.counterparty {b} is the pool's own Bilanzkreis"),
         );
-        return None;
+        ok = false;
     }
-    if let (Some(s), Some(t)) = (&sender, &tso)
-        && s == t
-    {
-        c.toml(
-            lines.of(r.sender.span().start),
-            format!("fahrplan.sender {s} is the TSO, the schedule's receiver"),
-        );
+    // Since rubo4e 0.16 a Bilanzkreis may be a Y code (BDEW-AWH EIC-Vergabe § 3.5.1), as the
+    // control area is: the type alone no longer tells them apart.
+    for (spanned, party, name) in [
+        (&r.balance_group, balance_group.as_ref(), "balance_group"),
+        (&r.counterparty, counterparty.as_ref(), "counterparty"),
+    ] {
+        if let (Some(b), Some(a)) = (party, &control_area)
+            && b.as_ref() == a.as_ref()
+        {
+            c.toml(
+                lines.of(spanned.span().start),
+                format!("fahrplan.{name} {b} is the control area, not a Bilanzkreis"),
+            );
+            ok = false;
+        }
+    }
+    let submitter = match &r.submitter {
+        None => None,
+        Some(raw) => match field(
+            "submitter",
+            raw,
+            "13 digits with a BDEW or GLN check digit",
+            MarktpartnerId::new_checked,
+            lines,
+            c,
+        ) {
+            None => {
+                ok = false;
+                None
+            }
+            Some(id) if tso_mp_id.as_ref() == Some(&id) => {
+                c.toml(
+                    lines.of(raw.span().start),
+                    format!("fahrplan.submitter {id} is the TSO's MP-ID, the schedule's recipient"),
+                );
+                ok = false;
+                None
+            }
+            Some(id) => Some(id),
+        },
+    };
+    if !ok {
         return None;
     }
     Some(FahrplanRoute {
-        sender: sender?,
+        submitter,
         balance_group: balance_group?,
         counterparty: counterparty?,
         control_area: control_area?,

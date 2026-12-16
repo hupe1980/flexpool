@@ -11,6 +11,7 @@
 
 mod backtest;
 mod forecast;
+mod heat;
 
 use std::io::{Read as _, Write as _};
 use std::net::{TcpStream, ToSocketAddrs as _};
@@ -71,6 +72,11 @@ enum Command {
     },
     /// What a battery would have earned on past days: the day-ahead, then each intraday auction.
     Backtest(backtest::Options),
+    /// One heat site (CHP or heat pump, tank, peak boiler) planned against day-ahead prices.
+    Heat {
+        #[command(subcommand)]
+        action: heat::HeatAction,
+    },
     /// API tokens for remote clients.
     Token {
         #[command(subcommand)]
@@ -221,6 +227,7 @@ fn main() -> ExitCode {
         } => prices_import(&file, &day, days, auction, out.as_deref()),
         Command::Forecast { action } => forecast::run(&action),
         Command::Backtest(options) => backtest::run(&options),
+        Command::Heat { action } => heat::run(&action),
         Command::Token {
             action: TokenAction::New,
         } => token_new(),

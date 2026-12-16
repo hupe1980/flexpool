@@ -6,7 +6,7 @@
 //!
 //! - every read is bounded, even if the file grows after its size was checked;
 //! - a scenario's data file is a relative path inside the scenario's directory, symlinks
-//!   included (market-replay/SR-003).
+//!   included (market-replay/SR-003); so is a heat site's demand file (047-heat-site/SR-001).
 
 #![forbid(unsafe_code)]
 
@@ -14,6 +14,7 @@ use std::io::Read as _;
 use std::path::{Component, Path, PathBuf};
 
 use flexpool_portfolio::edge::{EDGE_FILE, Edge, parse_edge};
+use flexpool_portfolio::heat::{Demand, Site, parse_site};
 use flexpool_portfolio::{ASSETS_FILE, PORTFOLIO_FILE, Portfolio};
 use flexpool_rules::RuleBook;
 use flexpool_sim::{Files, Replay, Scenario};
@@ -69,6 +70,31 @@ pub fn load_portfolio(dir: &Path) -> Result<(Portfolio, Edge), Vec<String>> {
     let edge = parse_edge(&edge, &portfolio)
         .map_err(|ps| ps.iter().map(ToString::to_string).collect::<Vec<_>>())?;
     Ok((portfolio, edge))
+}
+
+/// Reads and validates a heat site file and its demand file, which must lie in the site file's
+/// directory (047-heat-site/SR-001). Both reads are bounded like a scenario's.
+///
+/// # Errors
+/// Every problem as a sentence with file, line and field.
+pub fn load_heat_site(path: &Path) -> Result<(Site, Demand), Vec<String>> {
+    let shown = |file: &Path, ps: Vec<flexpool_portfolio::heat::HeatProblem>| {
+        ps.iter()
+            .map(|p| format!("{}: {p}", file.display()))
+            .collect::<Vec<_>>()
+    };
+    let text = read_scenario_file(path).map_err(|e| vec![e])?;
+    let site = parse_site(&text).map_err(|ps| shown(path, ps))?;
+    let demand_path = contained(path, Path::new(&site.demand)).map_err(|e| {
+        vec![format!(
+            "{}: demand {}",
+            path.display(),
+            e.replace("scenario's", "site file's")
+        )]
+    })?;
+    let text = read_scenario_file(&demand_path).map_err(|e| vec![e])?;
+    let demand = Demand::parse(&text).map_err(|ps| shown(&demand_path, ps))?;
+    Ok((site, demand))
 }
 
 fn read_scenario_file(path: &Path) -> Result<String, String> {
@@ -236,5 +262,33 @@ mod tests {
             assert!(contained(&scenario, Path::new(bad)).is_err(), "{bad}");
         }
         assert!(contained(&scenario, Path::new("data/day.csv")).is_ok());
+    }
+
+    /// 047-heat-site/SR-001: the demand file lies beside the site file, and both reads are bounded.
+    #[test]
+    fn sr_001_a_heat_site_reads_only_beside_itself_and_bounded() {
+        let shipped =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/heat/nahwaerme-nord.toml");
+        let (site, demand) = load_heat_site(&shipped).unwrap();
+        assert_eq!(
+            (site.id.as_str(), demand.step_minutes()),
+            ("nahwaerme-nord", 60)
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let text = std::fs::read_to_string(&shipped).unwrap();
+        let outside = dir.path().join("outside.toml");
+        std::fs::write(
+            &outside,
+            text.replace("\"nahwaerme-nord.csv\"", "\"../secret.csv\""),
+        )
+        .unwrap();
+        let e = load_heat_site(&outside).unwrap_err();
+        assert!(e[0].contains("inside the site file's directory"), "{e:?}");
+        let big = dir.path().join("big.toml");
+        std::fs::write(&big, text.replace("nahwaerme-nord.csv", "big.csv")).unwrap();
+        let file = std::fs::File::create(dir.path().join("big.csv")).unwrap();
+        file.set_len(MAX_SCENARIO_BYTES + 1).unwrap();
+        let e = load_heat_site(&big).unwrap_err();
+        assert!(e[0].contains("byte limit"), "{e:?}");
     }
 }

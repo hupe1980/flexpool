@@ -53,6 +53,8 @@ flexpool-alarms    = { workspace = true }
 flexpool-adapters  = { workspace = true }
 standardwebhooks   = { workspace = true }
 tempfile           = { workspace = true }
+# The standalone ESS writer: proves a nomination writes a valid schedule (049).
+entsoe             = { version = "0.2", default-features = false, features = ["schedule"] }
 tracing-subscriber = { workspace = true }
 
 [[bin]]

@@ -5,7 +5,8 @@
 //! turns their text into a validated, indexed [`Portfolio`] or returns every [`Problem`] with its
 //! file, line and column. Market identifiers (MaLo, SR-ID, TR-ID) are checked with `rubo4e`.
 //!
-//! An optional `edge.toml` declares how real assets are reached ([`edge`]).
+//! An optional `edge.toml` declares how real assets are reached ([`edge`]). A heat site (one CHP or
+//! heat pump, a tank, a peak boiler and its demand file) is described in its own file ([`heat`]).
 //!
 //! No I/O: callers read the files and pass the text.
 
@@ -13,6 +14,7 @@
 
 pub mod demo;
 pub mod edge;
+pub mod heat;
 mod model;
 mod parse;
 mod query;

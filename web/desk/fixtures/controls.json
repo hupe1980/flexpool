@@ -1,5 +1,5 @@
 {
-  "version": "0.11.0",
+  "version": "0.12.0",
   "sandbox": true,
   "day": "2025-10-02",
   "fingerprint": "sha256:a9ce47511b943b60ca693a12d9c379ef2e9e4ce3b574481dd7955907019cb1b3",
@@ -85,6 +85,21 @@
         }
       ],
       "evidence": ["sr_004_order_size_is_a_hard_limit"]
+    },
+    {
+      "id": "members",
+      "group": "pre-trade",
+      "status": "in-force",
+      "settings": [
+        {
+          "key": "plan.round_trip_percent",
+          "value": "88"
+        }
+      ],
+      "evidence": [
+        "members_sr_001_the_plan_never_promises_more_than_the_batteries",
+        "sr_001_every_schedule_of_the_shared_battery_has_a_split"
+      ]
     },
     {
       "id": "reserve-power",

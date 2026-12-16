@@ -34,6 +34,9 @@ base_url = "https://hupe1980.github.io/flexpool"
 [portfolio]
 dir = ""                # directory with portfolio.toml and assets.csv (empty: no portfolio)
 
+[heat]
+site = ""               # a heat site (CHP or heat pump, tank, boiler) planned on day-ahead prices (empty: none)
+
 [desk]
 dir = ""                # the built desk, served at / (empty: no desk)
 

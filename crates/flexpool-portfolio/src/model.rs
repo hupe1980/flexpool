@@ -87,10 +87,8 @@ pub struct Pool {
 /// the counterparty; buying, the reverse.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FahrplanRoute {
-    /// The party that sends the schedule (EIC object type X): the aggregator's own code as the TSO
-    /// knows it, never derived from the Bilanzkreis.
-    pub sender: EicCode,
-    /// The pool's Bilanzkreis: out when selling, in when buying.
+    /// The pool's Bilanzkreis: the schedule's sender (TSOs' Fahrplananmeldung v4.6, A.2.1.1 f), out
+    /// when selling, in when buying.
     pub balance_group: BilanzkreisId,
     /// The other Bilanzkreis: in when selling, out when buying.
     pub counterparty: BilanzkreisId,
@@ -100,6 +98,17 @@ pub struct FahrplanRoute {
     pub tso: EicCode,
     /// The TSO's market-partner id: the AS4 recipient.
     pub tso_mp_id: MarktpartnerId,
+    /// Who transmits the schedule over AS4 and authenticates as itself (the BKV or its service
+    /// provider), by market-partner id; `None`: mako's own identity. Never the document's sender.
+    pub submitter: Option<MarktpartnerId>,
+}
+
+impl FahrplanRoute {
+    /// The ESS document's sender: the pool's Bilanzkreis.
+    #[must_use]
+    pub fn sender(&self) -> &BilanzkreisId {
+        &self.balance_group
+    }
 }
 
 /// A reserve group in a pool.

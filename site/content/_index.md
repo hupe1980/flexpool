@@ -11,7 +11,7 @@ demo_anchor = "with-docker-three-minutes"
 terminal_label = "Running the demo"
 terminal = """<span class="c">$</span> just demo
 <span class="c">$</span> curl -s localhost:8380/healthz
-{"status":"ok","version":"0.11.0","service":"flexpoold"}
+{"status":"ok","version":"0.12.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run examples/scenarios/demo.toml
 day       2025-10-02
 events
@@ -49,8 +49,13 @@ link = "@/forecast.md"
 
 [[extra.features]]
 title = "A plan with a risk knob"
-text = "Scenarios, a storage optimiser with CVaR, water values and protective limit orders per battery pool, balancing reserve chosen in the same model, corrected in each of the three intraday auctions."
+text = "Scenarios, a storage optimiser with CVaR, water values and protective limit orders per battery pool, balancing reserve chosen in the same model, corrected in each of the three intraday auctions. A pool is planned only as far as every battery can follow."
 link = "@/plan.md"
+
+[[extra.features]]
+title = "Heat with a tank"
+text = "A CHP or heat pump with its heat storage and peak boiler, scheduled against day-ahead prices with the demand met every hour, and what the tank saves against running without it."
+link = "@/heat.md"
 
 [[extra.features]]
 title = "A book with a kill switch"
@@ -143,6 +148,14 @@ a = "Yes. flexpool replays day-ahead and intraday auction prices from the ENTSO-
 [[extra.faq]]
 q = "What does a battery earn in the day-ahead and intraday auctions?"
 a = "On paper, a 20 MW, 40 MWh battery on Slovak prices earned €3,558 a day in the day-ahead auction and €1,247 more in the first intraday auction, over the 365 days to 10 December 2026. The command flexpool backtest computes it for your battery and your prices."
+
+[[extra.faq]]
+q = "How does flexpool make sure a pool can deliver what it bids?"
+a = "It plans each pool as one shared battery that every member can follow, each counting at most its own power and energy, and a pre-trade check proves the split before any order is released. A pool short by 0.1 MW or more is not released."
+
+[[extra.faq]]
+q = "Can flexpool schedule a CHP or a heat pump with heat storage?"
+a = "Yes, one heat site: a CHP or heat pump with its tank and peak boiler, planned against day-ahead prices so the demand is met every hour. It shows the cost with and without the tank, and what the tank saves."
 
 [[extra.faq]]
 q = "Which markets does it cover?"

@@ -20,8 +20,8 @@ type Scale = { lo: number; hi: number };
 function scaleOf(rows: BoardRowView[]): Scale {
   const ratios = rows.flatMap((r) => (r.rel_mae ? [r.rel_mae] : []));
   return {
-    lo: Math.min(0.9, ...ratios.map((r) => r.low)),
-    hi: Math.max(1.1, ...ratios.map((r) => r.high)),
+    lo: Math.min(0.9, ...ratios.map((r) => r.low ?? r.value)),
+    hi: Math.max(1.1, ...ratios.map((r) => r.high ?? r.value)),
   };
 }
 
@@ -37,15 +37,17 @@ function Whisker({ r, best, scale }: { r: RatioView; best: boolean; scale: Scale
   return (
     <svg aria-hidden width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block">
       <line x1={x(1)} x2={x(1)} y1={0} y2={H} stroke="var(--text-2)" strokeDasharray="2 2" />
-      <line
-        x1={x(r.low)}
-        x2={x(r.high)}
-        y1={H / 2}
-        y2={H / 2}
-        stroke={ink}
-        strokeWidth={2}
-        strokeLinecap="round"
-      />
+      {r.low != null && r.high != null ? (
+        <line
+          x1={x(r.low)}
+          x2={x(r.high)}
+          y1={H / 2}
+          y2={H / 2}
+          stroke={ink}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+      ) : null}
       <circle
         cx={x(r.value)}
         cy={H / 2}
@@ -122,9 +124,12 @@ export function ForecastBoard({ t, loc, b, selected, onSelect }: Props) {
             {b.rows.map((r) => {
               const s = r.scores;
               const reference = r.model === b.reference;
-              const interval = r.rel_mae
-                ? t["fc.interval"](two(r.rel_mae.low), two(r.rel_mae.high))
-                : "";
+              // Too few days to resample leave the interval open: the ratio stands alone.
+              const bounded = r.rel_mae?.low != null && r.rel_mae.high != null;
+              const interval =
+                r.rel_mae && bounded
+                  ? t["fc.interval"](two(r.rel_mae.low), two(r.rel_mae.high))
+                  : "";
               return (
                 <tr
                   key={r.model}
@@ -159,7 +164,7 @@ export function ForecastBoard({ t, loc, b, selected, onSelect }: Props) {
                   </td>
                   <td className="px-2 py-1.5">
                     <span className="font-medium">{two(r.rel_mae?.value)}</span>
-                    {r.rel_mae && !reference ? (
+                    {r.rel_mae && bounded && !reference ? (
                       <span className="ml-1 text-xs text-[var(--text-2)]">
                         {two(r.rel_mae.low)}–{two(r.rel_mae.high)}
                       </span>

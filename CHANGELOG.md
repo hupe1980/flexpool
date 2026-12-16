@@ -6,6 +6,38 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-16
+
+### Added
+
+- Heat site: a CHP or heat pump with tank and peak boiler, planned on the day's prices with and
+  without the tank, so the tank's worth shows beside the cost. Demand is met in every interval; a day
+  that cannot meet it or refill the tank is refused with the reason. In the desk under *Plan*, at
+  `GET /api/v1/plan/heat`, as MCP tool `get_heat_plan` and as `flexpool heat check|plan`; setting
+  `heat.site`, demo in `examples/heat/`.
+- Pre-trade check *members*: a linear programme proves each pool's batteries can follow the plan.
+  A pool short by 0.1 MW or more, or `unproven`, is not released. The plan reports `members` per pool.
+- Desk *Overview*: the price now, the day's low and high with their times, and the day as a step line.
+
+### Changed
+
+- **Breaking:** pools are planned as one shared battery that every member can follow (each counts
+  min(P, E / r)), not as the sum of their batteries, which over-promised by up to 0.24 MW. `power_mw`
+  and `energy_mwh` are the shared battery's; the demo pools give up 0.6 % and 2.2 % of their power
+  ([Plan](https://hupe1980.github.io/flexpool/plan/#what-the-batteries-can-carry)).
+- **Breaking:** a Fahrplan route has no `sender`: the balance group sends (Fahrplananmeldung v4.6,
+  A.2.1.1 f). A service provider that transmits is the optional `submitter` (MP-ID). The route
+  fingerprint and release record include it; a release recorded before does not restore its route.
+- **Breaking:** the forecast board omits a bootstrap interval when too few days resample.
+- A route accepts a Y-coded balance group; one equal to the control area is refused.
+- ems-drv 0.20, flexibility 0.9, probcast 0.10, rubo4e 0.16, factlog 0.6, entsoe 0.2,
+  serde_json 1.0.157 (RUSTSEC-2026-0649, -0650, -0659).
+
+### Fixed
+
+- The forecast board scores every day on the quarter-hour grid, so a day across the switch to
+  quarter-hour prices (2025-10-01) is kept.
+
 ## [0.11.0] - 2026-12-11
 
 ### Added
@@ -550,7 +582,8 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/hupe1980/flexpool/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/hupe1980/flexpool/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/hupe1980/flexpool/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/hupe1980/flexpool/compare/v0.8.0...v0.9.0

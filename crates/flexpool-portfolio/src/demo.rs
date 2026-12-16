@@ -39,9 +39,10 @@ fn ascii(prefix: char, n: u64) -> String {
     }
 }
 
-/// A pool's Fahrplan route: a fictitious sender, Bilanzkreise and MP-ID with computed check characters,
-/// in TenneT's control area (its public EIC codes, as in mako's examples).
-fn fahrplan(balance_group: &str) -> String {
+/// A pool's Fahrplan route: fictitious Bilanzkreise and MP-IDs with computed check characters,
+/// in TenneT's control area (its public EIC codes, as in mako's examples). `provided`: a service
+/// provider transmits the pool's schedules (049).
+fn fahrplan(balance_group: &str, provided: bool) -> String {
     let eic = |prefix: &str| {
         EicCode::new_from_prefix(prefix)
             .map(|e| e.as_ref().to_owned())
@@ -50,10 +51,16 @@ fn fahrplan(balance_group: &str) -> String {
     let mp_id = MarktpartnerId::from_base("990000000001")
         .map(|m| m.as_ref().to_owned())
         .unwrap_or_default();
+    let submitter = if provided {
+        MarktpartnerId::from_base("990000000002")
+            .map(|m| format!("submitter = \"{m}\"\n", m = m.as_ref()))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
     format!(
-        "[pool.fahrplan]\nsender = \"{}\"\nbalance_group = \"{}\"\ncounterparty = \"{}\"\n\
-control_area = \"10YDE-EON------1\"\ntso = \"10XDE-EON-NETZ-C\"\ntso_mp_id = \"{mp_id}\"\n",
-        eic("11XFLEXPOOL-ESS"),
+        "[pool.fahrplan]\nbalance_group = \"{}\"\ncounterparty = \"{}\"\n\
+control_area = \"10YDE-EON------1\"\ntso = \"10XDE-EON-NETZ-C\"\ntso_mp_id = \"{mp_id}\"\n{submitter}",
         eic(balance_group),
         eic("11XFLEXPOOL-TRD"),
     )
@@ -69,14 +76,14 @@ pub fn generate(assets: usize, seed: u64) -> (String, String) {
 [[owner]]\nid = \"energiepark-sued\"\nname = \"Energiepark Süd\"\n\n\
 [[owner]]\nid = \"haushalte\"\nname = \"Haushaltskunden\"\nhousehold = true\n\n",
     );
-    for (id, name, bk) in [
-        ("nord", "Pool Nord", "11XFLEXPOOLNORD"),
-        ("sued", "Pool Süd", "11XFLEXPOOLSUED"),
+    for (id, name, bk, provided) in [
+        ("nord", "Pool Nord", "11XFLEXPOOLNORD", false),
+        ("sued", "Pool Süd", "11XFLEXPOOLSUED", true),
     ] {
         let _ = writeln!(
             toml,
             "[[pool]]\nid = \"{id}\"\nname = \"{name}\"\n\n{}",
-            fahrplan(bk)
+            fahrplan(bk, provided)
         );
     }
     toml.push_str(

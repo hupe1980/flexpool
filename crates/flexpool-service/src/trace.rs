@@ -143,7 +143,7 @@ pub async fn propagate(mut request: Request, next: Next) -> Response {
     if !crate::telemetry::exporting() {
         return next.run(request).await;
     }
-    // The exported span names the route template only: a path can hold an id (028/SR-006).
+    // The exported span names the route template only: a path can hold an id (028-umbrella-train/SR-006).
     let method = request.method().clone();
     let route = request
         .extensions()

@@ -1,0 +1,25 @@
+# Nahwärme Nord: an invented heat network of about 120 houses, its CHP, a heat storage tank and a
+# peak boiler. The figures are typical of such a site, not of a real one.
+# Check:  flexpool heat check examples/heat/nahwaerme-nord.toml
+# Plan:   flexpool heat plan examples/heat/nahwaerme-nord.toml --scenario examples/scenarios/demo.toml
+
+id     = "nahwaerme-nord"
+name   = "Nahwärme Nord"
+demand = "nahwaerme-nord.csv"     # start_utc,heat_mw (hourly, synthetic), beside this file
+
+# A gas engine: 2 MW of power and 2.2 MW of heat from 4.8 MW of gas (42 % electric, 46 % thermal).
+[chp]
+electric_mw      = 2.0
+heat_mw          = 2.2
+fuel_mw          = 4.8
+fuel_eur_per_mwh = 45.0           # gas per MWh (lower heating value), CO₂ cost included
+
+# A 300 m³ tank between 90 °C and 55 °C holds about 12 MWh.
+[tank]
+energy_mwh           = 12.0
+loss_percent_per_day = 2.0
+start_mwh            = 6.0        # the day ends with at least as much
+
+[boiler]
+heat_mw     = 4.0
+eur_per_mwh = 52.0                # 45 €/MWh gas at 87 % efficiency

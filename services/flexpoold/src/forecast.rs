@@ -748,17 +748,17 @@ pub struct DayScoreView {
 pub struct RatioView {
     /// The ratio of the sums over the days both were scored.
     pub value: f64,
-    /// 2.5th percentile over resampled days.
-    pub low: f64,
-    /// 97.5th percentile.
-    pub high: f64,
+    /// 2.5th percentile over resampled days; absent when too few days resample.
+    pub low: Option<f64>,
+    /// 97.5th percentile; absent when too few days resample.
+    pub high: Option<f64>,
 }
 
 fn ratio(e: Option<flexpool_forecast::probcast::Estimate>) -> Option<RatioView> {
     e.map(|e| RatioView {
         value: r3(e.value),
-        low: r3(e.low),
-        high: r3(e.high),
+        low: e.low.map(r3),
+        high: e.high.map(r3),
     })
 }
 

@@ -974,7 +974,7 @@ impl Market {
         let mut st = lock(&self.state);
         // In the sandbox the scenario's DSO takes the offer from here; nothing leaves. Elsewhere
         // the offer and its D-Prognosis go only to the market of the operator that asked
-        // (028/SR-001), so none is recorded unless that market is configured.
+        // (028-umbrella-train/SR-001), so none is recorded unless that market is configured.
         if let Some(o) = st.offers.get(id)
             && !self.reaches(&o.doc.market.recipient)
         {
@@ -1099,7 +1099,7 @@ impl Market {
             return Ok((p.id.clone(), p.revision));
         }
         // A revision the journal holds from before a restart is never reused: the grid operator
-        // would discard it as a duplicate (027/SR-004).
+        // would discard it as a duplicate (027-durable-outbox/SR-004).
         let mut revision = last.map_or(1, |p| p.revision + 1);
         loop {
             let id = offer::derived_id(&[
@@ -1185,7 +1185,7 @@ impl Market {
     }
 
     /// Whether an offer for `recipient` can leave: its grid operator's market is configured
-    /// (028/SR-001). In the sandbox the scenario's DSO takes every offer, so always.
+    /// (028-umbrella-train/SR-001). In the sandbox the scenario's DSO takes every offer, so always.
     fn reaches(&self, recipient: &str) -> bool {
         self.sandbox
             || self

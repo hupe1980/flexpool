@@ -33,12 +33,12 @@ id = "nord"
 name = "Pool Nord"
 
 [pool.fahrplan]               # optional: where the pool's Fahrplan is nominated
-sender = "11X…"               # who sends the schedule: your own EIC as the TSO knows it
-balance_group = "11X…"        # the pool's Bilanzkreis: delivers when selling
+balance_group = "11X…"        # the pool's Bilanzkreis: sends the schedule, delivers when selling
 counterparty = "11X…"         # receives when selling, delivers when buying
 control_area = "10Y…"         # the control area
 tso = "10X…"                  # the TSO, the schedule's receiver
 tso_mp_id = "99…"             # the TSO's market-partner id (AS4)
+submitter = "99…"             # optional: who transmits it over AS4 (you or your service provider)
 
 [[reserve_group]]
 id = "nord-rg1"
@@ -71,10 +71,13 @@ home-nord-00000-bat,battery,homes-nord,haushalte,8,5.8,50000000063,,,ea1.2026-11
 schlichte Dezimalzahlen (`20000`, `0.5`): keine Exponenten, keine Tausendertrenner. MaLo, SR-ID und
 TR-ID werden samt Prüfziffer geprüft. Eine Anlage ohne Anteile gehört ganz ihrem Eigentümer.
 `[pool.fahrplan]` wird so geprüft, wie mako prüft: jeder EIC-Code mit Prüfzeichen und Objekttyp (`X`
-für Absender, Bilanzkreise und ÜNB, `Y` für die Regelzone), die MP-ID mit Prüfziffer; die beiden
-Bilanzkreise müssen verschieden sein, und der Absender kann nicht der ÜNB sein. `sender` ist Pflicht
-und wird nie aus `balance_group` abgeleitet: Wer einen Fahrplan sendet und wessen Bilanzkreis er
-bewegt, sind verschiedene Parteien. Ein Pool ohne Route kann nicht nominiert werden
+oder `Y` für die Bilanzkreise, `X` für den ÜNB, `Y` für die Regelzone), die MP-IDs mit Prüfziffer;
+die beiden Bilanzkreise müssen verschieden sein, keiner darf die Regelzone sein, und `submitter` kann
+nicht die MP-ID des ÜNB sein. Ein `sender` gibt es nicht: Die ÜNB tragen als Sender den Bilanzkreis ein,
+für den der Fahrplan gesendet wird ([Fahrplananmeldung v4.6, Anlage A.2.1.1 f](https://www.netztransparenz.de/de-de/Systemdienstleistungen/Betriebsfuehrung/Fahrplanmanagement)),
+also sendet `balance_group`; eine Route, die noch einen `sender` nennt, wird abgelehnt. Ein
+Dienstleister, der Ihre Fahrpläne übermittelt, ist der `submitter`: die AS4-Identität, nie der Sender
+des Dokuments. Ein Pool ohne Route kann nicht nominiert werden
 ([Buch](@/book.de.md#der-fahrplan)).
 Die Spalte `congestion_point` ist optional: die UFTP-Entity-Address, hinter der eine Anlage sitzt,
 für den [Flexibilitätsmarkt](@/flexibility.de.md). Ein Eigentümer mit `household = true` ist eine

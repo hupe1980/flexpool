@@ -17,7 +17,6 @@ use flexpool_plan::{Market, PlanError, PoolPlan, Risk, Side, Storage, draw, eval
 use flexpool_portfolio::{AssetKind, Portfolio};
 use flexpool_rules::Ida;
 use flexpool_service::problem::{ClientError, ErrorCode};
-use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
@@ -26,7 +25,10 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::forecast::Forecasts;
 
+mod heat;
 mod reserve;
+
+pub use heat::HeatFiles;
 
 pub(crate) use reserve::{BalancingPlanned, BalancingPool, Held, held_line, parse_held};
 
@@ -75,6 +77,8 @@ enum Key {
     Backtest(Date, Risk, i64),
     /// The days it covers never change: kept until another day is complete (045 SR-008).
     Intraday(Vec<Date>, String, Risk),
+    /// The heat site's day: model and the forecast's issue time (0 once prices are published, 047).
+    Heat(Date, String, i64),
 }
 
 /// The plan service.
@@ -84,9 +88,13 @@ pub struct Plans {
     portfolio: Arc<Portfolio>,
     settings: Settings,
     cache: Mutex<VecDeque<(Key, Arc<serde_json::Value>)>>,
+    /// Members checks by pool, round trip and schedule: a replay re-checks the plan it replays (048).
+    followed: Mutex<VecDeque<(FollowKey, MembersView)>>,
     solving: Semaphore,
     /// The reserve each day's plans hold — set by the book, which knows the balancing awards (031).
     holding: reserve::Holding,
+    /// The heat site, if one is configured (047).
+    heat: Option<Arc<HeatFiles>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -96,6 +104,19 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 fn rfc3339(t: OffsetDateTime) -> String {
     t.format(&Rfc3339).unwrap_or_default()
 }
+
+/// A members check's inputs besides the portfolio, which a `Plans` never changes.
+#[derive(Debug, PartialEq, Eq)]
+struct FollowKey {
+    pool: String,
+    round_trip: u8,
+    hours: u64,
+    net: Vec<u64>,
+}
+
+/// The market's volume step, MW: the batteries follow a plan they miss by less (no order can
+/// express it; delivery absorbs it).
+const MEMBER_STEP_MW: f64 = 0.1;
 
 /// Rounded to cents (or hundredths), never `-0.0`.
 fn r2(v: f64) -> f64 {
@@ -126,6 +147,8 @@ pub(crate) struct PlannedPool {
     pub plan: PoolPlan,
     /// The balancing reserve the plan holds (031).
     pub reserve: Option<flexpool_plan::Reserve>,
+    /// Whether the pool's batteries can follow the schedule together (048).
+    pub members: MembersView,
 }
 
 /// The plan of a day, typed.
@@ -326,45 +349,113 @@ impl Plans {
         forecasts: Arc<Forecasts>,
         portfolio: Arc<Portfolio>,
         settings: Settings,
+        heat: Option<Arc<HeatFiles>>,
     ) -> Arc<Self> {
         Arc::new(Self {
             forecasts,
             portfolio,
             settings,
             cache: Mutex::new(VecDeque::new()),
+            followed: Mutex::new(VecDeque::new()),
             solving: Semaphore::new(1),
             holding: reserve::Holding::default(),
+            heat,
         })
     }
 
     fn pools(&self, settings: Settings) -> Vec<PoolStorage> {
+        let round_trip = f64::from(settings.round_trip_percent) / 100.0;
         self.portfolio
             .pools()
             .map(|pool| {
-                let (mut kw, mut kwh) = (0.0, 0.0);
-                for a in self.portfolio.assets().filter(|a| {
-                    a.kind == AssetKind::Battery && self.portfolio.pool_of(a) == Some(&pool.id)
-                }) {
-                    kw += a.rated_kw.value().to_f64().unwrap_or(0.0);
-                    kwh += a.energy_kwh.and_then(|e| e.value().to_f64()).unwrap_or(0.0);
-                }
+                let list = flexpool_plan::members_of(&self.portfolio, pool.id.as_str());
+                let members = flexpool_plan::Members::new(&list, round_trip).ok();
+                let total = members.as_ref().map(flexpool_plan::Members::total);
+                // The plan plans on the battery every member can carry its share of (048).
+                let shared = members.as_ref().and_then(flexpool_plan::Members::shared);
                 PoolStorage {
                     id: pool.id.as_str().to_owned(),
                     name: pool.name.clone(),
-                    rated_mw: kw / 1000.0,
-                    storage: (kw > 0.0 && kwh > 0.0).then(|| Storage {
+                    rated_mw: total.map_or(0.0, |t| t.power_mw),
+                    storage: shared.map(|b| Storage {
                         // The book's order-size limit is a hard limit of the plan.
                         power_mw: match settings.max_order_mw {
-                            0 => kw / 1000.0,
-                            cap => (kw / 1000.0).min(f64::from(cap)),
+                            0 => b.power_mw,
+                            cap => b.power_mw.min(f64::from(cap)),
                         },
-                        energy_mwh: kwh / 1000.0,
-                        round_trip: f64::from(settings.round_trip_percent) / 100.0,
+                        energy_mwh: b.energy_mwh,
+                        round_trip,
                         cycle_cost: f64::from(settings.cycle_cost),
                     }),
                 }
             })
             .collect()
+    }
+
+    /// Whether `pool`'s batteries can follow `plan` together (048).
+    fn members(
+        &self,
+        pool: &str,
+        rated_mw: f64,
+        settings: Settings,
+        plan: &PoolPlan,
+        starts: &[OffsetDateTime],
+        hours: f64,
+    ) -> Result<MembersView, Problem> {
+        let list = flexpool_plan::members_of(&self.portfolio, pool);
+        let members =
+            flexpool_plan::Members::new(&list, f64::from(settings.round_trip_percent) / 100.0)
+                .map_err(Problem::Plan)?;
+        let net: Vec<f64> = plan
+            .steps
+            .iter()
+            .map(|s| s.discharge_mw - s.charge_mw)
+            .collect();
+        let key = FollowKey {
+            pool: pool.to_owned(),
+            round_trip: settings.round_trip_percent,
+            hours: hours.to_bits(),
+            net: net.iter().map(|v| v.to_bits()).collect(),
+        };
+        if let Some((_, v)) = lock(&self.followed).iter().find(|(k, _)| *k == key) {
+            return Ok(v.clone());
+        }
+        let shared = members.shared().map_or(0.0, |b| b.power_mw);
+        let follow = match members.follow(&net, hours) {
+            Ok(follow) => follow,
+            // Unproven is not followable: the pool's plan still shows, the release is refused.
+            Err(e) => {
+                return Ok(MembersView {
+                    held_back_mw: r2(rated_mw - shared),
+                    batteries: list.len(),
+                    kinds: members.kinds(),
+                    follows: false,
+                    short_mw: 0.0,
+                    first_short: None,
+                    unproven: Some(e.to_string()),
+                });
+            }
+        };
+        let follows = follow.worst_mw() < MEMBER_STEP_MW;
+        let view = MembersView {
+            held_back_mw: r2(rated_mw - shared),
+            batteries: list.len(),
+            kinds: members.kinds(),
+            follows,
+            short_mw: r2(follow.worst_mw()),
+            first_short: (!follows)
+                .then(|| follow.first_over(MEMBER_STEP_MW))
+                .flatten()
+                .and_then(|t| starts.get(t))
+                .map(|t| rfc3339(*t)),
+            unproven: None,
+        };
+        let mut followed = lock(&self.followed);
+        if followed.len() >= CACHE {
+            followed.pop_front();
+        }
+        followed.push_back((key, view.clone()));
+        Ok(view)
     }
 
     fn cached(&self, key: &Key) -> Option<Arc<serde_json::Value>> {
@@ -449,6 +540,7 @@ impl Plans {
                 reserve.as_ref(),
             )
             .map_err(Problem::Plan)?;
+            let members = self.members(&p.id, p.rated_mw, settings, &plan, &starts, hours)?;
             pools.push(PlannedPool {
                 id: p.id,
                 name: p.name,
@@ -456,6 +548,7 @@ impl Plans {
                 storage,
                 plan,
                 reserve,
+                members,
             });
         }
         Ok(Planned {
@@ -583,6 +676,7 @@ impl Plans {
                 published.as_deref(),
             );
             view.reserve = reserve::views(day, planned.held.get(&p.id));
+            view.members = Some(p.members.clone());
             view.what_ifs = offered(&planned, p).into_iter().map(Change::name).collect();
             pools.push(view);
         }
@@ -729,7 +823,7 @@ impl From<Problem> for ClientError {
         match p {
             Problem::NotFound(d) => ClientError::new(ErrorCode::NotFound, d),
             // A failed or out-of-limits solution is never shown (plan/SR-004).
-            Problem::Plan(e) => ClientError::new(ErrorCode::Internal, e.to_string()),
+            Problem::Plan(e) => ClientError::new(heat::code(&e), e.to_string()),
         }
     }
 }
@@ -801,6 +895,7 @@ fn pool_view(
             capture: o.capture.map(r4),
         }),
         reserve: Vec::new(),
+        members: None,
         what_ifs: Vec::new(),
     }
 }
@@ -889,9 +984,10 @@ pub struct PoolPlanView {
     pub pool: String,
     /// Pool name.
     pub name: String,
-    /// Batteries' rated power, MW.
+    /// The power the plan plans on, MW: what every battery can carry its share of (048), at
+    /// most the order-size limit.
     pub power_mw: f64,
-    /// Batteries' usable energy, MWh.
+    /// The energy the plan plans on, MWh.
     pub energy_mwh: f64,
     /// Nothing to earn after losses.
     pub idle: bool,
@@ -907,6 +1003,35 @@ pub struct PoolPlanView {
     pub reserve: Vec<reserve::ReserveView>,
     /// The what-ifs offered for this pool (036's template), for `/api/v1/plan/day-ahead/what-if`.
     pub what_ifs: Vec<String>,
+    /// Whether the pool's batteries can follow the schedule together (048); absent on a what-if.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub members: Option<MembersView>,
+}
+
+/// Whether a pool's batteries, each within its own power and energy, can follow the pool's
+/// schedule (048). Their sum would promise more than they deliver; the plan plans on the battery
+/// each can carry its share of, and this proves the split.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct MembersView {
+    /// Batteries in the pool.
+    pub batteries: usize,
+    /// Kinds of battery (equal power and energy).
+    pub kinds: usize,
+    /// Every interval can be split among them, short by less than the market's volume step
+    /// (0.1 MW).
+    pub follows: bool,
+    /// The largest shortfall the best split leaves, MW.
+    pub short_mw: f64,
+    /// Power the plan leaves out so every battery can carry its share, MW: the rated power less
+    /// the shared battery's.
+    pub held_back_mw: f64,
+    /// The first interval no split can follow, RFC 3339.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_short: Option<String>,
+    /// Why the check could not be decided (the optimiser stopped): the pool counts as not
+    /// following.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unproven: Option<String>,
 }
 
 /// A pool that is not planned.
@@ -1586,7 +1711,7 @@ pub struct WhatIfParams {
 impl Plans {
     /// The what-if (036): `pool`'s plan solved again on the plan's own scenarios with `change`,
     /// on copies — the plan, its cache, the settings and the held reserve are not touched
-    /// (036/SR-001), and nothing is journaled.
+    /// (036-what-if/SR-001), and nothing is journaled.
     fn what_if(
         &self,
         planned: &Planned,
@@ -1700,7 +1825,7 @@ async fn get_what_if(State(p): State<Arc<Plans>>, Query(q): Query<WhatIfParams>)
             .into_response();
         }
     };
-    // The plan and the variant under one permit of the one-solve bound (036/SR-002).
+    // The plan and the variant under one permit of the one-solve bound (036-what-if/SR-002).
     let Ok(_permit) = p.solving.acquire().await else {
         return Problem::NotFound("the planner is shutting down".into()).into_response();
     };
@@ -1761,12 +1886,13 @@ pub fn routes(plans: Arc<Plans>) -> Router {
         .route("/api/v1/plan/intraday/backtest", get(get_intraday_backtest))
         .route("/api/v1/plan/day-ahead/why", get(get_why))
         .route("/api/v1/plan/day-ahead/what-if", get(get_what_if))
+        .route("/api/v1/plan/heat", get(heat::get_heat))
         .with_state(plans)
 }
 
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(get_plan, get_backtest, get_intraday_backtest, get_why, get_what_if),
-    components(schemas(BacktestModelView, WhyView, WhyOrderView, WhatIfView, WhatIfUnitView, WhatIfRevenueView, RuleView, PlanView, PoolPlanView, StepView, OrderView, RevenueView, ResultView, SettingsView, SkippedView, BacktestView, BacktestPoolView, IntradayBacktestView, AuctionBacktestView)),
+#[openapi(paths(get_plan, get_backtest, get_intraday_backtest, get_why, get_what_if, heat::get_heat),
+    components(schemas(MembersView, heat::HeatPlanView, heat::HeatUnitView, heat::HeatCostView, heat::HeatIntervalView, BacktestModelView, WhyView, WhyOrderView, WhatIfView, WhatIfUnitView, WhatIfRevenueView, RuleView, PlanView, PoolPlanView, StepView, OrderView, RevenueView, ResultView, SettingsView, SkippedView, BacktestView, BacktestPoolView, IntradayBacktestView, AuctionBacktestView)),
     tags((name = "plan", description = "The day-ahead plan per battery pool: schedule, water values, protective limit orders and the paper result. Paper only.")))]
 pub(crate) struct PlanDoc;
 
@@ -1792,7 +1918,7 @@ mod tests {
             .unwrap(),
         );
         let forecasts = Forecasts::new(Some(sandbox)).unwrap();
-        let plans = Plans::new(forecasts, portfolio, Settings::default());
+        let plans = Plans::new(forecasts, portfolio, Settings::default(), None);
         let ask = |plans: &Arc<Plans>| {
             tokio::spawn(get_what_if(
                 State(Arc::clone(plans)),

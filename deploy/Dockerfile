@@ -31,6 +31,7 @@ FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57
 COPY --from=build /usr/local/bin/daemon /usr/local/bin/daemon
 COPY examples/scenarios /usr/share/flexpool/scenarios
 COPY examples/portfolios /usr/share/flexpool/portfolios
+COPY examples/heat /usr/share/flexpool/heat
 # Where `flexrtd pair` writes the demo conduit's keys: owned by nonroot, so a named volume mounted
 # here starts out writable for it (deploy/compose.yaml, `keys`).
 COPY --from=build --chown=65532:65532 /out/keys /var/lib/flexpool/keys

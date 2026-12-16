@@ -21,8 +21,9 @@ release is a journaled record.
   price, and per block how much of the power allowed per direction is committed. After the results
   each bid shows its award ([Balancing](#balancing-fcr-and-afrr)).
 - **Pre-trade checks** for the plan chosen in *Plan* (model and risk): largest order, largest purchase
-  of the day, limits within the market's price limits, orders on the day's market time units, gate
-  still open, trading not halted. Each with its number and limit.
+  of the day, limits within the market's price limits, orders on the day's market time units, the
+  batteries can follow the plan ([Plan](@/plan.md#what-the-batteries-can-carry)), gate still open,
+  trading not halted. Each with its number and limit.
 - **Release** — one button, enabled only when every check passes. The release names who, when, the
   plan, the energy and the worst-case purchase, and a SHA-256 digest of the exact order set.
   *Recompute* recomputes it from the journal record alone ([Explanations](@/explanations.md)).
@@ -176,14 +177,15 @@ whole kW, never negative:
 | `sell_kw` | `balance_group` (the pool) | `counterparty` |
 | `buy_kw` | `counterparty` | `balance_group` |
 
-The ESS sender is `sender`, the receiver `tso`, the area `control_area`, the AS4 recipient
-`tso_mp_id`. Both files come from the same quarters, so `sell_kw − buy_kw` is the CSV's MW in kW. A
+The ESS sender is the pool's Bilanzkreis (`sender`, always equal to `balance_group`), the receiver
+`tso`, the area `control_area`, the AS4 recipient `tso_mp_id`; `submitter`, when named, is who
+transmits over AS4. Both files come from the same quarters, so `sell_kw − buy_kw` is the CSV's MW in kW. A
 pool with `"route": null` cannot be nominated.
 
 ### A nomination that cannot drift
 
-The release freezes each pool's [route](@/portfolio.md) (sender, balance group, counterparty, area,
-TSO) and journals it with its SHA-256 (`routes=sha256:…`). A later portfolio edit applies from the
+The release freezes each pool's [route](@/portfolio.md) (balance group, counterparty, area,
+TSO, its MP-ID and the submitter) and journals it with its SHA-256 (`routes=sha256:…`). A later portfolio edit applies from the
 next release: *Book* marks the pool *Route changed since release*, and positions carry it as
 `next_route`.
 

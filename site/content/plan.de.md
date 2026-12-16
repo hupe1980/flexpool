@@ -42,7 +42,8 @@ Ergebnisse auf echten Preisen stehen bei der [Prognose](@/forecast.de.md#auf-ech
 1. **Szenarien.** 200 Preispfade für den Tag aus den neun Dezilen der Prognose — jede Viertelstunde
    genau wie prognostiziert verteilt, die Viertelstunden so miteinander korreliert wie die eigenen
    Fehler der Prognose (eine Gauß-Copula; die Korrelation steht beim Plan).
-2. **Der Optimierer.** Ein lineares Programm je Pool — seine Batterien als ein Speicher — maximiert
+2. **Der Optimierer.** Ein lineares Programm je Pool — seine Batterien als ein Speicher
+   ([welcher](#was-die-batterien-tragen)) — maximiert
    (1 − β) × erwarteter Erlös + β × Mittel der schlechtesten 10 % der Szenarien (CVaR). β ist 0 für
    *neutral*, 0,5 für *ausgewogen*, 0,9 für *vorsichtig*. Harte Grenzen, nie gegen Geld getauscht:
    Nennleistung (Laden plus Entladen), 10–90 % der nutzbaren Energie, Wirkungsgradverluste, Start bei
@@ -62,6 +63,31 @@ Ergebnisse auf echten Preisen stehen bei der [Prognose](@/forecast.de.md#auf-ech
 
 Schutzlimits erreichten über 8 Marktverläufe × 14 Tage 94 % der perfekten Voraussicht, Limits am
 Wasserwert 41–46 %, preisunabhängige Gebote 95–96 % — ohne je blind in eine Preisspitze zu kaufen.
+
+## Was die Batterien tragen
+
+Die Batterien eines Pools können ihre summierte Leistung und Energie nicht gemeinsam liefern: Eine mit
+wenig Energie für ihre Leistung ist zuerst leer. In der Demo würde ein Plan auf der Summe je
+Viertelstunde bis zu 0,24 MW verkaufen, die keine Batterie liefern kann.
+
+Darum wird jeder Pool als **gemeinsame Batterie** geplant. Mit r den Stunden des Pools
+(Energiesumme durch Leistungssumme) zählt jede Batterie mit min(P, E / r). Jeder Fahrplan der
+gemeinsamen Batterie lässt sich in Anteile teilen, die keine Batterie überschreiten. Die Demo hält
+0,28 der 45,82 MW von Pool Nord und 0,29 der 13,38 MW von Pool Süd zurück; der Plan nennt das unter
+jedem Pool: *0,3 MW zurückgehalten, damit jede der 121 Batterien ihren Anteil tragen kann*.
+
+Die Vorhandelsprüfung **Batterien können dem Plan folgen** beweist die Aufteilung unabhängig: Ein
+lineares Programm über die Batteriearten des Pools findet den kleinsten Fehlbetrag je Viertelstunde.
+Die Freigabe wird ab 0,1 MW (dem Volumenschritt des Markts) verweigert, oder wenn die Prüfung nicht zu
+entscheiden ist (*nicht bewiesen*).
+
+| Über 400 Tage DE-LU-Preise | Pool Nord | Pool Süd |
+|---|---|---|
+| Papiererlös auf der gemeinsamen Batterie | 8.779 €/Tag | 2.476 €/Tag |
+| Papiererlös auf der Summe, teils nicht lieferbar | 8.836 €/Tag | 2.533 €/Tag |
+
+Die innere Approximation aus arXiv 2610.30428 (Stützpunkte in zufälligen Richtungen) erreichte in
+diesen Pools nichts von einem Zwei-Stunden-Block, den die Batterien liefern können.
 
 ## Einstellungen
 

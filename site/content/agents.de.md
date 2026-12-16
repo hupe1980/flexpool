@@ -35,7 +35,7 @@ Endpunkt antwortet. Eine zweite Implementierung, die davon abweichen könnte, gi
 |---|---|
 | Portfolio | `get_portfolio`, `list_assets`, `get_asset`, `get_live_totals` |
 | Meldungen | `list_alarms`, `get_handover` |
-| Plan | `get_day_ahead_plan`, `explain_plan_step`, `what_if_plan_step`, `get_plan_backtest`, `get_intraday_backtest`, `get_price_forecast`, `get_forecast_board` |
+| Plan | `get_day_ahead_plan`, `explain_plan_step`, `what_if_plan_step`, `get_plan_backtest`, `get_intraday_backtest`, `get_heat_plan`, `get_price_forecast`, `get_forecast_board` |
 | Buch | `get_book`, `get_delivery`, `get_trading_controls` |
 | Präqualifikation | `list_pq_rehearsals` |
 | Echtzeit-Reserve | `get_realtime` |

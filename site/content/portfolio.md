@@ -32,12 +32,12 @@ id = "nord"
 name = "Pool Nord"
 
 [pool.fahrplan]               # optional: where the pool's Fahrplan is nominated
-sender = "11X…"               # who sends the schedule: your own EIC as the TSO knows it
-balance_group = "11X…"        # the pool's Bilanzkreis: delivers when selling
+balance_group = "11X…"        # the pool's Bilanzkreis: sends the schedule, delivers when selling
 counterparty = "11X…"         # receives when selling, delivers when buying
 control_area = "10Y…"         # the control area
 tso = "10X…"                  # the TSO, the schedule's receiver
 tso_mp_id = "99…"             # the TSO's market-partner id (AS4)
+submitter = "99…"             # optional: who transmits it over AS4 (you or your service provider)
 
 [[reserve_group]]
 id = "nord-rg1"
@@ -70,10 +70,12 @@ home-nord-00000-bat,battery,homes-nord,haushalte,8,5.8,50000000063,,,ea1.2026-11
 plain decimals (`20000`, `0.5`): no exponents, no thousands separators. MaLo, SR-ID and TR-ID are
 checked including their check digits. An asset without slices belongs wholly to its owner.
 A pool's `[pool.fahrplan]` is checked as mako checks it: every EIC code by its check character and
-object type (`X` for the sender, the Bilanzkreise and the TSO, `Y` for the area), the MP-ID by its
-check digit; the two Bilanzkreise must differ and the sender cannot be the TSO. `sender` is required:
-it is never taken from `balance_group`, because who sends a schedule and whose Bilanzkreis it moves
-are different parties. A pool without a route cannot be nominated ([Book](@/book.md#the-fahrplan)).
+object type (`X` or `Y` for the Bilanzkreise, `X` for the TSO, `Y` for the area), the MP-IDs by their
+check digit; the two Bilanzkreise must differ, neither may be the area, and the submitter cannot be
+the TSO's MP-ID. There is no `sender`: the TSOs name the Bilanzkreis a schedule is sent for as its
+sender ([Fahrplananmeldung v4.6, Annex A.2.1.1 f](https://www.netztransparenz.de/de-de/Systemdienstleistungen/Betriebsfuehrung/Fahrplanmanagement)),
+so `balance_group` is the sender, and a route that still names one is refused. A service provider that
+transmits your schedules is the `submitter`: the AS4 identity, never the document's sender. A pool without a route cannot be nominated ([Book](@/book.md#the-fahrplan)).
 The `congestion_point` column is optional: the UFTP entity address an asset sits behind, for the
 [flexibility market](@/flexibility.md). An owner with `household = true` is a person, and anything
 about one of their units is personal data ([Data protection](@/privacy.md)).

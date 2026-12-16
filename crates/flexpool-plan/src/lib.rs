@@ -4,11 +4,15 @@
 //! Pure: a forecast, its error correlation, the storage and the market rules in; a plan out. The
 //! linear programme maximises (1 − β)·E(revenue) + β·CVaR 10 % over Gaussian-copula scenarios
 //! (Rockafellar–Uryasev), solved by Clarabel; the energy-balance duals are the water values the
-//! orders are priced from. `f64` stays inside; order volumes and prices leave through
+//! orders are priced from. One heat site (CHP or heat pump, tank, peak boiler) is planned against
+//! the same prices (047). `f64` stays inside; order volumes and prices leave through
 //! [`flexpool_core::quantize()`].
 
 mod change;
+mod envelope;
+mod heat;
 mod intraday;
+mod linprog;
 mod lp;
 mod orders;
 mod reserve;
@@ -18,6 +22,10 @@ use serde::Serialize;
 use time::OffsetDateTime;
 
 pub use change::{Change, Session, execute_change, rebalance};
+pub use envelope::{FOLLOW_TOLERANCE_MW, Follow, Hull, Member, Members, members_of};
+pub use heat::{
+    Boiler, HEAT_TOLERANCE_MW, HeatDay, HeatPlan, HeatSchedule, HeatSite, HeatUnit, Tank, plan_heat,
+};
 pub use intraday::{Auction, DayTrack, Terms, Traded, apply, track};
 pub use lp::{
     AFRR_NEG, AFRR_POS, CVAR_ALPHA, FCR, Reserve, ReserveKind, SOC_MAX, SOC_MIN, SOC_START,
@@ -42,6 +50,9 @@ pub enum PlanError {
     /// The solution leaves a hard limit.
     #[error("the plan breaks a limit: {0}")]
     Limits(String),
+    /// The site cannot meet its heat demand, whatever the plan.
+    #[error("the site cannot meet its heat demand: {0}")]
+    Demand(String),
 }
 
 /// How much weight the worst 10 % of scenarios get.

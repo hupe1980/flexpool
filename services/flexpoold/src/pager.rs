@@ -36,7 +36,7 @@ pub const TIMEOUT: Duration = Duration::from_secs(10);
 /// Deliveries in flight at once.
 pub const PARALLEL: usize = 8;
 
-/// Whom an event is for (028/SR-001). An event is owed only to the receivers of its audience.
+/// Whom an event is for (028-umbrella-train/SR-001). An event is owed only to the receivers of its audience.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Audience {
     /// Alarm pages.
@@ -474,7 +474,7 @@ impl Pager {
             .collect()
     }
 
-    /// The keys of the receivers for `audience` (028/SR-001).
+    /// The keys of the receivers for `audience` (028-umbrella-train/SR-001).
     #[must_use]
     pub fn receivers_for(&self, audience: &Audience) -> Vec<String> {
         self.cfg
@@ -797,7 +797,7 @@ impl Pager {
 
     async fn send(&self, d: &Delivery) -> Result<u16, (Option<u16>, String)> {
         let ts = now();
-        // Each receiver verifies with its own secret (028/SR-002).
+        // Each receiver verifies with its own secret (028-umbrella-train/SR-002).
         let signer = self
             .cfg
             .receivers
@@ -809,7 +809,7 @@ impl Pager {
         let signature = signer
             .sign(&d.event_id, ts, d.body.as_bytes())
             .map_err(|e| (None, e.to_string()))?;
-        // An exported delivery span names the attempt in `traceparent` (028/SR-006: its fields are
+        // An exported delivery span names the attempt in `traceparent` (028-umbrella-train/SR-006: its fields are
         // the event type and the receiver key, never the URL).
         let span = flexpool_service::telemetry::exporting().then(|| {
             let span =

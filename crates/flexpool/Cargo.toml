@@ -1,6 +1,6 @@
 [package]
 name        = "flexpool"
-description = "The flexpool command line: check portfolios, scenarios and alarm journals, import ENTSO-E prices, forecast the next day, backtest a battery, make secrets and tokens, probe a daemon."
+description = "The flexpool command line: check portfolios, scenarios and alarm journals, import ENTSO-E prices, forecast the next day, backtest a battery, plan a heat site, make secrets and tokens, probe a daemon."
 version.workspace      = true
 edition.workspace      = true
 rust-version.workspace = true
@@ -29,6 +29,8 @@ getrandom          = { workspace = true }
 rust_decimal       = { workspace = true }
 time               = { workspace = true, features = ["macros", "parsing"] }
 sha2               = { workspace = true }
+serde              = { workspace = true }
+serde_json         = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

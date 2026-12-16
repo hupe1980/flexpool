@@ -6,12 +6,19 @@ import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { api } from "../data/api.ts";
 import { usePoll } from "../data/poll.ts";
-import type { BacktestView, OrderView, PlanView, PoolPlanView } from "../data/schema.ts";
+import type {
+  BacktestView,
+  MembersView,
+  OrderView,
+  PlanView,
+  PoolPlanView,
+} from "../data/schema.ts";
 import { amount, euros, percent, price } from "../format/number.ts";
 import { axisLabel, berlinHourSplits, berlinTime, utc } from "../format/time.ts";
 import type { Catalogue } from "../i18n/index.ts";
 import { type Lang, locale, useT } from "../i18n/index.ts";
 import { colour } from "./chart.ts";
+import { Heat } from "./Heat.tsx";
 import { ProblemView } from "./ProblemView.tsx";
 import { WhyDialog } from "./Warum.tsx";
 
@@ -178,6 +185,7 @@ export function Plan({ lang, day, clockNow, model, risk, why, whatIf, setChoice 
       ) : (
         <p className="m-0 py-16 text-center text-[var(--text-2)]">{t.loading}</p>
       )}
+      <Heat t={t} loc={loc} day={day} model={model} clockNow={clockNow} />
     </div>
   );
 }
@@ -243,6 +251,7 @@ function PoolCard({
           {amount(pool.power_mw, loc, "MW")} · {amount(pool.energy_mwh, loc, "MWh")}
         </span>
       </h2>
+      {pool.members ? <Members t={t} loc={loc} members={pool.members} /> : null}
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-8">
         {res ? (
           <>
@@ -294,6 +303,30 @@ function PoolCard({
         />
       ) : null}
     </section>
+  );
+}
+
+/** What the pool's batteries can carry (048): the power held back, or where they cannot follow. */
+function Members({ t, loc, members }: { t: Catalogue; loc: string; members: MembersView }) {
+  if (!members.follows) {
+    return (
+      <p role="alert" className="m-0 text-sm font-medium text-[var(--p1)]">
+        {members.unproven
+          ? t["plan.members.unproven"]
+          : t["plan.members.short"](
+              members.first_short ? berlinTime(members.first_short, loc) : "?",
+            )}
+      </p>
+    );
+  }
+  if (members.held_back_mw < 0.01) return null;
+  return (
+    <p className="m-0 text-sm text-[var(--text-2)]">
+      {t["plan.members.shared"](
+        amount(members.held_back_mw, loc, "MW"),
+        amount(members.batteries, loc, "", 0),
+      )}
+    </p>
   );
 }
 

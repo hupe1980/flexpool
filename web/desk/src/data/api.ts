@@ -27,6 +27,7 @@ import type {
   HaltView,
   HandoverView,
   Health,
+  HeatPlanView,
   IntradayBacktestView,
   PlanView,
   PortfolioView,
@@ -181,6 +182,10 @@ export const api = {
   backtest: (day: string, model: string, risk: string) =>
     call<BacktestView>(
       `/api/v1/plan/day-ahead/backtest?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}&risk=${encodeURIComponent(risk)}`,
+    ),
+  heat: (day: string, model: string) =>
+    call<HeatPlanView>(
+      `/api/v1/plan/heat?day=${encodeURIComponent(day)}&model=${encodeURIComponent(model)}`,
     ),
   intradayBacktest: (day: string, model: string, risk: string) =>
     call<IntradayBacktestView>(

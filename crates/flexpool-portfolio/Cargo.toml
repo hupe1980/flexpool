@@ -19,6 +19,7 @@ rubo4e        = { workspace = true }
 rust_decimal  = { workspace = true }
 serde         = { workspace = true }
 thiserror     = { workspace = true }
+time          = { workspace = true }
 toml          = { workspace = true }
 
 [[test]]

@@ -218,6 +218,17 @@ pub fn controls(inputs: &Inputs<'_>) -> ControlsView {
             evidence: vec!["sr_004_order_size_is_a_hard_limit"],
         },
         ControlView {
+            id: "members",
+            group: ControlGroup::PreTrade,
+            // The plan plans on the battery every member can carry its share of; this proves it (048).
+            status: ControlStatus::InForce,
+            settings: vec![set("plan.round_trip_percent", s.round_trip_percent)],
+            evidence: vec![
+                "members_sr_001_the_plan_never_promises_more_than_the_batteries",
+                "sr_001_every_schedule_of_the_shared_battery_has_a_split",
+            ],
+        },
+        ControlView {
             id: "reserve-power",
             group: ControlGroup::PreTrade,
             // Prequalification secures the reserve against the loss of the largest unit.

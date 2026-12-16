@@ -187,7 +187,7 @@ fn sc_001_to_003_the_board_on_the_demo() {
         let rel = row.rel_mae.unwrap();
         let elo = row.elo.unwrap();
         eprintln!(
-            "{:<11} relMAE {:.3} [{:.3}, {:.3}] relWIS {:.3} p {:?} mcs {:.2} gap {:.3} mae {:6.2} bias {:+6.2} c80 {:.2} elo {:7.1}",
+            "{:<11} relMAE {:.3} [{:?}, {:?}] relWIS {:.3} p {:?} mcs {:.2} gap {:.3} mae {:6.2} bias {:+6.2} c80 {:.2} elo {:7.1}",
             row.model,
             rel.value,
             rel.low,
@@ -202,7 +202,7 @@ fn sc_001_to_003_the_board_on_the_demo() {
             elo.elo,
         );
         assert_eq!((row.scores.len(), elo.races), (14, 14), "{}", row.model);
-        assert!(rel.low <= rel.value && rel.value <= rel.high);
+        assert!(rel.low.unwrap() <= rel.value && rel.value <= rel.high.unwrap());
         assert!(elo.low <= elo.elo + 1e-9 && elo.elo <= elo.high + 1e-9);
         assert!(!elo.provisional);
         assert!(

@@ -10,7 +10,7 @@
   "models": ["blend", "climatology", "naive-day", "naive-week", "ridge", "ensemble"],
   "pools": [
     {
-      "energy_mwh": 91.2,
+      "energy_mwh": 90.64,
       "idle": false,
       "name": "Pool Nord",
       "orders": [
@@ -456,7 +456,7 @@
         }
       ],
       "pool": "nord",
-      "power_mw": 45.82,
+      "power_mw": 45.54,
       "reserve": [
         {
           "afrr_neg_mw": 24.0,
@@ -1357,10 +1357,17 @@
           "water_value": 103.11
         }
       ],
-      "what_ifs": ["risk:neutral", "risk:cautious", "no-reserve"]
+      "what_ifs": ["risk:neutral", "risk:cautious", "no-reserve"],
+      "members": {
+        "batteries": 121,
+        "kinds": 19,
+        "follows": true,
+        "short_mw": 0.0,
+        "held_back_mw": 0.28
+      }
     },
     {
-      "energy_mwh": 26.22,
+      "energy_mwh": 25.66,
       "idle": false,
       "name": "Pool Süd",
       "orders": [
@@ -1740,7 +1747,7 @@
         }
       ],
       "pool": "sued",
-      "power_mw": 13.38,
+      "power_mw": 13.09,
       "reserve": [],
       "result": {
         "capture": 0.9207,
@@ -2619,7 +2626,14 @@
           "water_value": 100.21
         }
       ],
-      "what_ifs": ["risk:neutral", "risk:cautious"]
+      "what_ifs": ["risk:neutral", "risk:cautious"],
+      "members": {
+        "batteries": 126,
+        "kinds": 17,
+        "follows": true,
+        "short_mw": 0.0,
+        "held_back_mw": 0.29
+      }
     }
   ],
   "published": true,

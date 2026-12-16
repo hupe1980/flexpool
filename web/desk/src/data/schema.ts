@@ -459,16 +459,17 @@ export type BookView = {
 
 /** A pre-trade check. */
 export type CheckView = {
-  /** `order-size`, `day-buy`, `price-limits`, `units`, `gate` or `halt`. */
+  /** `order-size`, `day-buy`, `price-limits`, `units`, `members`, `gate` or `halt`. */
   id: string;
   /** Passed. */
   passed: boolean;
   /** The plan's value: MW (`order-size`), € (`day-buy`), orders (`price-limits`, `units`),
-seconds to the gate (`gate`), 1 if halted (`halt`). */
+seconds to the gate (`gate`), 1 if halted (`halt`), the largest shortfall in MW (`members`). */
   value: number;
   /** The limit in the same unit; none for no limit (`order-size`: the rated power then). */
   limit?: number | null;
-  /** Context: the price range, the gate, the halt, or the pool over its rating. */
+  /** Context: the price range, the gate, the halt, the pool over its rating, or the pool whose
+batteries cannot follow the plan. */
   detail?: string | null;
 };
 
@@ -988,6 +989,79 @@ export type Health = {
   service: string;
 };
 
+/** One plan's cost, €. */
+export type HeatCostView = {
+  /** Power: bought (positive) or sold (negative). */
+  electricity_eur: number;
+  /** The CHP's fuel. */
+  fuel_eur: number;
+  /** The peak boiler. */
+  boiler_eur: number;
+  /** All of it. */
+  cost_eur: number;
+};
+
+/** One market time unit of the plan with the tank. */
+export type HeatIntervalView = {
+  /** Start, RFC 3339 UTC. */
+  start: string;
+  /** The price planned on, €/MWh. */
+  price_eur_mwh: number;
+  /** The heat demand, MW. */
+  demand_mw: number;
+  /** The unit's load, 0 to 1. */
+  load: number;
+  /** Electric power, MW, fed in positive: produced by a CHP (≥ 0), drawn by a heat pump (≤ 0). */
+  electric_mw: number;
+  /** Heat from the unit, MW. */
+  unit_heat_mw: number;
+  /** Heat from the boiler, MW. */
+  boiler_mw: number;
+  /** The tank at the end of the interval, MWh. */
+  tank_mwh: number;
+};
+
+/** The heat site's day: with the tank and without it. */
+export type HeatPlanView = {
+  site: string;
+  name: string;
+  day: string;
+  /** The forecast model priced on (also named once the prices are published). */
+  model: string;
+  /** `published` (the day-ahead auction's prices) or `forecast` (the model's mean, per unit). */
+  prices: string;
+  /** When the priced-on forecast was issued; absent on published prices. */
+  issued_at?: string | null;
+  /** The market time unit, minutes. */
+  minutes: number;
+  unit: HeatUnitView;
+  /** The tank, MWh. */
+  tank_mwh: number;
+  /** The tank at the start of the day, MWh; the plan ends at least as full. */
+  start_mwh: number;
+  /** The peak boiler's heat, MW; absent without one. */
+  boiler_mw?: number | null;
+  with_tank: HeatCostView;
+  without_tank: HeatCostView;
+  /** What the tank saves on the day, € (negative: what its standing loss costs). */
+  saving_eur: number;
+  /** The saving as a share of the cost without the tank. */
+  saving_share: number;
+  intervals: HeatIntervalView[];
+};
+
+/** The heat unit. */
+export type HeatUnitView = {
+  /** `chp` or `heat-pump`. */
+  kind: string;
+  /** Electric power at full load, MW: produced by a CHP, drawn by a heat pump. */
+  electric_mw: number;
+  /** Heat at full load, MW (a heat pump's at its rated COP). */
+  heat_mw: number;
+  /** The heat pump's rated COP. */
+  cop?: number | null;
+};
+
 /** One pool's change in an intraday auction. */
 export type IdaPoolView = {
   /** Pool id. */
@@ -1178,6 +1252,29 @@ export type LimitsView = {
   max_order_mw: number;
   /** Largest worst-case purchase per day, € (0: none). */
   max_day_buy_eur: number;
+};
+
+/** Whether a pool's batteries, each within its own power and energy, can follow the pool's
+schedule (048). Their sum would promise more than they deliver; the plan plans on the battery
+each can carry its share of, and this proves the split. */
+export type MembersView = {
+  /** Batteries in the pool. */
+  batteries: number;
+  /** Kinds of battery (equal power and energy). */
+  kinds: number;
+  /** Every interval can be split among them, short by less than the market's volume step
+(0.1 MW). */
+  follows: boolean;
+  /** The largest shortfall the best split leaves, MW. */
+  short_mw: number;
+  /** Power the plan leaves out so every battery can carry its share, MW: the rated power less
+the shared battery's. */
+  held_back_mw: number;
+  /** The first interval no split can follow, RFC 3339. */
+  first_short?: string | null;
+  /** Why the check could not be decided (the optimiser stopped): the pool counts as not
+following. */
+  unproven?: string | null;
 };
 
 /** A named reference (pool, reserve group, technical unit, owner). */
@@ -1448,9 +1545,10 @@ export type PoolPlanView = {
   pool: string;
   /** Pool name. */
   name: string;
-  /** Batteries' rated power, MW. */
+  /** The power the plan plans on, MW: what every battery can carry its share of (048), at
+most the order-size limit. */
   power_mw: number;
-  /** Batteries' usable energy, MWh. */
+  /** The energy the plan plans on, MWh. */
   energy_mwh: number;
   /** Nothing to earn after losses. */
   idle: boolean;
@@ -1465,6 +1563,7 @@ export type PoolPlanView = {
   reserve: ReserveView[];
   /** The what-ifs offered for this pool (036's template), for `/api/v1/plan/day-ahead/what-if`. */
   what_ifs: string[];
+  members?: MembersView | null;
 };
 
 /** A pool with its aggregates. */
@@ -1600,10 +1699,10 @@ export type QuarterView = {
 export type RatioView = {
   /** The ratio of the sums over the days both were scored. */
   value: number;
-  /** 2.5th percentile over resampled days. */
-  low: number;
-  /** 97.5th percentile. */
-  high: number;
+  /** 2.5th percentile over resampled days; absent when too few days resample. */
+  low?: number | null;
+  /** 97.5th percentile; absent when too few days resample. */
+  high?: number | null;
 };
 
 /** A halt or resume. */
@@ -1872,7 +1971,8 @@ export type RevenueView = {
 
 /** A pool's Fahrplan route (ESS parties, area and the AS4 recipient). */
 export type RouteView = {
-  /** The party that sends the schedule (EIC, object type X), as the TSO knows it (037). */
+  /** The ESS document's sender: always the pool's Bilanzkreis (TSOs' Fahrplananmeldung v4.6,
+A.2.1.1 f), given so a writer needs no rule (049). */
   sender: string;
   /** The pool's Bilanzkreis (EIC): out when selling, in when buying. */
   balance_group: string;
@@ -1884,6 +1984,9 @@ export type RouteView = {
   tso: string;
   /** The TSO's market-partner id: the AS4 recipient. */
   tso_mp_id: string;
+  /** Who transmits the document over AS4 and authenticates as itself (the BKV or its service
+provider), by market-partner id; absent: mako's own identity. Never the sender (049). */
+  submitter?: string | null;
 };
 
 /** The core. */

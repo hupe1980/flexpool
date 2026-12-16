@@ -39,7 +39,8 @@ Results on real prices are on the [forecast page](@/forecast.md#on-real-prices).
 1. **Scenarios.** 200 price paths for the day from the forecast's nine deciles — each quarter hour's
    distribution exactly as forecast, and the quarters correlated as the forecast's own errors have been
    (a Gaussian copula; the correlation is shown with the plan).
-2. **The optimiser.** One linear programme per pool — its batteries summed to one storage — maximises
+2. **The optimiser.** One linear programme per pool — its batteries as one storage
+   ([which one](#what-the-batteries-can-carry)) — maximises
    (1 − β) × expected revenue + β × the mean of the worst 10 % of scenarios (CVaR). β is 0 for
    *neutral*, 0.5 for *balanced*, 0.9 for *cautious*. Hard limits, never traded for money: rated
    power (charge plus discharge), 10–90 % of usable energy, round-trip losses, start at half full and
@@ -58,6 +59,29 @@ Results on real prices are on the [forecast page](@/forecast.md#on-real-prices).
 
 Protective limits kept 94 % of perfect foresight over 8 market histories × 14 days, against 41–46 %
 for limits at the water value and 95–96 % for price-taking, without ever buying a price spike blind.
+
+## What the batteries can carry
+
+A pool's batteries cannot deliver their summed power and energy together: one with little energy for
+its power empties first. In the demo, a plan on the sum would sell up to 0.24 MW per quarter hour
+that no battery can supply.
+
+So each pool is planned as a **shared battery**. With r the pool's hours (summed energy over summed
+power), each battery counts min(P, E / r). Every schedule of the shared battery splits into shares no
+battery exceeds. The demo holds back 0.28 of Pool Nord's 45.82 MW and 0.29 of Pool Süd's 13.38 MW;
+the plan says so under each pool: *0.3 MW held back so each of the 121 batteries can carry its share*.
+
+The pre-trade check **Batteries can follow the plan** proves the split independently: a linear
+programme over the pool's battery kinds finds the smallest shortfall per quarter hour. The release is
+refused at 0.1 MW or more (the market's volume step), or if the check cannot be decided (*unproven*).
+
+| Over 400 days of DE-LU prices | Pool Nord | Pool Süd |
+|---|---|---|
+| Paper revenue on the shared battery | 8,779 €/day | 2,476 €/day |
+| Paper revenue on the sum, partly undeliverable | 8,836 €/day | 2,533 €/day |
+
+The inner approximation of arXiv 2610.30428 (support points in random directions) reached none of a
+two-hour block the batteries can deliver in these pools.
 
 ## Settings
 

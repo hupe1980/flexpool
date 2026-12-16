@@ -135,11 +135,13 @@ fn board(file: &Path, days: usize, by: RankBy) -> Result<String, Vec<String>> {
             CUTOFF,
         )
         .map_err(one)?;
-    let ranking = board.rank(match by {
-        RankBy::Mae => Metric::Mae,
-        RankBy::Wis => Metric::Wis,
-    });
-    if ranking.days == 0 {
+    let ranking = board
+        .rank(match by {
+            RankBy::Mae => Metric::Mae,
+            RankBy::Wis => Metric::Wis,
+        })
+        .map_err(one)?;
+    if ranking.rows.iter().all(|r| r.days == 0) {
         return Err(one(
             "no day could be scored: a model needs two to four weeks of prices before it",
         ));

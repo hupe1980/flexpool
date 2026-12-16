@@ -53,6 +53,13 @@
       "detail": null
     },
     {
+      "id": "members",
+      "passed": true,
+      "value": 0.0,
+      "limit": 0.0,
+      "detail": null
+    },
+    {
       "id": "gate",
       "passed": false,
       "value": -3420,
@@ -91,7 +98,7 @@
       "filled": 40,
       "orders": 40,
       "route": {
-        "sender": "11XFLEXPOOL-ESS5",
+        "sender": "11XFLEXPOOLNORDQ",
         "balance_group": "11XFLEXPOOLNORDQ",
         "counterparty": "11XFLEXPOOL-TRDF",
         "control_area": "10YDE-EON------1",
@@ -120,12 +127,13 @@
       "filled": 34,
       "orders": 34,
       "route": {
-        "sender": "11XFLEXPOOL-ESS5",
+        "sender": "11XFLEXPOOLSUEDG",
         "balance_group": "11XFLEXPOOLSUEDG",
         "counterparty": "11XFLEXPOOL-TRDF",
         "control_area": "10YDE-EON------1",
         "tso": "10XDE-EON-NETZ-C",
-        "tso_mp_id": "9900000000011"
+        "tso_mp_id": "9900000000011",
+        "submitter": "9900000000029"
       },
       "next_route": null,
       "auctions": [
@@ -204,6 +212,13 @@
           "passed": true,
           "value": 0,
           "limit": 0,
+          "detail": null
+        },
+        {
+          "id": "members",
+          "passed": true,
+          "value": 0.0,
+          "limit": 0.0,
           "detail": null
         },
         {

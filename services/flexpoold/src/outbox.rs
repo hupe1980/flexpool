@@ -40,7 +40,7 @@ pub enum Refused {
     Full,
     /// The spool or the journal could not be written.
     Storage(String),
-    /// No receiver is configured for the event's audience (028/SR-001).
+    /// No receiver is configured for the event's audience (028-umbrella-train/SR-001).
     NoReceiver(Audience),
 }
 
@@ -161,7 +161,7 @@ fn spooled(path: &Path, expected: &str) -> Result<String, &'static str> {
 
 impl Outbox {
     /// The outbox over `pager` (durable), recording in `alarms`' journal. Without a journal
-    /// file it records nothing: scenario mode (the start refuses webhooks without one, 027/SR-001).
+    /// file it records nothing: scenario mode (the start refuses webhooks without one, 027-durable-outbox/SR-001).
     pub fn new(pager: Arc<Pager>, alarms: Arc<Alarms>) -> Arc<Self> {
         let spool = alarms
             .journal_path()
@@ -214,7 +214,7 @@ impl Outbox {
     }
 
     /// Records `event` as owed to the receivers of `audience`, and only to them, and queues it
-    /// (028/SR-001).
+    /// (028-umbrella-train/SR-001).
     ///
     /// # Errors
     /// [`Refused`]: no receiver for the audience, an id already recorded, a full outbox, or
@@ -322,7 +322,7 @@ impl Outbox {
     }
 
     /// Queues everything the journal says is owed, lists what failed, and removes spool files
-    /// nothing owes (027/SR-001, SR-002, SR-003).
+    /// nothing owes (027-durable-outbox/SR-001, 027-durable-outbox/SR-002, 027-durable-outbox/SR-003).
     pub fn resume(&self) {
         let Some(dir) = &self.spool else { return };
         let mut keep = HashSet::new();

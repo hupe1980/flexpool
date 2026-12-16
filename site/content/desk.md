@@ -11,10 +11,11 @@ by default, so `just demo` opens it at [localhost:8380](http://localhost:8380).
 
 ## Overview
 
-{{ <screenshot view="overview" alt="Overview: the open alarm, the connection to flexpoold, the sandbox scenario, the next gate with the time remaining, and the portfolio's feed-in, consumption and stored energy." dark={true} eager={true} lang="en" /> }}
+{{ <screenshot view="overview" alt="Overview: the open alarm, the connection to flexpoold, the sandbox scenario, the next gate with the time remaining, the price now and the day's low and high, and the portfolio's feed-in, consumption and stored energy." dark={true} eager={true} lang="en" /> }}
 
 What matters now, readable in five seconds: whether flexpoold is reachable, which mode it runs in,
-the next gate and the time remaining, and whether the day-ahead prices are known yet. Every value
+the next gate and the time remaining, and the day-ahead day: the price now, the low and the high
+with their times, the day as a step line, or when the prices will be published. Every value
 shows its age; a value older than 15 seconds — or while flexpoold is unreachable — is drawn as
 stale, never as current. If two polls in a row fail, a banner says since when the connection is lost.
 With a portfolio, its tile says what the pool does now — feed-in, consumption, energy in storage —

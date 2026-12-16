@@ -2,6 +2,8 @@
 
 #![allow(clippy::unwrap_used, reason = "tests fail loudly")]
 
+mod heat;
+
 use std::time::Instant;
 
 use flexpool_core::AssetId;
@@ -436,28 +438,26 @@ fn households_and_congestion_points_are_read_and_checked() {
 
 /// mako's example route (`makod/tests/it/ess_fahrplan.rs`) and a fictitious counterparty.
 fn with_route(balance_group: &str, counterparty: &str, area: &str, tso: &str, mp: &str) -> String {
-    with_sender(SENDER, balance_group, counterparty, area, tso, mp)
-}
-
-fn with_sender(
-    sender: &str,
-    balance_group: &str,
-    counterparty: &str,
-    area: &str,
-    tso: &str,
-    mp: &str,
-) -> String {
     TOML.replace(
         "[[pool]]\nid = \"p1\"\n",
         &format!(
-            "[[pool]]\nid = \"p1\"\n\n[pool.fahrplan]\nsender = \"{sender}\"\nbalance_group = \"{balance_group}\"\n\
+            "[[pool]]\nid = \"p1\"\n\n[pool.fahrplan]\nbalance_group = \"{balance_group}\"\n\
              counterparty = \"{counterparty}\"\ncontrol_area = \"{area}\"\ntso = \"{tso}\"\n\
              tso_mp_id = \"{mp}\"\n"
         ),
     )
 }
 
-const SENDER: &str = "11XFLEXPOOL-ESS5";
+/// The valid route with `line` added at its end (line 15).
+fn route_with(line: &str) -> String {
+    with_route(BK, TRADE, AREA, TSO, MP).replace(
+        &format!("tso_mp_id = \"{MP}\"\n"),
+        &format!("tso_mp_id = \"{MP}\"\n{line}\n"),
+    )
+}
+
+/// A service provider's market-partner id (BDEW check digit).
+const SUBMITTER: &str = "9900000000029";
 const BK: &str = "11XSUEDWESTSTRO8";
 const TRADE: &str = "11XFLEXPOOL-TRDF";
 const AREA: &str = "10YDE-EON------1";
@@ -471,12 +471,13 @@ fn sr_001_a_valid_route_loads_and_is_optional() {
     let route = p.pools().next().unwrap().fahrplan.clone().unwrap();
     assert_eq!(
         (
-            route.sender.as_ref(),
+            route.sender().as_ref(),
             route.balance_group.as_ref(),
             route.tso.as_ref(),
-            route.control_area.as_ref()
+            route.control_area.as_ref(),
+            route.submitter.as_ref(),
         ),
-        (SENDER, BK, TSO, AREA)
+        (BK, BK, TSO, AREA, None)
     );
     assert!(
         parse(TOML, HEADER)
@@ -490,58 +491,92 @@ fn sr_001_a_valid_route_loads_and_is_optional() {
     )
     .unwrap();
     assert!(demo.pools().all(|p| p.fahrplan.is_some()));
-    // 037: an operator may send under its BKV's own code.
-    let own = parse(&with_sender(BK, BK, TRADE, AREA, TSO, MP), HEADER).unwrap();
-    let route = own.pools().next().unwrap().fahrplan.clone().unwrap();
-    assert_eq!(route.sender.as_ref(), route.balance_group.as_ref());
+    // 049-ess-sender/SR-002: a service provider transmits; the Bilanzkreis still sends.
+    let provided = parse(&route_with(&format!("submitter = \"{SUBMITTER}\"")), HEADER).unwrap();
+    let route = provided.pools().next().unwrap().fahrplan.clone().unwrap();
+    assert_eq!(
+        (
+            route.submitter.as_ref().map(AsRef::as_ref),
+            route.sender().as_ref()
+        ),
+        (Some(SUBMITTER), BK)
+    );
 }
 
-/// 014-fahrplan/SR-001, 037-sender-eic/SR-001: wrong check character, wrong object type, equal Bilanzkreise, a wrong
-/// MP-ID check digit and a sender that is missing or is the TSO are refused, each naming its line
-/// and field.
+/// 046-train-0-12/SR-002: BDEW gives further balance groups a Y code (BDEW-AWH EIC-Vergabe § 3.5.1);
+/// one that is not the route's control area is a Bilanzkreis like any other.
+#[test]
+fn sr_002_a_y_coded_bilanzkreis_is_accepted() {
+    const Y_GROUP: &str = "10YDE-RWENET---I";
+    let p = parse(&with_route(Y_GROUP, TRADE, AREA, TSO, MP), HEADER).unwrap();
+    let route = p.pools().next().unwrap().fahrplan.clone().unwrap();
+    assert_eq!(route.balance_group.as_ref(), Y_GROUP);
+    let p = parse(&with_route(BK, Y_GROUP, AREA, TSO, MP), HEADER).unwrap();
+    assert_eq!(
+        p.pools()
+            .next()
+            .unwrap()
+            .fahrplan
+            .clone()
+            .unwrap()
+            .counterparty
+            .as_ref(),
+        Y_GROUP
+    );
+}
+
+/// 014-fahrplan/SR-001, 046-train-0-12/SR-002, 049-ess-sender/SR-001, 049-ess-sender/SR-002: a
+/// wrong check character, wrong object type, equal Bilanzkreise, a wrong MP-ID check digit, a
+/// `sender` (the balance group sends) and a submitter that is malformed or the TSO's are refused,
+/// each naming its line and field.
 #[test]
 fn sr_001_a_wrong_route_is_refused_with_line_and_field() {
     let cases = [
         (
             with_route("11XSUEDWESTSTRO9", TRADE, AREA, TSO, MP),
-            11,
+            10,
             "fahrplan.balance_group",
         ),
         (
+            with_route(AREA, TRADE, AREA, TSO, MP),
+            10,
+            "fahrplan.balance_group 10YDE-EON------1 is the control area",
+        ),
+        (
             with_route(BK, AREA, AREA, TSO, MP),
-            12,
-            "fahrplan.counterparty",
+            11,
+            "fahrplan.counterparty 10YDE-EON------1 is the control area",
         ),
         (
             with_route(BK, TRADE, TSO, TSO, MP),
-            13,
+            12,
             "fahrplan.control_area",
         ),
-        (with_route(BK, TRADE, AREA, AREA, MP), 14, "fahrplan.tso"),
+        (with_route(BK, TRADE, AREA, AREA, MP), 13, "fahrplan.tso"),
         (
             with_route(BK, TRADE, AREA, TSO, "9900000000012"),
-            15,
+            14,
             "fahrplan.tso_mp_id",
         ),
         (
             with_route(BK, BK, AREA, TSO, MP),
-            12,
+            11,
             "is the pool's own Bilanzkreis",
         ),
         (
-            with_sender("11XFLEXPOOL-ESS6", BK, TRADE, AREA, TSO, MP),
-            10,
-            "fahrplan.sender",
+            route_with("sender = \"11XFLEXPOOL-ESS5\""),
+            15,
+            "fahrplan.sender is not a field: the balance group sends",
         ),
         (
-            with_sender(AREA, BK, TRADE, AREA, TSO, MP),
-            10,
-            "fahrplan.sender \"10YDE-EON------1\": object type Y",
+            route_with("submitter = \"9900000000012\""),
+            15,
+            "fahrplan.submitter",
         ),
         (
-            with_sender(TSO, BK, TRADE, AREA, TSO, MP),
-            10,
-            "is the TSO, the schedule's receiver",
+            route_with(&format!("submitter = \"{MP}\"")),
+            15,
+            "is the TSO's MP-ID, the schedule's recipient",
         ),
     ];
     for (toml, line, needle) in cases {
@@ -555,11 +590,22 @@ fn sr_001_a_wrong_route_is_refused_with_line_and_field() {
     }
     let unknown = with_route(BK, TRADE, AREA, TSO, MP).replace("tso_mp_id", "as4");
     assert!(parse(&unknown, HEADER).is_err());
-    // 037-sender-eic/SR-001: no sender, no route; the Bilanzkreis is never taken in its place.
-    let unsent =
-        with_route(BK, TRADE, AREA, TSO, MP).replace(&format!("sender = \"{SENDER}\"\n"), "");
-    let text = parse(&unsent, HEADER).unwrap_err()[0].to_string();
-    assert!(text.contains("sender"), "{text}");
+    // One pass names every problem of a route: a leftover `sender` hides no other.
+    let both = route_with("sender = \"11XFLEXPOOL-ESS5\"").replace(MP, "9900000000012");
+    let problems: Vec<String> = parse(&both, HEADER)
+        .unwrap_err()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert!(
+        problems.iter().any(|p| p.contains("fahrplan.sender")),
+        "{problems:?}"
+    );
+    assert!(
+        problems.iter().any(|p| p.contains("fahrplan.tso_mp_id")),
+        "{problems:?}"
+    );
 }
 
 /// 031: a reserve group names the products it is prequalified for; both when it names none.

@@ -20,6 +20,8 @@ export function checkText(t: Catalogue, c: CheckView, loc: string): string {
         : t["book.gate.closed"];
     case "halt":
       return c.passed ? "" : t["book.halted.short"];
+    case "members":
+      return c.passed ? "" : `${amount(c.value, loc, "MW")}${c.detail ? ` · ${c.detail}` : ""}`;
     default:
       return `${amount(c.value, loc, "", 0)}${c.detail ? ` · ${c.detail}` : ""}`;
   }

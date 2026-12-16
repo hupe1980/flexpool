@@ -170,6 +170,13 @@ pub const DAEMON_SETTINGS: &[Setting] = &[
         kind: Kind::Text,
     },
     Setting {
+        key: "heat.site",
+        help: "A heat site file (TOML) to plan against day-ahead prices, its demand CSV beside it (empty: none)",
+        default: Some(""),
+        secret: false,
+        kind: Kind::Text,
+    },
+    Setting {
         key: "desk.dir",
         help: "Directory of the built desk to serve at / (empty: no desk)",
         default: Some(""),
@@ -590,7 +597,7 @@ fn pairs(r: &Resolved, key: &str) -> (Vec<(String, String)>, Vec<String>) {
 }
 
 /// The grid operators' markets from `flex.markets` and `flex.market_secrets`, one receiver each
-/// with the secret its operator issued (028/SR-001, SR-002), and every problem with them.
+/// with the secret its operator issued (028-umbrella-train/SR-001, 028-umbrella-train/SR-002), and every problem with them.
 #[must_use]
 pub fn market_receivers(r: &Resolved) -> (Vec<pager::Receiver>, Vec<ConfigProblem>) {
     let source_of = |key: &str| {
@@ -693,7 +700,7 @@ pub const SANDBOX_DOMAIN: &str = "aggregator.sandbox.example";
 ///
 /// # Errors
 /// An outbox that cannot be built (a bad URL or secret), or receivers outside scenario mode
-/// without `journal.path` (027/SR-001).
+/// without `journal.path` (027-durable-outbox/SR-001).
 pub fn market_parts(
     r: &Resolved,
     portfolio: &Arc<flexpool_portfolio::Portfolio>,
@@ -819,6 +826,8 @@ pub struct Parts<'a> {
     pub erasures: Option<Arc<erasure::Erasures>>,
     /// The keys of the conduit to the real-time plane.
     pub rt: rt::Keys,
+    /// The heat site, read from `heat.site` (047).
+    pub heat: Option<Arc<plan::HeatFiles>>,
 }
 
 /// The complete, hardened router. With a sandbox, every response is marked `x-flexpool-sandbox: true`.
@@ -842,7 +851,12 @@ pub fn router(config: &ServiceConfig, parts: Parts<'_>) -> Router {
         .merge(alarms::routes(alarms));
     if let Ok(f) = forecast::Forecasts::new(parts.sandbox.clone()) {
         if let Some(p) = portfolio {
-            let plans = plan::Plans::new(Arc::clone(&f), Arc::clone(&p), parts.plan);
+            let plans = plan::Plans::new(
+                Arc::clone(&f),
+                Arc::clone(&p),
+                parts.plan,
+                parts.heat.clone(),
+            );
             if let (Some(a), Some(t)) = (&book_alarms, &book_telemetry) {
                 app = app.merge(pq::routes(pq::Pq::new(
                     Arc::clone(t),

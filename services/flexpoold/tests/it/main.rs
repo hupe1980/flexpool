@@ -3375,6 +3375,161 @@ mod plan_api {
         assert_eq!(p["skipped"][0]["pool"], "west");
         assert_eq!(p["skipped"][0]["reason"], "no-batteries");
     }
+
+    const HEAT: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/heat/nahwaerme-nord.toml"
+    );
+
+    /// The demo with the heat site `files` (047).
+    async fn start_heat(files: Option<flexpoold::plan::HeatFiles>) -> Daemon {
+        let config =
+            ServiceConfig::from_resolved(&resolve(SERVICE_SCHEMA, None, Vec::new()).unwrap());
+        let sandbox = flexpoold::sandbox::Sandbox::new(
+            flexpoold::sandbox::load(std::path::Path::new(SCENARIO)).unwrap(),
+        );
+        let portfolio = flexpoold::portfolio::load(std::path::Path::new(PORTFOLIO))
+            .unwrap()
+            .0;
+        let app = flexpoold::router(
+            &config,
+            flexpoold::Parts {
+                sandbox: Some(sandbox),
+                portfolio: Some(std::sync::Arc::new(portfolio)),
+                heat: files.map(std::sync::Arc::new),
+                ..Default::default()
+            },
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = oneshot::channel();
+        let done = tokio::spawn(serve(listener, app, Limits::default(), async {
+            let _ = rx.await;
+        }));
+        Daemon {
+            addr,
+            stop: Some(tx),
+            done,
+        }
+    }
+
+    fn demo_heat() -> flexpoold::plan::HeatFiles {
+        let (site, demand) = flexpool_files::load_heat_site(std::path::Path::new(HEAT)).unwrap();
+        flexpoold::plan::HeatFiles { site, demand }
+    }
+
+    /// 047-heat-site/SR-003, SR-004, US2/AC1: the heat site's day meets its demand in every
+    /// interval within the tank's limits, shows what the tank saves, and is solved once.
+    #[tokio::test]
+    async fn heat_sr_004_the_heat_plan_meets_demand_and_is_solved_once() {
+        let d = start_heat(Some(demo_heat())).await;
+        let (s, text) = get(d.addr, "/api/v1/plan/heat", &[]).await;
+        assert_eq!(s, 200, "{text}");
+        assert!(text.to_ascii_lowercase().contains("x-flexpool-cache: miss"));
+        let p = json_body(&text);
+        assert_eq!(
+            (p["site"].as_str(), p["day"].as_str(), p["prices"].as_str()),
+            (Some("nahwaerme-nord"), Some("2025-10-02"), Some("forecast"))
+        );
+        assert_eq!(p["unit"]["kind"], "chp");
+        let intervals = p["intervals"].as_array().unwrap();
+        assert_eq!(
+            intervals.len() * usize::from(p["minutes"].as_u64().unwrap() as u16),
+            24 * 60
+        );
+        let tank = num(&p["tank_mwh"]);
+        // The tank carries what the unit and the boiler make beyond the demand, less its standing
+        // loss of 2 % a day: re-simulated here from the answer alone.
+        let hours = p["minutes"].as_f64().unwrap() / 60.0;
+        let keep = 0.98_f64.powf(hours / 24.0);
+        let mut level = num(&p["start_mwh"]);
+        for i in intervals {
+            let supplied = num(&i["unit_heat_mw"]) + num(&i["boiler_mw"]);
+            level = keep * level + hours * (supplied - num(&i["demand_mw"]));
+            assert!((level - num(&i["tank_mwh"])).abs() < 5e-3, "{i}: {level}");
+            assert!(
+                num(&i["tank_mwh"]) >= -1e-3 && num(&i["tank_mwh"]) <= tank + 1e-3,
+                "{i}"
+            );
+            assert!((0.0..=1.0 + 1e-4).contains(&num(&i["load"])), "{i}");
+            level = num(&i["tank_mwh"]);
+        }
+        let (with, without) = (
+            num(&p["with_tank"]["cost_eur"]),
+            num(&p["without_tank"]["cost_eur"]),
+        );
+        assert!((without - with - num(&p["saving_eur"])).abs() < 0.02, "{p}");
+        assert!(num(&p["saving_eur"]) > 0.0, "the demo's tank earns: {p}");
+        assert!(
+            num(&intervals.last().unwrap()["tank_mwh"]) >= num(&p["start_mwh"]) - 1e-3,
+            "the day ends at least as full as it began"
+        );
+        let (_, again) = get(
+            d.addr,
+            "/api/v1/plan/heat?day=2025-10-02&model=ensemble",
+            &[],
+        )
+        .await;
+        assert!(
+            again.to_ascii_lowercase().contains("x-flexpool-cache: hit"),
+            "{again}"
+        );
+        // Once the auction's prices are published, the plan is priced on them.
+        advance(d.addr).await;
+        advance(d.addr).await;
+        let (s, text) = get(d.addr, "/api/v1/plan/heat", &[]).await;
+        assert_eq!(s, 200, "{text}");
+        assert_eq!(json_body(&text)["prices"], "published");
+        assert!(json_body(&text).get("issued_at").is_none());
+    }
+
+    /// 047-heat-site FR-008: no site is 404 naming the setting; a demand the site cannot meet is
+    /// 409 naming the interval and the shortfall; a day without demand is 404.
+    #[tokio::test]
+    async fn heat_refusals_name_what_is_missing() {
+        let d = start_heat(None).await;
+        let (s, text) = get(d.addr, "/api/v1/plan/heat", &[]).await;
+        assert_eq!(s, 404, "{text}");
+        assert!(text.contains("heat.site"), "{text}");
+
+        let mut files = demo_heat();
+        let csv = std::fs::read_to_string(HEAT.replace(".toml", ".csv")).unwrap();
+        let big: String = csv
+            .lines()
+            .map(|l| match l.split_once(',') {
+                Some((t, _)) if t != "start_utc" => format!("{t},9.0\n"),
+                _ => format!("{l}\n"),
+            })
+            .collect();
+        files.demand = flexpool_portfolio::heat::Demand::parse(&big).unwrap();
+        let d = start_heat(Some(files)).await;
+        let (s, text) = get(d.addr, "/api/v1/plan/heat", &[]).await;
+        assert_eq!(s, 409, "{text}");
+        assert!(text.contains("MW short"), "{text}");
+
+        let mut files = demo_heat();
+        files.demand = flexpool_portfolio::heat::Demand::parse(
+            "start_utc,heat_mw\n2025-09-01T00:00:00Z,1.0\n2025-09-01T01:00:00Z,1.0\n",
+        )
+        .unwrap();
+        let d = start_heat(Some(files)).await;
+        let (s, text) = get(d.addr, "/api/v1/plan/heat", &[]).await;
+        assert_eq!(s, 404, "{text}");
+        assert!(text.contains("no heat demand"), "{text}");
+    }
+
+    /// 047-heat-site/SR-005: the heat plan is a read tool, and nothing changes a heat plan.
+    #[tokio::test]
+    async fn heat_sr_005_the_heat_plan_is_a_read_tool_only() {
+        let doc = flexpoold::openapi();
+        let doc = serde_json::to_value(&doc).unwrap();
+        let op = &doc["paths"]["/api/v1/plan/heat"];
+        assert_eq!(op["get"]["x-mcp"]["tool"], "get_heat_plan");
+        assert_eq!(op["get"]["x-mcp"]["level"], "read");
+        for method in ["post", "put", "patch", "delete"] {
+            assert!(op.get(method).is_none(), "{method} on the heat plan");
+        }
+    }
 }
 
 mod book_api {
@@ -3419,6 +3574,15 @@ mod book_api {
             &std::fs::read_to_string(dir.join("assets.csv")).unwrap(),
         )
         .unwrap();
+        start_portfolio(config, plan, sandbox, portfolio).await
+    }
+
+    async fn start_portfolio(
+        config: ServiceConfig,
+        plan: flexpoold::plan::Settings,
+        sandbox: std::sync::Arc<flexpoold::sandbox::Sandbox>,
+        portfolio: flexpool_portfolio::Portfolio,
+    ) -> Daemon {
         let app = flexpoold::router(
             &config,
             flexpoold::Parts {
@@ -3488,6 +3652,12 @@ mod book_api {
             &[("X-Forwarded-User", user)],
         )
         .await
+    }
+
+    async fn day_plan(addr: SocketAddr) -> serde_json::Value {
+        let (s, text) = send(addr, "GET", "/api/v1/plan/day-ahead", None, &[]).await;
+        assert_eq!(s, 200, "{text}");
+        json_body(&text)
     }
 
     async fn book(addr: SocketAddr) -> serde_json::Value {
@@ -3870,21 +4040,106 @@ mod book_api {
         assert_ne!(edited_n["revision"], before["revision"]);
         assert_eq!(nord(&edited_n)["route"]["counterparty"], "11XFLEXPOOLSUEDG");
 
-        // 037-sender-eic/SR-002: another sender alone is another nomination: the revision covers who sends it.
+        // 049-ess-sender/SR-003: another submitter alone is another nomination: the revision covers
+        // who transmits it.
         let resent = original.replacen(
-            "sender = \"11XFLEXPOOL-ESS5\"",
-            "sender = \"11XFLEXPOOLAGGRH\"",
+            "tso_mp_id = \"9900000000011\"\n",
+            "tso_mp_id = \"9900000000011\"\nsubmitter = \"9900000000037\"\n",
             1,
         );
-        assert_ne!(resent, original, "the demo names a sender as expected");
+        assert_ne!(resent, original, "the demo names nord's MP-ID as expected");
         let third = tempfile::tempdir().unwrap();
         let d = start_journaled(&resent, &third.path().join("journal.jsonl")).await;
         release_and_publish(d.addr).await;
         let resent_n = nomination(d.addr).await;
         assert_eq!(resent_n["release"]["digest"], before["release"]["digest"]);
         assert_ne!(resent_n["revision"], before["revision"]);
-        assert_eq!(nord(&resent_n)["route"]["sender"], "11XFLEXPOOLAGGRH");
-        assert_eq!(nord(&before)["route"]["sender"], "11XFLEXPOOL-ESS5");
+        assert_eq!(nord(&resent_n)["route"]["submitter"], "9900000000037");
+        assert!(nord(&before)["route"].get("submitter").is_none());
+        assert_eq!(
+            nord(&resent_n)["route"]["sender"],
+            nord(&resent_n)["route"]["balance_group"]
+        );
+    }
+
+    /// 049-ess-sender/SR-001: the nomination writes a valid ESS document with the standalone writer:
+    /// the pool's Bilanzkreis sends and is a party of every series, a service provider only
+    /// transmits; a series that names the Bilanzkreis as its own counterparty is refused.
+    #[tokio::test]
+    async fn ess_sr_001_the_nomination_writes_a_valid_ess_document() {
+        use entsoe::schedule::{Flow, Quantity, ScheduleError, ScheduleMessage, Series};
+        let dir = tempfile::tempdir().unwrap();
+        let toml = std::fs::read_to_string(std::path::Path::new(PORTFOLIO).join("portfolio.toml"))
+            .unwrap();
+        let d = start_journaled(&toml, &dir.path().join("journal.jsonl")).await;
+        release_and_publish(d.addr).await;
+        let n = nomination(d.addr).await;
+        let day: entsoe::jiff::civil::Date = n["day"].as_str().unwrap().parse().unwrap();
+        let eic = |v: &serde_json::Value| -> entsoe::Eic { v.as_str().unwrap().parse().unwrap() };
+        let kw = |v: &serde_json::Value| -> Vec<Quantity> {
+            v.as_array()
+                .unwrap()
+                .iter()
+                .map(|q| Quantity::from_kw(q.as_u64().unwrap()).unwrap())
+                .collect()
+        };
+        let mut provided = 0;
+        for p in n["pools"].as_array().unwrap() {
+            let r = &p["route"];
+            provided += usize::from(r.get("submitter").is_some());
+            assert_eq!(r["sender"], r["balance_group"], "{p}");
+            let message = |counterparty: entsoe::Eic| ScheduleMessage {
+                id: format!("FLEXPOOL{}", p["pool"].as_str().unwrap().to_uppercase()),
+                revision: 1,
+                sender: eic(&r["sender"]),
+                receiver: eic(&r["tso"]),
+                area: eic(&r["control_area"]),
+                day,
+                created_at: "2025-10-01T11:00:00Z".parse().unwrap(),
+                series: vec![
+                    Series {
+                        id: "Sell".into(),
+                        revision: 1,
+                        flow: Flow::Sale { to: counterparty },
+                        quantities: kw(&p["sell_kw"]),
+                    },
+                    Series {
+                        id: "Buy".into(),
+                        revision: 1,
+                        flow: Flow::Purchase { from: counterparty },
+                        quantities: kw(&p["buy_kw"]),
+                    },
+                ],
+            };
+            let xml = message(eic(&r["counterparty"])).to_xml().unwrap();
+            let bk = r["balance_group"].as_str().unwrap();
+            assert!(
+                xml.contains(&format!(
+                    r#"<SenderIdentification v="{bk}" codingScheme="A01"/><SenderRole v="A08"/>"#
+                )),
+                "{xml}"
+            );
+            // The Bilanzkreis is the out party of the sale and the in party of the purchase.
+            assert!(xml.contains(&format!(r#"<OutParty v="{bk}""#)), "{xml}");
+            assert!(xml.contains(&format!(r#"<InParty v="{bk}""#)), "{xml}");
+            // A national Y-coded Bilanzkreis (BDEW EIC guide § 3.5.1) is a counterparty, as rubo4e
+            // 0.16 allows it; the redispatch pseudo-party, also a Y code, is no balancing group.
+            let y = message("11YFLEXPOOL-BK25".parse().unwrap()).to_xml();
+            assert!(y.is_ok(), "{y:?}");
+            assert!(matches!(
+                message("11YD-1111-0001-7".parse().unwrap()).to_xml(),
+                Err(ScheduleError::ReservedCode { .. })
+            ));
+            // Trading with itself is no flow: refused by the writer.
+            assert!(matches!(
+                message(eic(&r["balance_group"])).to_xml(),
+                Err(ScheduleError::SelfTrade(_))
+            ));
+        }
+        assert_eq!(
+            provided, 1,
+            "the demo's Süd is transmitted by a service provider"
+        );
     }
 
     /// 028-umbrella-train/SR-003: a pool released without a route stays un-nominable for that release, even once
@@ -3894,7 +4149,7 @@ mod book_api {
         let original =
             std::fs::read_to_string(std::path::Path::new(PORTFOLIO).join("portfolio.toml"))
                 .unwrap();
-        let nord_route = "[pool.fahrplan]\nsender = \"11XFLEXPOOL-ESS5\"\nbalance_group = \"11XFLEXPOOLNORDQ\"\ncounterparty = \"11XFLEXPOOL-TRDF\"\ncontrol_area = \"10YDE-EON------1\"\ntso = \"10XDE-EON-NETZ-C\"\ntso_mp_id = \"9900000000011\"\n";
+        let nord_route = "[pool.fahrplan]\nbalance_group = \"11XFLEXPOOLNORDQ\"\ncounterparty = \"11XFLEXPOOL-TRDF\"\ncontrol_area = \"10YDE-EON------1\"\ntso = \"10XDE-EON-NETZ-C\"\ntso_mp_id = \"9900000000011\"\n";
         let without = original.replacen(nord_route, "", 1);
         assert_ne!(original, without, "the demo names nord's route as expected");
         let dir = tempfile::tempdir().unwrap();
@@ -3958,6 +4213,7 @@ mod book_api {
                 "day-buy",
                 "price-limits",
                 "units",
+                "members",
                 "gate",
                 "halt"
             ]
@@ -3989,9 +4245,10 @@ mod book_api {
         assert!(
             text.starts_with("day=2025-10-02 model=ensemble risk=balanced issued=2025-10-01T05:00:00Z round_trip=88 cycle_cost=0 max_order_mw=0 n1=true rules=sha256:")
                 && text.contains(&format!("digest=sha256:{} routes=sha256:", r["digest"].as_str().unwrap()))
-                // 028/SR-003: the routes in full, so a restart restores them; 037-sender-eic/SR-002:
-                // the sender first.
-                && text.contains(" route.nord=11XFLEXPOOL-ESS5|11XFLEXPOOLNORDQ|11XFLEXPOOL-TRDF|10YDE-EON------1|10XDE-EON-NETZ-C|9900000000011"),
+                // 028-umbrella-train/SR-003: the routes in full, so a restart restores them;
+                // 049-ess-sender/SR-003: the submitter last, `-` for none.
+                && text.contains(" route.nord=11XFLEXPOOLNORDQ|11XFLEXPOOL-TRDF|10YDE-EON------1|10XDE-EON-NETZ-C|9900000000011|- ")
+                && text.contains(" route.sued=11XFLEXPOOLSUEDG|11XFLEXPOOL-TRDF|10YDE-EON------1|10XDE-EON-NETZ-C|9900000000011|9900000000029"),
             "{text}"
         );
         // Before publication: no positions, no Fahrplan.
@@ -4077,7 +4334,7 @@ mod book_api {
                     .starts_with("11X"),
                 "{p}"
             );
-            assert_eq!(p["route"]["sender"], "11XFLEXPOOL-ESS5", "{p}");
+            assert_eq!(p["route"]["sender"], p["route"]["balance_group"], "{p}");
             let (sell, buy) = (
                 p["sell_kw"].as_array().unwrap(),
                 p["buy_kw"].as_array().unwrap(),
@@ -5430,6 +5687,85 @@ mod book_api {
         let (s, text) = post(d.addr, "/api/v1/book/day-ahead/release", "{}", "alice").await;
         assert_eq!(s, 409);
         assert!(text.contains("gate"), "{text}");
+    }
+
+    /// 048-pool-envelope/SR-001, SR-002: the plan never promises more than the pool's batteries can
+    /// deliver, and the book's check proves it.
+    /// A 50 MW / 1 MWh battery and a 0.1 MW / 100 MWh one would plan as one 50.1 MW / 101 MWh
+    /// battery, which discharges at full power for well over an hour; together they manage
+    /// minutes. The plan plans on the battery both can carry their share of, and the check
+    /// proves the split.
+    #[tokio::test]
+    async fn members_sr_001_the_plan_never_promises_more_than_the_batteries() {
+        let mut config =
+            ServiceConfig::from_resolved(&resolve(SERVICE_SCHEMA, None, Vec::new()).unwrap());
+        config.auth = std::sync::Arc::new(proxied());
+        let sandbox = flexpoold::sandbox::Sandbox::new(
+            flexpoold::sandbox::load(std::path::Path::new(SCENARIO)).unwrap(),
+        );
+        let portfolio = flexpool_portfolio::parse(
+            "[[owner]]\nid = \"o\"\nname = \"O\"\n\n[[pool]]\nid = \"mix\"\nname = \"Pool Mix\"\n\n\
+             [[technical_unit]]\nid = \"tu\"\npool = \"mix\"\nname = \"TU\"\n",
+            "id,kind,technical_unit,owner,rated_kw,energy_kwh,malo,sr_id,tr_id\n\
+             fast,battery,tu,o,50000,1000,50000000013,C0000000011,\n\
+             slow,battery,tu,o,100,100000,50000000021,C0000000029,\n",
+        )
+        .unwrap();
+        let d = start_portfolio(
+            config,
+            flexpoold::plan::Settings::default(),
+            sandbox,
+            portfolio,
+        )
+        .await;
+        let plan = day_plan(d.addr).await;
+        let pool = &plan["pools"][0];
+        let members = &pool["members"];
+        assert_eq!(
+            (members["batteries"].as_u64(), members["kinds"].as_u64()),
+            (Some(2), Some(2))
+        );
+        assert_eq!(members["follows"], true, "{members}");
+        assert!(members["short_mw"].as_f64().unwrap() < 0.1, "{members}");
+        // Hours r = 101 / 50.1: 1 / r of the fast one, all 0.1 MW of the slow one.
+        let shared = 1.0 / (101.0 / 50.1) + 0.1;
+        assert!(
+            (pool["power_mw"].as_f64().unwrap() - shared).abs() < 0.01,
+            "{}",
+            pool["power_mw"]
+        );
+        assert!(
+            (members["held_back_mw"].as_f64().unwrap() - (50.1 - shared)).abs() < 0.01,
+            "{members}"
+        );
+        let sold = pool["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["discharge_mw"].as_f64().unwrap())
+            .fold(0.0, f64::max);
+        assert!(sold <= shared + 0.01, "{sold}");
+        let b = book(d.addr).await;
+        let check = b["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == "members")
+            .unwrap();
+        assert_eq!(check["passed"], true, "{check}");
+        // The demo pools give up little.
+        let d = demo().await;
+        let plan = day_plan(d.addr).await;
+        for p in plan["pools"].as_array().unwrap() {
+            let m = &p["members"];
+            assert_eq!(m["follows"], true, "{m}");
+            assert!(m["first_short"].is_null(), "{m}");
+            let rated = p["power_mw"].as_f64().unwrap() + m["held_back_mw"].as_f64().unwrap();
+            assert!(
+                m["held_back_mw"].as_f64().unwrap() < 0.03 * rated,
+                "{m} of {rated}"
+            );
+        }
     }
 
     /// book/SR-004: the order-size limit is a hard limit of the plan; bad limits stop the start.
@@ -8010,6 +8346,8 @@ mod market_api {
                 && names.contains(&"get_intraday_backtest"),
             "{names:?}"
         );
+        // 048-pool-envelope/SR-003: the members check is read with the plan; nothing releases.
+        assert!(names.contains(&"get_day_ahead_plan"), "{names:?}");
         assert!(!names.iter().any(|n| n.contains("send")
             || n.contains("release")
             || n.contains("halt")

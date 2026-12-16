@@ -8,6 +8,7 @@ import { code, controlName, controlsFilename, controlsMarkdown } from "./Control
 const IDS = [
   "plan-parameters",
   "order-size",
+  "members",
   "day-buy",
   "price-limits",
   "units",

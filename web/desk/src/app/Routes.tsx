@@ -1,13 +1,11 @@
-// Where each pool's Fahrplan goes: who sends it, the ESS parties, the area and the TSO, as text.
+// Where each pool's Fahrplan goes: the ESS parties (the pool's Bilanzkreis sends, 049), the area, the
+// TSO and who transmits it, as text.
 import type { PositionView, RouteView } from "../data/schema.ts";
 import type { Catalogue } from "../i18n/index.ts";
 
 function Route({ t, route }: { t: Catalogue; route: RouteView }) {
   return (
     <>
-      {t["book.route.sender"]}{" "}
-      <span className="font-mono text-xs text-[var(--text)]">{route.sender}</span>
-      {" · "}
       {t["book.route.sell"]}{" "}
       <span className="font-mono text-xs text-[var(--text)]">
         {route.balance_group} → {route.counterparty}
@@ -19,6 +17,13 @@ function Route({ t, route }: { t: Catalogue; route: RouteView }) {
       <span className="font-mono text-xs">
         {route.tso} (AS4 {route.tso_mp_id})
       </span>
+      {route.submitter ? (
+        <>
+          {" · "}
+          {t["book.route.submitter"]}{" "}
+          <span className="font-mono text-xs text-[var(--text)]">{route.submitter}</span>
+        </>
+      ) : null}
     </>
   );
 }

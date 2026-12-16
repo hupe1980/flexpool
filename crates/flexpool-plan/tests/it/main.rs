@@ -1,6 +1,9 @@
 //! Planning: scenarios, the LP's limits and duals, risk, orders, paper execution, no look-ahead.
 #![expect(clippy::unwrap_used, reason = "tests")]
 
+mod envelope;
+mod heat;
+
 use flexpool_core::BusinessDay;
 use flexpool_forecast::{Forecast, Interval, Models, error_lag1};
 use flexpool_plan::{

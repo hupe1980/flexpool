@@ -43,6 +43,7 @@ The demo replays a market day on a test clock, with 400 assets in two pools. To 
 ```sh
 curl -s localhost:8380/api/v1/portfolio                       # pools, assets, MW and MWh
 curl -s 'localhost:8380/api/v1/plan/day-ahead?risk=cautious'   # schedule, water values, orders per pool
+curl -s localhost:8380/api/v1/plan/heat                       # the heat site: what its tank saves today
 curl -s localhost:8380/api/v1/book/day-ahead/delivery         # the Fahrplan against measured delivery
 curl -s -X POST localhost:8380/api/v1/sandbox/clock/advance \
      -H 'content-type: application/json' -d '{"to":"next-gate"}'   # ⏩ jump to the next market gate
@@ -78,7 +79,8 @@ nothing reaches a market until a person releases it. In German and English, ligh
 | 📡 | **Telemetry** | Simulated in the sandbox, or read from SunSpec and IEC 60870-5-104 devices, read-only, with a quality on every value |
 | 🚨 | **Alarms** | One alarm per cause (ISA-18.2), acknowledged on a hash-chained journal, handed over between shifts, paged as signed CloudEvents |
 | 🔮 | **Forecast** | Nine day-ahead price deciles per quarter hour, your own model beside the built-in ones, scored by error and by the bids each would have made ([results on real prices](https://hupe1980.github.io/flexpool/forecast/#on-real-prices)) |
-| 🧮 | **Plan** | Scenarios and a storage optimiser with a risk knob: a schedule, water values and protective orders per battery pool |
+| 🧮 | **Plan** | Scenarios and a storage optimiser with a risk knob: a schedule, water values and protective orders per battery pool, planned only as far as every battery can follow |
+| 🔥 | **Heat** | A CHP or a heat pump with its tank and peak boiler planned on the day's prices, the cost with and without the tank side by side, and demand met in every interval ([docs](https://hupe1980.github.io/flexpool/heat/)) |
 | 📒 | **Book** | Pre-trade checks, a release a person makes, a kill switch, positions and the Fahrplan nomination for mako |
 | 🔋 | **Balancing reserve** | FCR and aFRR capacity bids chosen in the same storage model as the energy, priced from their opportunity cost, secured N-1, released by a person and kept free in every later plan |
 | 🎯 | **Prequalification** | The TSO's operating test for FCR and aFRR rehearsed on the sandbox and judged by the PQ conditions; evidence per technical unit recomputed from the journal; the portfolio against the KRITIS thresholds |
@@ -101,7 +103,7 @@ nothing reaches a market until a person releases it. In German and English, ligh
 | [flexpool-telemetry](crates/flexpool-telemetry) | Measurement quality, the live store, quarter-hour means, the sandbox simulator |
 | [flexpool-alarms](crates/flexpool-alarms) | The alarm engine, the hash-chained journal (flexpool's system of record, outbox obligations included), handover and KPIs |
 | [flexpool-forecast](crates/flexpool-forecast) | Probabilistic price forecasts, day-ahead and intraday, and their scoring |
-| [flexpool-plan](crates/flexpool-plan) | Scenarios, the storage optimiser with CVaR, water values, orders, the intraday re-plan |
+| [flexpool-plan](crates/flexpool-plan) | Scenarios, the storage optimiser with CVaR, water values, orders, the intraday re-plan, what a pool's batteries can carry together, the heat site's plan |
 | [flexpool-rt](crates/flexpool-rt) | The real-time core's logic: the plan and its checks, the controller, the corridor, the signed report |
 | [flexpool-pq](crates/flexpool-pq) | The TSO's operating test: programme, simulated response and verdict by the PQ conditions |
 | [flexpool-rules](crates/flexpool-rules) | Dated market and alarm rules, each citing its source ([`rules/`](rules)) |

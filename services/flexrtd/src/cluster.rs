@@ -264,7 +264,7 @@ struct Listener {
 
 async fn raft(State(l): State<Listener>, headers: HeaderMap, body: Bytes) -> Response {
     match admit(&headers, &body, &l.cluster, &l.key, now_ms()) {
-        Ok(_) => l.journal.handle(&body).await.into_response(),
+        Ok(_) => l.journal.handle(&body[..]).await.into_response(),
         Err(why) => {
             tracing::warn!(?why, "a cluster message was refused");
             why.status().into_response()

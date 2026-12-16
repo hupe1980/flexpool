@@ -80,6 +80,8 @@ services:
       FLEXPOOL_SANDBOX_ALLOW_REMOTE: "true"
       # The demo portfolio: 400 assets in two pools.
       FLEXPOOL_PORTFOLIO_DIR: /usr/share/flexpool/portfolios/demo
+      # A heat network with a CHP, a tank and a peak boiler, planned on the day's prices.
+      FLEXPOOL_HEAT_SITE: /usr/share/flexpool/heat/nahwaerme-nord.toml
       # Requests reach the container from the Docker bridge, not from loopback. Trusting the
       # private ranges is safe only because the port is published on 127.0.0.1; anywhere else,
       # issue a token with `flexpool token new` and set FLEXPOOL_AUTH_TOKEN_HASHES instead.

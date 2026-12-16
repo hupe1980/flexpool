@@ -41,7 +41,7 @@ describe("ForecastBoard", () => {
     const ridge = screen.getByRole("button", { name: "ridge" });
     const row = ridge.closest("tr") as HTMLElement;
     const r = b.rows.find((x) => x.model === "ridge")?.rel_mae;
-    expect(within(row).getByText(`${r?.low.toFixed(2)}–${r?.high.toFixed(2)}`)).toBeTruthy();
+    expect(within(row).getByText(`${r?.low?.toFixed(2)}–${r?.high?.toFixed(2)}`)).toBeTruthy();
     ridge.click();
     expect(onSelect).toHaveBeenCalledWith("ridge");
     // The reference is compared with nothing: no interval, no p-value.

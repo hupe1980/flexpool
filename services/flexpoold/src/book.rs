@@ -158,7 +158,7 @@ struct Release {
     hours: f64,
     pools: Vec<PlannedPool>,
     /// Each pool's Fahrplan route at release, in `pools`' order: what the nomination serves,
-    /// whatever the portfolio says later (028/SR-003).
+    /// whatever the portfolio says later (028-umbrella-train/SR-003).
     routes: Vec<Option<RouteView>>,
     withdrawn: Option<(i64, String)>,
     /// The intraday changes released on top, by [`Ida::index`] (030, 045).
@@ -282,15 +282,21 @@ fn route_line(route: Option<&RouteView>) -> String {
         |r| {
             format!(
                 "{}|{}|{}|{}|{}|{}",
-                r.sender, r.balance_group, r.counterparty, r.control_area, r.tso, r.tso_mp_id
+                r.balance_group,
+                r.counterparty,
+                r.control_area,
+                r.tso,
+                r.tso_mp_id,
+                r.submitter.as_deref().unwrap_or("-")
             )
         },
     )
 }
 
 /// SHA-256 over the canonical routes:
-/// `pool|sender|balance_group|counterparty|control_area|tso|tso_mp_id` or `pool|-` lines, in the
-/// release's pool order (028/SR-003, 037).
+/// `pool|balance_group|counterparty|control_area|tso|tso_mp_id|submitter` (`-` for no submitter)
+/// or `pool|-` lines, in the release's pool order (028-umbrella-train/SR-003,
+/// 049-ess-sender/SR-003).
 fn routes_fingerprint<'a>(
     pools: impl IntoIterator<Item = (&'a str, Option<&'a RouteView>)>,
 ) -> String {
@@ -307,13 +313,15 @@ fn recorded_routes(f: &BTreeMap<&str, &str>) -> BTreeMap<String, RouteView> {
         .filter_map(|(k, v)| {
             let pool = k.strip_prefix("route.")?;
             let mut it = v.split('|');
+            let balance_group = it.next()?.to_owned();
             let route = RouteView {
-                sender: it.next()?.to_owned(),
-                balance_group: it.next()?.to_owned(),
+                sender: balance_group.clone(),
+                balance_group,
                 counterparty: it.next()?.to_owned(),
                 control_area: it.next()?.to_owned(),
                 tso: it.next()?.to_owned(),
                 tso_mp_id: it.next()?.to_owned(),
+                submitter: Some(it.next()?).filter(|s| *s != "-").map(str::to_owned),
             };
             it.next().is_none().then(|| (pool.to_owned(), route))
         })
@@ -363,7 +371,7 @@ fn recorded_inputs(
 }
 
 /// The nomination's identity: SHA-256 over `day|quarters`, then per pool
-/// `pool|route|sell csv|buy csv` (028/SR-004). Equal on every read of one release; changes when a
+/// `pool|route|sell csv|buy csv` (028-umbrella-train/SR-004). Equal on every read of one release; changes when a
 /// route or a quantity does.
 fn nomination_revision(day: Date, quarters: u16, pools: &[PoolNominationView]) -> String {
     let csv = |v: &[i64]| v.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
@@ -1070,6 +1078,11 @@ impl Book {
         let max_buy_f = max_buy as f64;
         let halt = self.alarms.halt();
         let lo_hi = (planned.market.lo, planned.market.hi);
+        let short = planned
+            .pools
+            .iter()
+            .filter(|p| !p.members.follows)
+            .max_by(|a, b| a.members.short_mw.total_cmp(&b.members.short_mw));
         vec![
             CheckView {
                 id: "order-size",
@@ -1100,6 +1113,23 @@ impl Book {
                 value: off_unit as f64,
                 limit: Some(0.0),
                 detail: None,
+            },
+            CheckView {
+                id: "members",
+                passed: short.is_none(),
+                value: short.map_or(0.0, |p| p.members.short_mw),
+                limit: Some(0.0),
+                detail: short.map(|p| match &p.members.unproven {
+                    Some(why) => format!(
+                        "whether the batteries of {} can follow the plan is not proven: {why}",
+                        p.name
+                    ),
+                    None => format!(
+                        "the batteries of {} cannot follow the plan from {}",
+                        p.name,
+                        p.members.first_short.as_deref().unwrap_or("?")
+                    ),
+                }),
             },
             CheckView {
                 id: "gate",
@@ -1709,16 +1739,17 @@ pub struct HaltView {
 /// A pre-trade check.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CheckView {
-    /// `order-size`, `day-buy`, `price-limits`, `units`, `gate` or `halt`.
+    /// `order-size`, `day-buy`, `price-limits`, `units`, `members`, `gate` or `halt`.
     pub id: &'static str,
     /// Passed.
     pub passed: bool,
     /// The plan's value: MW (`order-size`), € (`day-buy`), orders (`price-limits`, `units`),
-    /// seconds to the gate (`gate`), 1 if halted (`halt`).
+    /// seconds to the gate (`gate`), 1 if halted (`halt`), the largest shortfall in MW (`members`).
     pub value: f64,
     /// The limit in the same unit; none for no limit (`order-size`: the rated power then).
     pub limit: Option<f64>,
-    /// Context: the price range, the gate, the halt, or the pool over its rating.
+    /// Context: the price range, the gate, the halt, the pool over its rating, or the pool whose
+    /// batteries cannot follow the plan.
     pub detail: Option<String>,
 }
 
@@ -1799,7 +1830,8 @@ pub struct PositionView {
 /// A pool's Fahrplan route (ESS parties, area and the AS4 recipient).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct RouteView {
-    /// The party that sends the schedule (EIC, object type X), as the TSO knows it (037).
+    /// The ESS document's sender: always the pool's Bilanzkreis (TSOs' Fahrplananmeldung v4.6,
+    /// A.2.1.1 f), given so a writer needs no rule (049).
     pub sender: String,
     /// The pool's Bilanzkreis (EIC): out when selling, in when buying.
     pub balance_group: String,
@@ -1811,17 +1843,22 @@ pub struct RouteView {
     pub tso: String,
     /// The TSO's market-partner id: the AS4 recipient.
     pub tso_mp_id: String,
+    /// Who transmits the document over AS4 and authenticates as itself (the BKV or its service
+    /// provider), by market-partner id; absent: mako's own identity. Never the sender (049).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub submitter: Option<String>,
 }
 
 impl From<flexpool_portfolio::FahrplanRoute> for RouteView {
     fn from(r: flexpool_portfolio::FahrplanRoute) -> Self {
         Self {
-            sender: r.sender.to_string(),
+            sender: r.sender().to_string(),
             balance_group: r.balance_group.to_string(),
             counterparty: r.counterparty.to_string(),
             control_area: r.control_area.to_string(),
             tso: r.tso.to_string(),
             tso_mp_id: r.tso_mp_id.to_string(),
+            submitter: r.submitter.map(|m| m.to_string()),
         }
     }
 }

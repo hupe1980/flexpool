@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT OR Apache-2.0"
     },
-    "version": "0.11.0"
+    "version": "0.12.0"
   },
   "paths": {
     "/api/v1/alarms": {
@@ -2232,6 +2232,91 @@
         }
       }
     },
+    "/api/v1/plan/heat": {
+      "get": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "The heat site's day-ahead plan, with its tank and without it.",
+        "operationId": "get_heat",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "description": "Delivery day `YYYY-MM-DD` (default: the replayed day).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "Forecast model priced on before the prices are published (default `ensemble`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The plan with the tank and without it, and what the tank saves",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeatPlanView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No heat site is configured, or no demand, prices or forecast for the day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The site cannot meet the day's demand: the interval and the shortfall are named",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The optimiser found no checked solution: no plan is shown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_heat_plan"
+        }
+      }
+    },
     "/api/v1/plan/intraday/backtest": {
       "get": {
         "tags": [
@@ -4360,7 +4445,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "`order-size`, `day-buy`, `price-limits`, `units`, `gate` or `halt`."
+            "description": "`order-size`, `day-buy`, `price-limits`, `units`, `members`, `gate` or `halt`."
           },
           "passed": {
             "type": "boolean",
@@ -4369,7 +4454,7 @@
           "value": {
             "type": "number",
             "format": "double",
-            "description": "The plan's value: MW (`order-size`), € (`day-buy`), orders (`price-limits`, `units`),\nseconds to the gate (`gate`), 1 if halted (`halt`)."
+            "description": "The plan's value: MW (`order-size`), € (`day-buy`), orders (`price-limits`, `units`),\nseconds to the gate (`gate`), 1 if halted (`halt`), the largest shortfall in MW (`members`)."
           },
           "limit": {
             "type": [
@@ -4384,7 +4469,7 @@
               "string",
               "null"
             ],
-            "description": "Context: the price range, the gate, the halt, or the pool over its rating."
+            "description": "Context: the price range, the gate, the halt, the pool over its rating, or the pool whose\nbatteries cannot follow the plan."
           }
         }
       },
@@ -5861,6 +5946,221 @@
           }
         }
       },
+      "HeatCostView": {
+        "type": "object",
+        "description": "One plan's cost, €.",
+        "required": [
+          "electricity_eur",
+          "fuel_eur",
+          "boiler_eur",
+          "cost_eur"
+        ],
+        "properties": {
+          "electricity_eur": {
+            "type": "number",
+            "format": "double",
+            "description": "Power: bought (positive) or sold (negative)."
+          },
+          "fuel_eur": {
+            "type": "number",
+            "format": "double",
+            "description": "The CHP's fuel."
+          },
+          "boiler_eur": {
+            "type": "number",
+            "format": "double",
+            "description": "The peak boiler."
+          },
+          "cost_eur": {
+            "type": "number",
+            "format": "double",
+            "description": "All of it."
+          }
+        }
+      },
+      "HeatIntervalView": {
+        "type": "object",
+        "description": "One market time unit of the plan with the tank.",
+        "required": [
+          "start",
+          "price_eur_mwh",
+          "demand_mw",
+          "load",
+          "electric_mw",
+          "unit_heat_mw",
+          "boiler_mw",
+          "tank_mwh"
+        ],
+        "properties": {
+          "start": {
+            "type": "string",
+            "description": "Start, RFC 3339 UTC."
+          },
+          "price_eur_mwh": {
+            "type": "number",
+            "format": "double",
+            "description": "The price planned on, €/MWh."
+          },
+          "demand_mw": {
+            "type": "number",
+            "format": "double",
+            "description": "The heat demand, MW."
+          },
+          "load": {
+            "type": "number",
+            "format": "double",
+            "description": "The unit's load, 0 to 1."
+          },
+          "electric_mw": {
+            "type": "number",
+            "format": "double",
+            "description": "Electric power, MW, fed in positive: produced by a CHP (≥ 0), drawn by a heat pump (≤ 0)."
+          },
+          "unit_heat_mw": {
+            "type": "number",
+            "format": "double",
+            "description": "Heat from the unit, MW."
+          },
+          "boiler_mw": {
+            "type": "number",
+            "format": "double",
+            "description": "Heat from the boiler, MW."
+          },
+          "tank_mwh": {
+            "type": "number",
+            "format": "double",
+            "description": "The tank at the end of the interval, MWh."
+          }
+        }
+      },
+      "HeatPlanView": {
+        "type": "object",
+        "description": "The heat site's day: with the tank and without it.",
+        "required": [
+          "site",
+          "name",
+          "day",
+          "model",
+          "prices",
+          "minutes",
+          "unit",
+          "tank_mwh",
+          "start_mwh",
+          "with_tank",
+          "without_tank",
+          "saving_eur",
+          "saving_share",
+          "intervals"
+        ],
+        "properties": {
+          "site": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string",
+            "description": "The forecast model priced on (also named once the prices are published)."
+          },
+          "prices": {
+            "type": "string",
+            "description": "`published` (the day-ahead auction's prices) or `forecast` (the model's mean, per unit)."
+          },
+          "issued_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the priced-on forecast was issued; absent on published prices."
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The market time unit, minutes.",
+            "minimum": 0
+          },
+          "unit": {
+            "$ref": "#/components/schemas/HeatUnitView"
+          },
+          "tank_mwh": {
+            "type": "number",
+            "format": "double",
+            "description": "The tank, MWh."
+          },
+          "start_mwh": {
+            "type": "number",
+            "format": "double",
+            "description": "The tank at the start of the day, MWh; the plan ends at least as full."
+          },
+          "boiler_mw": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The peak boiler's heat, MW; absent without one."
+          },
+          "with_tank": {
+            "$ref": "#/components/schemas/HeatCostView"
+          },
+          "without_tank": {
+            "$ref": "#/components/schemas/HeatCostView"
+          },
+          "saving_eur": {
+            "type": "number",
+            "format": "double",
+            "description": "What the tank saves on the day, € (negative: what its standing loss costs)."
+          },
+          "saving_share": {
+            "type": "number",
+            "format": "double",
+            "description": "The saving as a share of the cost without the tank."
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeatIntervalView"
+            }
+          }
+        }
+      },
+      "HeatUnitView": {
+        "type": "object",
+        "description": "The heat unit.",
+        "required": [
+          "kind",
+          "electric_mw",
+          "heat_mw"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`chp` or `heat-pump`."
+          },
+          "electric_mw": {
+            "type": "number",
+            "format": "double",
+            "description": "Electric power at full load, MW: produced by a CHP, drawn by a heat pump."
+          },
+          "heat_mw": {
+            "type": "number",
+            "format": "double",
+            "description": "Heat at full load, MW (a heat pump's at its rated COP)."
+          },
+          "cop": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The heat pump's rated COP."
+          }
+        }
+      },
       "IdaPoolView": {
         "type": "object",
         "description": "One pool's change in an intraday auction.",
@@ -6410,6 +6710,57 @@
             "format": "int64",
             "description": "Largest worst-case purchase per day, € (0: none).",
             "minimum": 0
+          }
+        }
+      },
+      "MembersView": {
+        "type": "object",
+        "description": "Whether a pool's batteries, each within its own power and energy, can follow the pool's\nschedule (048). Their sum would promise more than they deliver; the plan plans on the battery\neach can carry its share of, and this proves the split.",
+        "required": [
+          "batteries",
+          "kinds",
+          "follows",
+          "short_mw",
+          "held_back_mw"
+        ],
+        "properties": {
+          "batteries": {
+            "type": "integer",
+            "description": "Batteries in the pool.",
+            "minimum": 0
+          },
+          "kinds": {
+            "type": "integer",
+            "description": "Kinds of battery (equal power and energy).",
+            "minimum": 0
+          },
+          "follows": {
+            "type": "boolean",
+            "description": "Every interval can be split among them, short by less than the market's volume step\n(0.1 MW)."
+          },
+          "short_mw": {
+            "type": "number",
+            "format": "double",
+            "description": "The largest shortfall the best split leaves, MW."
+          },
+          "held_back_mw": {
+            "type": "number",
+            "format": "double",
+            "description": "Power the plan leaves out so every battery can carry its share, MW: the rated power less\nthe shared battery's."
+          },
+          "first_short": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first interval no split can follow, RFC 3339."
+          },
+          "unproven": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the check could not be decided (the optimiser stopped): the pool counts as not\nfollowing."
           }
         }
       },
@@ -7180,12 +7531,12 @@
           "power_mw": {
             "type": "number",
             "format": "double",
-            "description": "Batteries' rated power, MW."
+            "description": "The power the plan plans on, MW: what every battery can carry its share of (048), at\nmost the order-size limit."
           },
           "energy_mwh": {
             "type": "number",
             "format": "double",
-            "description": "Batteries' usable energy, MWh."
+            "description": "The energy the plan plans on, MWh."
           },
           "idle": {
             "type": "boolean",
@@ -7233,6 +7584,17 @@
               "type": "string"
             },
             "description": "The what-ifs offered for this pool (036's template), for `/api/v1/plan/day-ahead/what-if`."
+          },
+          "members": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MembersView",
+                "description": "Whether the pool's batteries can follow the schedule together (048); absent on a what-if."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -7604,9 +7966,7 @@
         "type": "object",
         "description": "A ratio to the reference with its 95 % interval; below 1 beats the reference.",
         "required": [
-          "value",
-          "low",
-          "high"
+          "value"
         ],
         "properties": {
           "value": {
@@ -7615,14 +7975,20 @@
             "description": "The ratio of the sums over the days both were scored."
           },
           "low": {
-            "type": "number",
+            "type": [
+              "number",
+              "null"
+            ],
             "format": "double",
-            "description": "2.5th percentile over resampled days."
+            "description": "2.5th percentile over resampled days; absent when too few days resample."
           },
           "high": {
-            "type": "number",
+            "type": [
+              "number",
+              "null"
+            ],
             "format": "double",
-            "description": "97.5th percentile."
+            "description": "97.5th percentile; absent when too few days resample."
           }
         }
       },
@@ -8377,7 +8743,7 @@
         "properties": {
           "sender": {
             "type": "string",
-            "description": "The party that sends the schedule (EIC, object type X), as the TSO knows it (037)."
+            "description": "The ESS document's sender: always the pool's Bilanzkreis (TSOs' Fahrplananmeldung v4.6,\nA.2.1.1 f), given so a writer needs no rule (049)."
           },
           "balance_group": {
             "type": "string",
@@ -8398,6 +8764,13 @@
           "tso_mp_id": {
             "type": "string",
             "description": "The TSO's market-partner id: the AS4 recipient."
+          },
+          "submitter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who transmits the document over AS4 and authenticates as itself (the BKV or its service\nprovider), by market-partner id; absent: mako's own identity. Never the sender (049)."
           }
         }
       },

@@ -94,7 +94,7 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
         }
     };
     let config = ServiceConfig::from_resolved(&resolved);
-    // Before the runtime: the OTLP exporter's HTTP client blocks (028/SR-007).
+    // Before the runtime: the OTLP exporter's HTTP client blocks (028-umbrella-train/SR-007).
     let traces = flexpool_service::telemetry::init(
         "flexpoold",
         &config.log_format,
@@ -124,6 +124,29 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
                 let _ = writeln!(
                     err,
                     "✗ portfolio {portfolio_dir}: {} problem(s):",
+                    problems.len()
+                );
+                for p in problems {
+                    let _ = writeln!(err, "  - {p}");
+                }
+                return ExitCode::from(EXIT_CONFIG);
+            }
+        }
+    };
+    let heat_site = resolved.text("heat.site");
+    let heat = if heat_site.is_empty() {
+        None
+    } else {
+        match flexpool_files::load_heat_site(std::path::Path::new(&heat_site)) {
+            Ok((site, demand)) => {
+                tracing::info!(file = heat_site, site = site.id, "heat site loaded");
+                Some(std::sync::Arc::new(crate::plan::HeatFiles { site, demand }))
+            }
+            Err(problems) => {
+                let mut err = std::io::stderr().lock();
+                let _ = writeln!(
+                    err,
+                    "✗ heat site {heat_site}: {} problem(s):",
                     problems.len()
                 );
                 for p in problems {
@@ -320,6 +343,7 @@ pub fn serve(path: Option<PathBuf>) -> ExitCode {
                         reserve_n_minus_1: resolved.text("plan.reserve_n_minus_1") != "off",
                     },
                     market,
+                    heat,
                     erasures,
                     rt: crate::rt::Keys::from_resolved(&resolved).unwrap_or_default(),
                 },
