@@ -36,7 +36,7 @@ Geräte stehen in `edge.toml` neben `portfolio.toml`. `flexpool portfolio check`
 Portfolio und nennt jeden Fehler mit Zeile; eine fehlerhafte Datei hält den Daemon an.
 
 ```toml
-[[sunspec]]                     # SunSpec über Modbus TCP: Leistung und Ladezustand (Modell 802)
+[[sunspec]]                     # SunSpec über Modbus TCP: Leistung (Modell 101–103 oder 701), Ladezustand (802, 124 oder 713)
 id = "bess-hamburg-1-inverter"
 asset = "bess-hamburg-1"
 host = "10.20.0.11"

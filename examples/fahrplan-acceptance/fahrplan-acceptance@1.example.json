@@ -1,0 +1,22 @@
+{
+  "at": "2025-10-01T13:07:00Z",
+  "balance_group": "11XFLEXPOOLNORDQ",
+  "day": "2025-10-02",
+  "evidence": {
+    "document_id": "ACK-NORD-0001",
+    "kind": "A17"
+  },
+  "reasons": [
+    {
+      "code": "A02",
+      "text": "Zeitreihe nicht ausgeglichen: Gegenfahrplan fehlt"
+    }
+  ],
+  "release_digest": "edd6813d92735cc667a1d4e54679bcd6eb9bc8aed4dbd279c6acc1b3c7611c60",
+  "revision": "sha256:92d753b50fa53ad627a7be70b22dde15171da0b448415ac07d355a432b7dc2d2",
+  "stage": "rejected",
+  "submission": {
+    "document_id": "FP-20251002-NORD",
+    "version": 1
+  }
+}

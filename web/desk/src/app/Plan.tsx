@@ -20,6 +20,7 @@ import { type Lang, locale, useT } from "../i18n/index.ts";
 import { colour } from "./chart.ts";
 import { Heat } from "./Heat.tsx";
 import { ProblemView } from "./ProblemView.tsx";
+import { Mark } from "./Status.tsx";
 import { WhyDialog } from "./Warum.tsx";
 
 const RISKS = ["neutral", "balanced", "cautious"] as const;
@@ -94,9 +95,9 @@ export function Plan({ lang, day, clockNow, model, risk, why, whatIf, setChoice 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="m-0 text-2xl font-semibold tracking-tight">{t["plan.heading"]}</h1>
+        <h1 className="m-0 text-large-title font-semibold">{t["plan.heading"]}</h1>
         <div className="flex flex-wrap items-end gap-3">
-          <fieldset className="m-0 flex flex-col gap-1 border-0 p-0 text-sm">
+          <fieldset className="m-0 flex flex-col gap-1 border-0 p-0 text-body">
             <legend className="mb-1 p-0 text-[var(--text-2)]" title={t["plan.risk.hint"]}>
               {t["plan.risk"]}
             </legend>
@@ -115,7 +116,7 @@ export function Plan({ lang, day, clockNow, model, risk, why, whatIf, setChoice 
             </div>
           </fieldset>
           {p ? (
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="flex flex-col gap-1 text-body">
               <span className="text-[var(--text-2)]">{t["fc.model"]}</span>
               <select
                 value={model}
@@ -135,8 +136,8 @@ export function Plan({ lang, day, clockNow, model, risk, why, whatIf, setChoice 
 
       {p ? (
         <>
-          <p className="m-0 flex flex-wrap gap-x-3 text-sm text-[var(--text-2)]">
-            <span className={p.committed ? "font-medium text-[var(--text)]" : undefined}>
+          <p className="m-0 flex flex-wrap gap-x-3 text-body text-[var(--text-2)]">
+            <span className={p.committed ? "font-semibold text-[var(--text)]" : undefined}>
               {p.committed
                 ? t["plan.committed"](p.model, berlinTime(p.gate, loc))
                 : t["plan.follows"](p.model, berlinTime(p.issued_at, loc), berlinTime(p.gate, loc))}
@@ -144,8 +145,8 @@ export function Plan({ lang, day, clockNow, model, risk, why, whatIf, setChoice 
             <span>{t["plan.paper"]}</span>
           </p>
           {days > 0 && capture !== undefined ? (
-            <p className="m-0 text-sm" title={t["plan.backtest.hint"]}>
-              <span className="font-medium">
+            <p className="m-0 text-body" title={t["plan.backtest.hint"]}>
+              <span className="font-semibold">
                 {t["plan.backtest"](percent(String(capture), loc, 0), days)}
               </span>{" "}
               <span className="text-[var(--text-2)]">— {t["plan.backtest.hint"]}</span>
@@ -167,11 +168,11 @@ export function Plan({ lang, day, clockNow, model, risk, why, whatIf, setChoice 
             />
           ))}
           {p.skipped.map((s) => (
-            <p key={s.pool} className="m-0 text-sm text-[var(--text-2)]">
+            <p key={s.pool} className="m-0 text-body text-[var(--text-2)]">
               {t["plan.skipped"](s.name)}
             </p>
           ))}
-          <p className="m-0 text-xs text-[var(--text-2)]">
+          <p className="m-0 text-callout text-[var(--text-2)]">
             {t["plan.settings"](
               percent(String(p.settings.round_trip_percent / 100), loc),
               price(String(p.settings.cycle_cost), loc),
@@ -201,11 +202,9 @@ function Figure({
 }) {
   return (
     <div className="flex min-w-36 flex-col gap-0.5">
-      <span className="text-xs font-semibold tracking-wide text-[var(--text-2)] uppercase">
-        {label}
-      </span>
-      <span className="text-xl font-semibold tabular-nums">{value}</span>
-      {note ? <span className="text-xs text-[var(--text-2)]">{note}</span> : null}
+      <span className="text-callout font-semibold text-[var(--text-2)]">{label}</span>
+      <span className="text-title1 font-semibold tabular-nums">{value}</span>
+      {note ? <span className="text-callout text-[var(--text-2)]">{note}</span> : null}
     </div>
   );
 }
@@ -244,10 +243,10 @@ function PoolCard({
     >
       <h2
         id={`pool-${pool.pool}`}
-        className="m-0 flex flex-wrap items-baseline gap-x-2 text-lg font-semibold"
+        className="m-0 flex flex-wrap items-baseline gap-x-2 text-title2 font-semibold"
       >
         {pool.name}
-        <span className="text-sm font-normal text-[var(--text-2)]">
+        <span className="text-body font-normal text-[var(--text-2)]">
           {amount(pool.power_mw, loc, "MW")} · {amount(pool.energy_mwh, loc, "MWh")}
         </span>
       </h2>
@@ -274,7 +273,7 @@ function PoolCard({
         />
         <Figure label={t["plan.cvar"]} value={euros(pool.revenue.cvar10, loc)} />
       </div>
-      <p className="m-0 max-w-3xl text-[15px]">
+      <p className="m-0 max-w-3xl text-title3">
         {pool.idle
           ? t["plan.idle"]
           : t["plan.reason"](
@@ -310,7 +309,7 @@ function PoolCard({
 function Members({ t, loc, members }: { t: Catalogue; loc: string; members: MembersView }) {
   if (!members.follows) {
     return (
-      <p role="alert" className="m-0 text-sm font-medium text-[var(--p1)]">
+      <p role="alert" className="m-0 text-body font-semibold text-[var(--p1)]">
         {members.unproven
           ? t["plan.members.unproven"]
           : t["plan.members.short"](
@@ -321,7 +320,7 @@ function Members({ t, loc, members }: { t: Catalogue; loc: string; members: Memb
   }
   if (members.held_back_mw < 0.01) return null;
   return (
-    <p className="m-0 text-sm text-[var(--text-2)]">
+    <p className="m-0 text-body text-[var(--text-2)]">
       {t["plan.members.shared"](
         amount(members.held_back_mw, loc, "MW"),
         amount(members.batteries, loc, "", 0),
@@ -387,8 +386,8 @@ function PoolChart({ t, loc, pool }: { t: Catalogue; loc: string; pool: PoolPlan
         150,
         { label: t["zeit.unit"] },
         [
-          { stroke: colour("--series-1"), width: 1.5, dash: [5, 4], ...step },
-          { stroke: colour("--series-1"), width: 2, show: published, ...step },
+          { stroke: colour("--chart-1"), width: 1.5, dash: [5, 4], ...step },
+          { stroke: colour("--chart-1"), width: 2, show: published, ...step },
         ],
         [p.steps.map((s) => s.expected_price), p.steps.map((s) => s.price ?? null)],
         host.current,
@@ -397,8 +396,8 @@ function PoolChart({ t, loc, pool }: { t: Catalogue; loc: string; pool: PoolPlan
         100,
         { label: "MW" },
         [
-          { fill: colour("--series-3", 0.75), stroke: colour("--series-3"), width: 0, ...bar },
-          { fill: colour("--series-2", 0.75), stroke: colour("--series-2"), width: 0, ...bar },
+          { fill: colour("--chart-3", 0.75), stroke: colour("--chart-3"), width: 0, ...bar },
+          { fill: colour("--chart-2", 0.75), stroke: colour("--chart-2"), width: 0, ...bar },
         ],
         [
           p.steps.map((s) => (s.discharge_mw > 0 ? s.discharge_mw : null)),
@@ -409,7 +408,7 @@ function PoolChart({ t, loc, pool }: { t: Catalogue; loc: string; pool: PoolPlan
       panel(
         120,
         { label: "%", splits: () => [10, 90] },
-        [{ stroke: colour("--series-4"), fill: colour("--series-4", 0.18), width: 2 }],
+        [{ stroke: colour("--chart-4"), fill: colour("--chart-4", 0.18), width: 2 }],
         [p.steps.map((s) => s.soc_percent)],
         socHost.current,
         [0, 100],
@@ -431,30 +430,30 @@ function PoolChart({ t, loc, pool }: { t: Catalogue; loc: string; pool: PoolPlan
       <div ref={host} role="img" aria-label={t["plan.chart"](pool.name)} />
       <div ref={powerHost} role="img" aria-label={t["plan.power.chart"](pool.name)} />
       <div ref={socHost} role="img" aria-label={t["plan.soc.chart"](pool.name)} />
-      <ul className="m-0 flex list-none flex-wrap gap-x-4 p-0 text-xs text-[var(--text-2)]">
+      <ul className="m-0 flex list-none flex-wrap gap-x-4 p-0 text-callout text-[var(--text-2)]">
         <li className="flex items-center gap-1.5">
           <span
             aria-hidden
-            className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--series-1)]"
+            className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--chart-1)]"
           />
           {t["plan.legend.expected"]}
         </li>
         {published ? (
           <li className="flex items-center gap-1.5">
-            <span aria-hidden className="inline-block h-0.5 w-4 bg-[var(--series-1)]" />
+            <span aria-hidden className="inline-block h-0.5 w-4 bg-[var(--chart-1)]" />
             {t["plan.legend.price"]}
           </li>
         ) : null}
         <li className="flex items-center gap-1.5">
-          <span aria-hidden className="inline-block h-3 w-3 bg-[var(--series-3)]" />
+          <span aria-hidden className="inline-block h-3 w-3 bg-[var(--chart-3)]" />
           {t["plan.legend.discharge"]}
         </li>
         <li className="flex items-center gap-1.5">
-          <span aria-hidden className="inline-block h-3 w-3 bg-[var(--series-2)]" />
+          <span aria-hidden className="inline-block h-3 w-3 bg-[var(--chart-2)]" />
           {t["plan.legend.charge"]}
         </li>
         <li className="flex items-center gap-1.5">
-          <span aria-hidden className="inline-block h-0.5 w-4 bg-[var(--series-4)]" />
+          <span aria-hidden className="inline-block h-0.5 w-4 bg-[var(--chart-4)]" />
           {t["plan.legend.soc"]}
         </li>
       </ul>
@@ -476,13 +475,13 @@ function OrdersTable({
   const judged = pool.orders.some((o) => o.filled !== null && o.filled !== undefined);
   const soc = new Map(pool.steps.map((s) => [s.start, s.soc_percent]));
   const n = (v: number) => price(v.toFixed(2), loc, "");
-  const head = "px-2 py-1 font-medium";
+  const head = "px-2 py-1 font-semibold";
   return (
-    <details className="text-sm">
+    <details className="text-body">
       <summary className="cursor-pointer text-[var(--accent)]">
         {t["plan.orders"](pool.orders.length)}
       </summary>
-      <p className="m-0 mt-2 text-xs text-[var(--text-2)]">{t["plan.limit.hint"]}</p>
+      <p className="m-0 mt-2 text-callout text-[var(--text-2)]">{t["plan.limit.hint"]}</p>
       <div className="mt-2 overflow-x-auto">
         <table className="w-full border-collapse whitespace-nowrap tabular-nums">
           <caption className="sr-only">{`${pool.name}: ${t["plan.orders"](pool.orders.length)}`}</caption>
@@ -550,12 +549,12 @@ function OrdersTable({
                     <td className="px-2 py-0.5">
                       {o.filled ? (
                         <span>
-                          <span aria-hidden>✓ </span>
+                          <Mark tone="done" />
                           {t["plan.filled.yes"]}
                         </span>
                       ) : (
                         <span className="text-[var(--text-2)]">
-                          <span aria-hidden>✗ </span>
+                          <Mark tone="critical" />
                           {t["plan.filled.no"]}
                         </span>
                       )}
@@ -566,7 +565,7 @@ function OrdersTable({
                   <button
                     type="button"
                     onClick={() => onWhy(o.start)}
-                    className="text-[var(--accent)] underline"
+                    className="min-h-[var(--target)] text-[var(--accent)] underline"
                   >
                     {t["why.button"]}
                   </button>
@@ -594,7 +593,7 @@ function BidBoard({
 }) {
   const best = b.models[0]?.model;
   return (
-    <details className="rounded-xl border border-[var(--separator)] bg-[var(--surface)] text-sm">
+    <details className="rounded-xl border border-[var(--separator)] bg-[var(--surface)] text-body">
       <summary className="cursor-pointer px-4 py-2 text-[var(--accent)]">
         {t["plan.bids"](b.models.length)}
       </summary>
@@ -603,19 +602,19 @@ function BidBoard({
         <table className="w-full border-collapse whitespace-nowrap tabular-nums">
           <thead>
             <tr className="text-left text-[var(--text-2)]">
-              <th scope="col" className="py-1 pr-3 font-medium">
+              <th scope="col" className="py-1 pr-3 font-semibold">
                 {t["fc.col.model"]}
               </th>
-              <th scope="col" className="py-1 pr-3 font-medium">
+              <th scope="col" className="py-1 pr-3 font-semibold">
                 {t["plan.bids.capture"]}
               </th>
-              <th scope="col" className="py-1 pr-3 text-right font-medium">
+              <th scope="col" className="py-1 pr-3 text-right font-semibold">
                 {t["plan.bids.paper"]}
               </th>
-              <th scope="col" className="py-1 pr-3 text-right font-medium">
+              <th scope="col" className="py-1 pr-3 text-right font-semibold">
                 {t["plan.bids.perfect"]}
               </th>
-              <th scope="col" className="py-1 text-right font-medium">
+              <th scope="col" className="py-1 text-right font-semibold">
                 {t["fc.col.days"]}
               </th>
             </tr>
@@ -629,7 +628,7 @@ function BidBoard({
                   key={m.model}
                   className={`border-t border-[var(--separator)] ${m.current ? "bg-[var(--fill)]" : ""}`}
                 >
-                  <th scope="row" className="py-1.5 pr-3 text-left font-medium">
+                  <th scope="row" className="py-1.5 pr-3 text-left font-semibold">
                     <button
                       type="button"
                       aria-pressed={m.current}
@@ -639,18 +638,20 @@ function BidBoard({
                       {m.model}
                     </button>
                     {m.current ? (
-                      <span className="ml-2 text-xs text-[var(--text-2)]">
+                      <span className="ml-2 text-callout text-[var(--text-2)]">
                         {t["plan.bids.current"]}
                       </span>
                     ) : null}
                     {m.model === best ? (
-                      <span className="ml-2 text-xs text-[var(--done)]">
-                        <span aria-hidden>★ </span>
+                      <span className="ml-2 text-callout text-[var(--done)]">
+                        <Mark tone="done" />
                         {t["plan.bids.best"]}
                       </span>
                     ) : null}
                     {m.builtin ? null : (
-                      <span className="ml-2 text-xs text-[var(--text-2)]">{t["fc.external"]}</span>
+                      <span className="ml-2 text-callout text-[var(--text-2)]">
+                        {t["fc.external"]}
+                      </span>
                     )}
                   </th>
                   <td className="py-1.5 pr-3">
@@ -660,7 +661,7 @@ function BidBoard({
                         className="inline-block h-1.5 w-24 overflow-hidden rounded-full bg-[var(--fill)]"
                       >
                         <span
-                          className="block h-full rounded-full bg-[var(--series-2)]"
+                          className="block h-full rounded-full bg-[var(--chart-2)]"
                           style={{ width: `${width}%` }}
                         />
                       </span>

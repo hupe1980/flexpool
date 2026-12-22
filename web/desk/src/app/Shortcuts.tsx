@@ -35,12 +35,12 @@ export function Shortcuts({ onClose, enabled, onToggle }: Props) {
       ref={dialog}
       onClose={onClose}
       aria-labelledby="shortcuts-title"
-      className="m-auto rounded-xl border border-[var(--separator)] bg-[var(--surface-raised)] p-5 text-[var(--text)] shadow-[var(--shadow-popover)] backdrop:bg-black/30"
+      className="m-auto rounded-xl border border-[var(--separator)] bg-[var(--surface-raised)] p-5 text-[var(--text)] shadow-[var(--shadow-popover)] backdrop:bg-[var(--scrim)]"
     >
-      <h2 id="shortcuts-title" className="m-0 mb-3 text-base font-semibold">
+      <h2 id="shortcuts-title" className="m-0 mb-3 text-title3 font-semibold">
         {t["shortcuts.title"]}
       </h2>
-      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-body">
         {rows.map(([keys, label]) => (
           <div key={label} className="contents">
             <dt className="flex gap-1">
@@ -52,12 +52,12 @@ export function Shortcuts({ onClose, enabled, onToggle }: Props) {
           </div>
         ))}
       </dl>
-      <label className="mt-4 flex items-center gap-2 text-sm">
+      <label className="mt-4 flex items-center gap-2 text-body">
         <input type="checkbox" checked={enabled} onChange={(e) => onToggle(e.target.checked)} />
         {t["shortcuts.enabled"]}
       </label>
       <form method="dialog" className="mt-4 text-right">
-        <button type="submit" className="rounded-lg bg-[var(--fill-strong)] px-3 py-1 text-sm">
+        <button type="submit" className="rounded-lg bg-[var(--fill-strong)] px-3 py-1 text-body">
           {t["shortcuts.close"]}
         </button>
       </form>

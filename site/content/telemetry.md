@@ -36,7 +36,7 @@ Declare devices in `edge.toml` next to `portfolio.toml`. `flexpool portfolio che
 the portfolio and names every mistake with its line; a broken file stops the daemon.
 
 ```toml
-[[sunspec]]                     # SunSpec over Modbus TCP: power and state of charge (model 802)
+[[sunspec]]                     # SunSpec over Modbus TCP: power (model 101–103 or 701), state of charge (802, 124 or 713)
 id = "bess-hamburg-1-inverter"
 asset = "bess-hamburg-1"
 host = "10.20.0.11"

@@ -5,10 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { api, type Problem } from "../data/api.ts";
 import type { Live } from "../data/poll.ts";
 import type { AlarmsView, AlarmView } from "../data/schema.ts";
+import { Icon, STATUS_ICON } from "../design/Icon.tsx";
 import { berlinDateTime, berlinTime } from "../format/time.ts";
 import { type Catalogue, type Lang, locale, useT } from "../i18n/index.ts";
 import { PriorityBadge, recordWord, stateOf, textOf } from "./alarmParts.tsx";
 import { ProblemView } from "./ProblemView.tsx";
+import { Mark } from "./Status.tsx";
 
 type Props = {
   lang: Lang;
@@ -29,7 +31,7 @@ export function Meldungen({ lang, alarms, focus, onChanged }: Props) {
   if (!d) {
     return (
       <div className="mx-auto max-w-4xl p-4 sm:p-6">
-        <h1 className="m-0 mb-4 text-2xl font-semibold tracking-tight">{t["meld.heading"]}</h1>
+        <h1 className="m-0 mb-4 text-large-title font-semibold">{t["meld.heading"]}</h1>
         {alarms.problem ? <ProblemView problem={alarms.problem} /> : t.loading}
       </div>
     );
@@ -60,7 +62,7 @@ export function Meldungen({ lang, alarms, focus, onChanged }: Props) {
   );
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-4 p-4 sm:p-6">
-      <h1 tabIndex={-1} className="m-0 text-2xl font-semibold tracking-tight">
+      <h1 tabIndex={-1} className="m-0 text-large-title font-semibold">
         {t["meld.heading"]}
       </h1>
       <Kpis t={t} loc={loc} d={d} />
@@ -70,8 +72,10 @@ export function Meldungen({ lang, alarms, focus, onChanged }: Props) {
         </div>
       ) : null}
       {d.alarms.length === 0 ? (
-        <p className="m-0 flex items-center gap-2 text-lg text-[var(--text-2)]">
-          <span aria-hidden className="size-2 rounded-full bg-[var(--done)]" />
+        <p className="m-0 flex items-center gap-2 text-title2 text-[var(--text-2)]">
+          <span className="text-[var(--done)]">
+            <Icon name={STATUS_ICON.done} />
+          </span>
           {t["meld.calm"]}
         </p>
       ) : (
@@ -82,7 +86,7 @@ export function Meldungen({ lang, alarms, focus, onChanged }: Props) {
               <button
                 type="button"
                 onClick={() => setShowLow(true)}
-                className="text-sm text-[var(--accent)]"
+                className="text-body text-[var(--accent)]"
               >
                 {t["meld.low.show"](low.length)}
               </button>
@@ -95,7 +99,7 @@ export function Meldungen({ lang, alarms, focus, onChanged }: Props) {
               <button
                 type="button"
                 onClick={() => setShowLow(false)}
-                className="text-sm text-[var(--accent)]"
+                className="text-body text-[var(--accent)]"
               >
                 {t["meld.low.hide"]}
               </button>
@@ -105,7 +109,7 @@ export function Meldungen({ lang, alarms, focus, onChanged }: Props) {
       )}
       {d.shelved.length > 0 ? (
         <section aria-labelledby="shelved-h" className="flex flex-col gap-2">
-          <h2 id="shelved-h" className="m-0 text-base font-semibold">
+          <h2 id="shelved-h" className="m-0 text-title3 font-semibold">
             {t["meld.shelved"]}
           </h2>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -115,8 +119,8 @@ export function Meldungen({ lang, alarms, focus, onChanged }: Props) {
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-dashed border-[var(--separator)] p-3"
               >
                 <PriorityBadge t={t} priority={a.priority} />
-                <span className="font-medium">{textOf(lang, a.title)}</span>
-                <span className="text-sm text-[var(--text-2)]">
+                <span className="font-semibold">{textOf(lang, a.title)}</span>
+                <span className="text-body text-[var(--text-2)]">
                   {a.shelved
                     ? t["meld.shelved.until"](
                         berlinTime(a.shelved.until, loc),
@@ -128,7 +132,7 @@ export function Meldungen({ lang, alarms, focus, onChanged }: Props) {
                 <button
                   type="button"
                   onClick={() => void act(api.unshelve(a.id))}
-                  className="ml-auto text-sm text-[var(--accent)]"
+                  className="ml-auto text-body text-[var(--accent)]"
                 >
                   {t["alarm.unshelve"]}
                 </button>
@@ -138,18 +142,18 @@ export function Meldungen({ lang, alarms, focus, onChanged }: Props) {
         </section>
       ) : null}
       <details>
-        <summary className="cursor-pointer text-sm">{t["meld.history"]}</summary>
-        <ol className="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-sm">
+        <summary className="cursor-pointer text-body">{t["meld.history"]}</summary>
+        <ol className="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-body">
           {d.recent.slice(0, 30).map((r) => (
             <li key={r.seq} className="flex flex-wrap gap-x-3">
               <time dateTime={r.at} className="text-[var(--text-2)] tabular-nums">
                 {berlinDateTime(r.at, loc)}
               </time>
-              <span className="font-medium">{recordWord(t, r)}</span>
+              <span className="font-semibold">{recordWord(t, r)}</span>
               {r.title ? (
                 <span>{textOf(lang, r.title)}</span>
               ) : r.alarm ? (
-                <span className="font-mono text-xs">{r.alarm}</span>
+                <span className="font-mono text-callout">{r.alarm}</span>
               ) : null}
               {r.who ? <span className="text-[var(--text-2)]">{r.who}</span> : null}
               {r.text ? <span className="whitespace-pre-wrap">{r.text}</span> : null}
@@ -184,11 +188,11 @@ function Kpis({ t, loc, d }: { t: Catalogue; loc: string; d: AlarmsView }) {
   return (
     <section
       aria-label={t["meld.kpi.label"]}
-      className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--text-2)]"
+      className="flex flex-wrap gap-x-4 gap-y-1 text-body text-[var(--text-2)]"
     >
       <span>{t["meld.kpi.rate"](n(k.rate_per_10min), n(k.target_per_10min))}</span>
-      <span className={k.flood ? "font-medium text-[var(--p1)]" : ""}>
-        {k.flood ? <span aria-hidden>⚠ </span> : null}
+      <span className={k.flood ? "font-semibold text-[var(--p1)]" : ""}>
+        {k.flood ? <Mark tone="critical" /> : null}
         {t["meld.kpi.peak"](k.peak_10min)}
         {k.flood ? ` · ${t["meld.kpi.flood"]}` : ""}
       </span>
@@ -247,17 +251,17 @@ function AlarmCard({
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <PriorityBadge t={t} priority={a.priority} />
         <div className="flex min-w-48 flex-1 flex-col">
-          <span className={`font-medium ${unacked ? "" : "text-[var(--text-2)]"}`}>
+          <span className={`font-semibold ${unacked ? "" : "text-[var(--text-2)]"}`}>
             {textOf(lang, a.title)}
           </span>
-          <span className="text-sm text-[var(--text-2)]">
+          <span className="text-body text-[var(--text-2)]">
             <time dateTime={a.raised_at}>{t["alarm.since"](berlinDateTime(a.raised_at, loc))}</time>
             {" · "}
             {stateOf(t, a)}
             {a.affected > 1 ? ` · ${t["alarm.affected"](a.affected)}` : ""}
           </span>
           {a.acknowledged_by && a.acknowledged_at ? (
-            <span className="text-xs text-[var(--text-2)]">
+            <span className="text-callout text-[var(--text-2)]">
               {t["alarm.acked"](a.acknowledged_by, berlinTime(a.acknowledged_at, loc))}
             </span>
           ) : null}
@@ -267,7 +271,7 @@ function AlarmCard({
             <button
               type="button"
               onClick={onAck}
-              className="min-h-9 rounded-lg bg-[var(--accent)] px-3 text-sm font-medium text-[var(--text-on-accent)]"
+              className="min-h-9 rounded-lg bg-[var(--accent)] px-3 text-body font-semibold text-[var(--text-on-accent)]"
             >
               {t["alarm.ack"]}
             </button>
@@ -276,7 +280,7 @@ function AlarmCard({
             <button
               type="button"
               onClick={onShelve}
-              className="min-h-9 rounded-lg bg-[var(--fill-strong)] px-3 text-sm"
+              className="min-h-9 rounded-lg bg-[var(--fill-strong)] px-3 text-body"
             >
               {t["alarm.shelve"]}
             </button>
@@ -284,12 +288,12 @@ function AlarmCard({
         </div>
       </div>
       <details open={open}>
-        <summary className="cursor-pointer text-sm text-[var(--text-2)]">
+        <summary className="cursor-pointer text-body text-[var(--text-2)]">
           {t["alarm.details"]} · {t["alarm.respond"](a.respond_minutes)}
         </summary>
-        <dl className="m-0 mt-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[8rem_1fr]">
+        <dl className="m-0 mt-2 grid gap-x-4 gap-y-1 text-body sm:grid-cols-[8rem_1fr]">
           <dt className="text-[var(--text-2)]">{t["alarm.action"]}</dt>
-          <dd className="m-0 font-medium">{textOf(lang, a.action)}</dd>
+          <dd className="m-0 font-semibold">{textOf(lang, a.action)}</dd>
           <dt className="text-[var(--text-2)]">{t["alarm.cause"]}</dt>
           <dd className="m-0">{textOf(lang, a.cause)}</dd>
           <dt className="text-[var(--text-2)]">{t["alarm.consequence"]}</dt>
@@ -332,12 +336,12 @@ function ShelveDialog({
       ref={ref}
       onClose={onClose}
       aria-labelledby="shelve-title"
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-[var(--separator)] bg-[var(--surface-raised)] p-5 text-[var(--text)] shadow-[var(--shadow-popover)] backdrop:bg-black/30"
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-[var(--separator)] bg-[var(--surface-raised)] p-5 text-[var(--text)] shadow-[var(--shadow-popover)] backdrop:bg-[var(--scrim)]"
     >
-      <h2 id="shelve-title" className="m-0 mb-1 text-base font-semibold">
+      <h2 id="shelve-title" className="m-0 mb-1 text-title3 font-semibold">
         {t["shelve.title"]}
       </h2>
-      <p className="m-0 mb-3 text-sm text-[var(--text-2)]">{textOf(lang, alarm.title)}</p>
+      <p className="m-0 mb-3 text-body text-[var(--text-2)]">{textOf(lang, alarm.title)}</p>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -350,7 +354,7 @@ function ShelveDialog({
           });
         }}
       >
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1 text-body">
           <span>{t["shelve.reason"]}</span>
           <textarea
             required
@@ -361,11 +365,11 @@ function ShelveDialog({
             aria-describedby="shelve-hint"
             className="rounded-md border border-[var(--separator)] bg-[var(--surface)] p-2 text-[var(--text)]"
           />
-          <span id="shelve-hint" className="text-xs text-[var(--text-2)]">
+          <span id="shelve-hint" className="text-callout text-[var(--text-2)]">
             {t["shelve.reason.hint"]}
           </span>
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1 text-body">
           <span>{t["shelve.duration"]}</span>
           <select
             value={hours}
@@ -380,7 +384,7 @@ function ShelveDialog({
           </select>
         </label>
         {problem ? (
-          <p role="alert" className="m-0 text-sm text-[var(--p1)]">
+          <p role="alert" className="m-0 text-body text-[var(--p1)]">
             {t["alarm.failed"](problem.detail ?? problem.title)}
           </p>
         ) : null}
@@ -388,7 +392,7 @@ function ShelveDialog({
           <button
             type="button"
             onClick={() => ref.current?.close()}
-            className="rounded-lg bg-[var(--fill-strong)] px-3 py-1 text-sm"
+            className="rounded-lg bg-[var(--fill-strong)] px-3 py-1 text-body"
           >
             {t["shelve.cancel"]}
           </button>
@@ -396,7 +400,7 @@ function ShelveDialog({
             type="submit"
             disabled={busy}
             aria-busy={busy}
-            className="rounded-lg bg-[var(--accent)] px-3 py-1 text-sm font-medium text-[var(--text-on-accent)] disabled:opacity-60"
+            className="rounded-lg bg-[var(--accent)] px-3 py-1 text-body font-semibold text-[var(--text-on-accent)] disabled:opacity-60"
           >
             {t["shelve.submit"]}
           </button>

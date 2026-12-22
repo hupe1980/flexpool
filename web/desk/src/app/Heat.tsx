@@ -12,6 +12,7 @@ import { axisLabel, berlinHourSplits, berlinTime, utc } from "../format/time.ts"
 import type { Catalogue } from "../i18n/index.ts";
 import { colour } from "./chart.ts";
 import { ProblemView } from "./ProblemView.tsx";
+import { Mark } from "./Status.tsx";
 
 /** Whether the daemon plans a heat site at all: without `heat.site` the panel stays away. */
 export function configured(problem: Problem | undefined): boolean {
@@ -101,11 +102,9 @@ export function Heat({
 function Figure({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="flex min-w-36 flex-col gap-0.5">
-      <span className="text-xs font-semibold tracking-wide text-[var(--text-2)] uppercase">
-        {label}
-      </span>
-      <span className="text-xl font-semibold tabular-nums">{value}</span>
-      {note ? <span className="text-xs text-[var(--text-2)]">{note}</span> : null}
+      <span className="text-callout font-semibold text-[var(--text-2)]">{label}</span>
+      <span className="text-title1 font-semibold tabular-nums">{value}</span>
+      {note ? <span className="text-callout text-[var(--text-2)]">{note}</span> : null}
     </div>
   );
 }
@@ -134,12 +133,12 @@ function HeatCard({ t, loc, v }: { t: Catalogue; loc: string; v: HeatPlanView })
     >
       <h2
         id="heat-site"
-        className="m-0 flex flex-wrap items-baseline gap-x-2 text-lg font-semibold"
+        className="m-0 flex flex-wrap items-baseline gap-x-2 text-title2 font-semibold"
       >
         {t["heat.heading"](v.name)}
-        <span className="text-sm font-normal text-[var(--text-2)]">{parts.join(" · ")}</span>
+        <span className="text-body font-normal text-[var(--text-2)]">{parts.join(" · ")}</span>
       </h2>
-      <p className="m-0 text-sm text-[var(--text-2)]">
+      <p className="m-0 text-body text-[var(--text-2)]">
         {v.prices === "published" || !v.issued_at
           ? t["heat.prices.published"]
           : t["heat.prices.forecast"](v.model, berlinTime(v.issued_at, loc))}
@@ -158,21 +157,21 @@ function HeatCard({ t, loc, v }: { t: Catalogue; loc: string; v: HeatPlanView })
         />
       </div>
       {run !== undefined ? (
-        <p className="m-0 max-w-3xl text-[15px]">
+        <p className="m-0 max-w-3xl text-title3">
           {v.unit.kind === "chp"
             ? t["heat.reason.chp"](perMwh(run), perMwh(day))
             : t["heat.reason.pump"](perMwh(run), perMwh(day))}
         </p>
       ) : null}
       <HeatChart t={t} loc={loc} v={v} lo={mwh(lo)} hi={mwh(hi)} />
-      <p className="m-0 text-sm">
-        <span aria-hidden className="text-[var(--done)]">
-          ✓{" "}
+      <p className="m-0 text-body">
+        <span className="text-[var(--done)]">
+          <Mark tone="done" />
         </span>
         {t["heat.met"](mwh(lo), mwh(hi), mwh(end), mwh(v.start_mwh))}
       </p>
       {v.unit.kind === "chp" ? (
-        <p className="m-0 text-xs text-[var(--text-2)]">{t["heat.minload"]}</p>
+        <p className="m-0 text-callout text-[var(--text-2)]">{t["heat.minload"]}</p>
       ) : null}
       <HoursTable t={t} loc={loc} v={v} />
     </section>
@@ -246,7 +245,7 @@ function HeatChart({
       panel(
         110,
         "€/MWh",
-        [{ stroke: colour("--series-1"), width: 2, ...step }],
+        [{ stroke: colour("--chart-1"), width: 2, ...step }],
         [p.intervals.map((i) => i.price_eur_mwh)],
         priceHost.current,
       ),
@@ -255,8 +254,8 @@ function HeatChart({
         120,
         "MW",
         [
-          { fill: colour("--series-3", 0.75), stroke: colour("--series-3"), width: 0, ...bar },
-          { fill: colour("--series-2", 0.75), stroke: colour("--series-2"), width: 0, ...bar },
+          { fill: colour("--chart-3", 0.75), stroke: colour("--chart-3"), width: 0, ...bar },
+          { fill: colour("--chart-2", 0.75), stroke: colour("--chart-2"), width: 0, ...bar },
           { stroke: colour("--text"), width: 1.5, ...step },
         ],
         [
@@ -269,7 +268,7 @@ function HeatChart({
       panel(
         90,
         "MWh",
-        [{ stroke: colour("--series-4"), fill: colour("--series-4", 0.18), width: 2 }],
+        [{ stroke: colour("--chart-4"), fill: colour("--chart-4", 0.18), width: 2 }],
         [p.intervals.map((i) => i.tank_mwh)],
         tankHost.current,
         true,
@@ -297,14 +296,14 @@ function HeatChart({
       <div ref={priceHost} role="img" aria-label={t["heat.chart.price"](v.name)} />
       <div ref={heatHost} role="img" aria-label={t["heat.chart.heat"](v.name)} />
       <div ref={tankHost} role="img" aria-label={t["heat.chart.tank"](v.name, lo, hi)} />
-      <ul className="m-0 flex list-none flex-wrap gap-x-4 p-0 text-xs text-[var(--text-2)]">
-        {swatch("inline-block h-0.5 w-4 bg-[var(--series-1)]", t["heat.legend.price"])}
-        {swatch("inline-block h-3 w-3 bg-[var(--series-2)]", t["heat.legend.unit"])}
+      <ul className="m-0 flex list-none flex-wrap gap-x-4 p-0 text-callout text-[var(--text-2)]">
+        {swatch("inline-block h-0.5 w-4 bg-[var(--chart-1)]", t["heat.legend.price"])}
+        {swatch("inline-block h-3 w-3 bg-[var(--chart-2)]", t["heat.legend.unit"])}
         {v.boiler_mw
-          ? swatch("inline-block h-3 w-3 bg-[var(--series-3)]", t["heat.legend.boiler"])
+          ? swatch("inline-block h-3 w-3 bg-[var(--chart-3)]", t["heat.legend.boiler"])
           : null}
         {swatch("inline-block h-0.5 w-4 bg-[var(--text)]", t["heat.legend.demand"])}
-        {swatch("inline-block h-3 w-3 bg-[var(--series-4)] opacity-60", t["heat.legend.tank"])}
+        {swatch("inline-block h-3 w-3 bg-[var(--chart-4)] opacity-60", t["heat.legend.tank"])}
       </ul>
     </div>
   );
@@ -312,9 +311,9 @@ function HeatChart({
 
 function HoursTable({ t, loc, v }: { t: Catalogue; loc: string; v: HeatPlanView }) {
   const n = (x: number, d = 2) => amount(x, loc, "", d).trim();
-  const head = "px-2 py-1 font-medium";
+  const head = "px-2 py-1 font-semibold";
   return (
-    <details className="text-sm">
+    <details className="text-body">
       <summary className="cursor-pointer text-[var(--accent)]">{t["heat.table"]}</summary>
       <div className="overflow-x-auto">
         <table className="mt-2 w-full border-collapse whitespace-nowrap tabular-nums">

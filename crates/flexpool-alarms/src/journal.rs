@@ -57,6 +57,12 @@ pub enum Kind {
     Owed,
     /// `receiver` accepted `event` with HTTP `status`.
     Delivered,
+    /// The day-ahead nomination of a revision was handed over for the first time; `text` is what
+    /// was handed over per Bilanzkreis, as JSON (050).
+    Nominated,
+    /// An answer to a submitted Fahrplan was accepted; `text` is the answer as received, as JSON
+    /// (050).
+    Answered,
     /// `event` did not reach `receiver`: out of retries, or the spooled bytes were missing or
     /// altered; `status` is the last HTTP status, if any, `text` the reason.
     Failed,
@@ -77,6 +83,12 @@ impl Kind {
                 | Self::Halted
                 | Self::Resumed
         )
+    }
+
+    /// A fact of the Fahrplan acceptance: what was handed over and what came back (050).
+    #[must_use]
+    pub const fn is_fahrplan(self) -> bool {
+        matches!(self, Self::Nominated | Self::Answered)
     }
 
     /// A fact of the outbox: what is owed to a receiver and what came of it.

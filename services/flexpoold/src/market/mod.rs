@@ -181,6 +181,8 @@ pub struct Market {
     /// The sandbox DSO's secret: it signs with it, the endpoint verifies it (SR-012).
     sandbox_key: Option<standardwebhooks::Webhook>,
     state: Mutex<MarketState>,
+    /// The Fahrplan acceptance, attached when the book exists (050).
+    fahrplan: std::sync::OnceLock<Arc<crate::fahrplan::Acceptance>>,
 }
 
 impl std::fmt::Debug for Market {
@@ -286,7 +288,7 @@ impl MarketState {
 pub struct Outcome {
     /// The event's `id`, if it had one.
     pub id: Option<String>,
-    /// `accepted`, `duplicate` or `refused`.
+    /// `accepted`, `duplicate`, `unchanged` (received, changes nothing) or `refused`.
     pub outcome: &'static str,
     /// What flexpool did, or why it refused.
     pub detail: String,
@@ -339,7 +341,13 @@ impl Market {
             sandbox,
             sandbox_key: sandbox.then(sandbox_key).flatten(),
             state: Mutex::new(MarketState::default()),
+            fahrplan: std::sync::OnceLock::new(),
         })
+    }
+
+    /// Routes `fahrplan-acceptance@1` answers to `acceptance` (050).
+    pub fn attach_fahrplan(&self, acceptance: Arc<crate::fahrplan::Acceptance>) {
+        let _ = self.fahrplan.set(acceptance);
     }
 
     /// Delivers `event` as the sandbox DSO: signed with the per-process sandbox secret and
@@ -646,6 +654,29 @@ impl Market {
                 Some(e) => e.on_erasure(&inbound, &|ids| self.offered(ids)),
                 None => Err("erasure@1: no portfolio is configured to erase from".into()),
             },
+            consumed::FAHRPLAN_ACCEPTANCE => {
+                match self.fahrplan.get().map(|f| f.answer(sender, &inbound)) {
+                    Some(Ok(crate::fahrplan::Answered::Recorded(detail))) => Ok(detail),
+                    Some(Ok(crate::fahrplan::Answered::Duplicate(detail))) => {
+                        return Outcome {
+                            id: Some(inbound.id),
+                            outcome: "duplicate",
+                            detail,
+                        };
+                    }
+                    Some(Ok(crate::fahrplan::Answered::Unchanged(detail))) => {
+                        return Outcome {
+                            id: Some(inbound.id),
+                            outcome: "unchanged",
+                            detail,
+                        };
+                    }
+                    Some(Err(e)) => Err(e),
+                    None => {
+                        Err("fahrplan-acceptance@1: no book is configured to answer for".into())
+                    }
+                }
+            }
             other => Err(format!("dataschema: {other} has no handler")),
         };
         match result {

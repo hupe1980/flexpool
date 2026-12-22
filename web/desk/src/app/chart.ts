@@ -1,19 +1,19 @@
 import type uPlot from "uplot";
 // Chart helpers shared by the views that draw with uPlot.
 
-/** A design token resolved to a colour canvas understands (tokens use light-dark()). */
+/**
+ * A design token resolved to a colour canvas understands (tokens use light-dark()), with `alpha`
+ * applied on top of the token's own: the browser mixes it, so no colour is written here.
+ */
 export function colour(name: string, alpha = 1): string {
   const probe = document.createElement("span");
-  probe.style.color = `var(${name})`;
+  probe.style.color =
+    alpha === 1 ? `var(${name})` : `color-mix(in srgb, var(${name}) ${alpha * 100}%, transparent)`;
   probe.style.display = "none";
   document.body.append(probe);
-  const rgb = getComputedStyle(probe).color;
+  const resolved = getComputedStyle(probe).color;
   probe.remove();
-  const m = rgb.match(/\d+(\.\d+)?/g);
-  if (!m || m.length < 3) return rgb || "#888";
-  // Keep the token's own alpha (separators are translucent) and apply ours on top.
-  const own = m[3] === undefined ? 1 : Number(m[3]);
-  return `rgba(${m[0]}, ${m[1]}, ${m[2]}, ${own * alpha})`;
+  return resolved;
 }
 
 /** uPlot plugin: vertical lines for the now instant and each gate, drawn behind the series. */

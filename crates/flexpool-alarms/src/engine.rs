@@ -16,6 +16,8 @@ use crate::outbox::{Conflict, Obligations};
 pub const MAX_NOTE: usize = 2_000;
 /// Longest shelving reason, characters (SR-004).
 pub const MAX_REASON: usize = 500;
+/// Longest Fahrplan record (a nomination handed over, an answer), characters.
+pub const MAX_FAHRPLAN: usize = 64_000;
 
 /// The alarm id for `rule` and `subject`: `<rule>/<subject>`.
 #[must_use]
@@ -196,7 +198,8 @@ pub enum Action {
     /// a halt or resume with the trader's reason.
     Trading {
         /// [`Kind::Released`], [`Kind::ReleasedIda1`] to [`Kind::ReleasedIda3`],
-        /// [`Kind::ReleasedBalancing`], [`Kind::Withdrawn`], [`Kind::Halted`] or [`Kind::Resumed`].
+        /// [`Kind::ReleasedBalancing`], [`Kind::Withdrawn`], [`Kind::Halted`], [`Kind::Resumed`],
+        /// [`Kind::Nominated`] or [`Kind::Answered`].
         kind: Kind,
         /// The reason or the release's description.
         text: String,
@@ -439,6 +442,8 @@ impl Engine {
                 | Kind::Withdrawn
                 | Kind::Halted
                 | Kind::Resumed
+                | Kind::Nominated
+                | Kind::Answered
                 | Kind::PqRehearsal,
             )
             | None => {}
@@ -652,6 +657,9 @@ impl Engine {
                     | Kind::ReleasedIda3
                     | Kind::ReleasedBalancing
                     | Kind::Withdrawn => clean("the release", &text, MAX_NOTE)?,
+                    Kind::Nominated | Kind::Answered => {
+                        clean("the Fahrplan record", &text, MAX_FAHRPLAN)?
+                    }
                     _ => return Err(Refusal::Text(format!("{kind:?} is not a trading event"))),
                 };
                 match (kind, self.halt.is_some()) {

@@ -1,6 +1,7 @@
 // The desk's only access to the daemon: its public API, typed by the generated schema.
 import { fixture } from "./fixtures.ts";
 import type {
+  AcceptanceView,
   Advanced,
   AlarmsView,
   AssetDetailView,
@@ -169,6 +170,8 @@ export const api = {
     ),
   delivery: (day: string) =>
     call<DeliveryView>(`/api/v1/book/day-ahead/delivery?day=${encodeURIComponent(day)}`),
+  acceptance: (day: string) =>
+    call<AcceptanceView>(`/api/v1/book/day-ahead/acceptance?day=${encodeURIComponent(day)}`),
   haltTrading: (reason: string) => post<HaltView>("/api/v1/book/halt", { reason }),
   resumeTrading: (reason: string) => post<HaltView>("/api/v1/book/resume", { reason }),
   scheduleUrl: (day: string) =>

@@ -19,6 +19,9 @@ use crate::model::{ENSEMBLE, Known, Model, Models, probcast_day};
 pub const REFERENCE: Model = Model::NAIVE_WEEK;
 /// How long before the day-ahead gate forecasts are taken (EnergyBench's 11:30 cut-off).
 pub const CUTOFF_BEFORE_GATE: Duration = Duration::minutes(30);
+/// The same cut-off as probcast gates the board: 11:30 Berlin on the day before delivery, half an
+/// hour before the 12:00 day-ahead gate.
+const CUTOFF: probcast::Cutoff = probcast::Cutoff::Prices(11, 30);
 /// The protocol, as the board names it.
 pub const PROTOCOL: &str = "EnergyBench (arXiv 2611.07784), run offline";
 /// A model belongs to the best when its confidence-set p-value is at least this: the 90 % set.
@@ -149,7 +152,7 @@ impl Board {
         models: &Models<'_>,
     ) -> Self {
         let names = models.names();
-        let mut board = probcast::Board::new().with_reference(REFERENCE.name());
+        let mut board = probcast::Board::new(CUTOFF).with_reference(REFERENCE.name());
         let mut scored: Vec<Vec<DayScore>> = vec![Vec::new(); names.len()];
         let days = days_with_prices(series, now, window);
         for d in &days {
@@ -166,11 +169,17 @@ impl Board {
                 continue;
             };
             let observed = on_grid(&observed(series, now, d, minutes), minutes);
+            // Every model is asked at the cut-off, so each forecast counts as received then.
+            let Ok(received) = CUTOFF.issued_at(&day) else {
+                continue;
+            };
             for ((name, q), scored) in names.iter().zip(models.all(&known, at)).zip(&mut scored) {
                 let Some(q) = q.and_then(|q| quantiles_on_grid(&q, minutes)) else {
                     continue;
                 };
-                if board.add(SERIES, name, &day, &q, &observed).is_ok()
+                if board
+                    .add(SERIES, name, &day, received, &q, &observed)
+                    .is_ok()
                     && let Some(scores) = board.get(SERIES, name, day.date())
                 {
                     scored.push(DayScore {

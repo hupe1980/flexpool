@@ -36,12 +36,12 @@ export function reference(auctions: IdaView[], ida: IdaView): string {
 
 const TONE = {
   waiting: "text-[var(--text-2)]",
-  open: "font-medium text-[var(--accent)]",
+  open: "font-semibold text-[var(--accent)]",
   closed: "text-[var(--text-2)]",
   cancelled: "text-[var(--text-2)]",
   unavailable: "text-[var(--text-2)]",
-  released: "font-medium text-[var(--done)]",
-  withdrawn: "font-medium text-[var(--p1)]",
+  released: "font-semibold text-[var(--done)]",
+  withdrawn: "font-semibold text-[var(--p1)]",
 } as const;
 
 /** The P10–P90 range of a pool's gain on a scale shared by every pool, the expected gain marked. */
@@ -65,7 +65,7 @@ function GainBar({ pool, lo, hi }: { pool: IdaPoolView; lo: number; hi: number }
 /** The auction's record over the last days on paper: what its re-plans promised and what they earned. */
 function Track({ t, loc, record }: { t: Catalogue; loc: string; record: AuctionBacktestView }) {
   return (
-    <p className="m-0 flex flex-wrap gap-x-2 text-sm text-[var(--text-2)] tabular-nums">
+    <p className="m-0 flex flex-wrap gap-x-2 text-body text-[var(--text-2)] tabular-nums">
       <span className="text-[var(--text)]">
         {t["ida.record"](record.held, euros(record.earned, loc), euros(record.expected, loc))}
       </span>
@@ -102,7 +102,7 @@ export function Ida({
       aria-labelledby="book-ida"
       className="flex flex-col gap-3 rounded-xl border border-[var(--separator)] bg-[var(--surface)] p-4"
     >
-      <h2 id="book-ida" className="m-0 text-lg font-semibold">
+      <h2 id="book-ida" className="m-0 text-title2 font-semibold">
         {t["ida.heading"]}
       </h2>
       <fieldset className="m-0 grid grid-cols-1 gap-2 border-0 p-0 sm:auto-cols-fr sm:grid-flow-col">
@@ -113,7 +113,7 @@ export function Ida({
             type="button"
             aria-expanded={a === ida}
             onClick={() => setChoice(a === ida ? null : a.auction)}
-            className="flex flex-wrap items-baseline justify-between gap-x-2 rounded-lg border border-[var(--separator)] px-3 py-2 text-left text-sm aria-expanded:border-[var(--accent)] aria-expanded:bg-[var(--fill)]"
+            className="flex flex-wrap items-baseline justify-between gap-x-2 rounded-lg border border-[var(--separator)] px-3 py-2 text-left text-body aria-expanded:border-[var(--accent)] aria-expanded:bg-[var(--fill)]"
           >
             <span className="font-semibold">
               {auctionName(t, a.auction)}{" "}
@@ -138,7 +138,7 @@ export function Ida({
         record && record.held > 0 ? (
           <Track t={t} loc={loc} record={record} />
         ) : (
-          <p className="m-0 text-sm text-[var(--text-2)]">{t["ida.record.none"]}</p>
+          <p className="m-0 text-body text-[var(--text-2)]">{t["ida.record.none"]}</p>
         )
       ) : null}
     </section>
@@ -184,18 +184,18 @@ function Auction({
   return (
     <>
       {ida.state === "unavailable" ? (
-        <p className="m-0 text-sm text-[var(--text-2)]">{ida.reason}</p>
+        <p className="m-0 text-body text-[var(--text-2)]">{ida.reason}</p>
       ) : ida.state === "waiting" ? (
-        <p className="m-0 text-sm text-[var(--text-2)]">
+        <p className="m-0 text-body text-[var(--text-2)]">
           {t["ida.gate.waiting"](gate)}. {t["ida.waiting"](name, before)}
           {from === "00:00" ? null : ` ${t["ida.from"](from)}`}
         </p>
       ) : ida.state === "cancelled" ? (
-        <p className="m-0 text-sm text-[var(--text-2)]">{t["ida.cancelled"](name)}</p>
+        <p className="m-0 text-body text-[var(--text-2)]">{t["ida.cancelled"](name)}</p>
       ) : (
         <>
-          <p className="m-0 text-sm text-[var(--text-2)]">
-            <span className="font-medium text-[var(--text)]">
+          <p className="m-0 text-body text-[var(--text-2)]">
+            <span className="font-semibold text-[var(--text)]">
               {t[ida.state === "open" ? "ida.gate.open" : "ida.gate.closed"](gate)}.
             </span>{" "}
             {t["ida.plan"](
@@ -206,19 +206,19 @@ function Auction({
             {from === "00:00" ? null : ` ${t["ida.from"](from)}`}
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm whitespace-nowrap tabular-nums">
+            <table className="w-full border-collapse text-body whitespace-nowrap tabular-nums">
               <thead>
                 <tr className="text-left text-[var(--text-2)]">
-                  <th scope="col" className="py-1 pr-3 font-medium">
+                  <th scope="col" className="py-1 pr-3 font-semibold">
                     {t["book.col.pool"]}
                   </th>
-                  <th scope="col" className="px-3 py-1 text-right font-medium">
+                  <th scope="col" className="px-3 py-1 text-right font-semibold">
                     {t["ida.col.orders"]}
                   </th>
-                  <th scope="col" className="px-3 py-1 text-right font-medium">
+                  <th scope="col" className="px-3 py-1 text-right font-semibold">
                     {t["ida.col.gain"]}
                   </th>
-                  <th scope="col" className="px-3 py-1 font-medium">
+                  <th scope="col" className="px-3 py-1 font-semibold">
                     {t["ida.col.range"]}
                   </th>
                 </tr>
@@ -226,19 +226,19 @@ function Auction({
               <tbody>
                 {ida.pools.map((p) => (
                   <tr key={p.pool} className="border-t border-[var(--separator)]">
-                    <th scope="row" className="py-1.5 pr-3 text-left font-medium">
+                    <th scope="row" className="py-1.5 pr-3 text-left font-semibold">
                       {p.name}
                     </th>
                     <td className="px-3 py-1.5 text-right">
                       {p.kept ? t["ida.kept"] : `${p.orders} · ${amount(p.mwh, loc, "MWh")}`}
                     </td>
-                    <td className="px-3 py-1.5 text-right font-medium">
+                    <td className="px-3 py-1.5 text-right font-semibold">
                       {euros(p.gain.expected, loc)}
                     </td>
                     <td className="px-3 py-1.5">
                       <span className="flex items-center gap-2">
                         <GainBar pool={p} lo={lo} hi={hi} />
-                        <span className="text-xs text-[var(--text-2)]">
+                        <span className="text-callout text-[var(--text-2)]">
                           {t["ida.range"](euros(p.gain.p10, loc), euros(p.gain.p90, loc))}
                         </span>
                       </span>
@@ -249,7 +249,7 @@ function Auction({
             </table>
           </div>
           {ida.pools.some((p) => p.kept) ? (
-            <p className="m-0 text-xs text-[var(--text-2)]">
+            <p className="m-0 text-callout text-[var(--text-2)]">
               {t["ida.kept.hint"](euros(ida.min_gain_eur, loc))}
             </p>
           ) : null}
@@ -265,8 +265,8 @@ function Auction({
         </>
       )}
       {r ? (
-        <div className="rounded-lg bg-[var(--fill)] p-3 text-sm">
-          <p className="m-0 font-medium">
+        <div className="rounded-lg bg-[var(--fill)] p-3 text-body">
+          <p className="m-0 font-semibold">
             {t["ida.released"](
               name,
               r.by,
@@ -277,11 +277,11 @@ function Auction({
             {" · "}
             {t["book.released.buy"](euros(r.buy_eur, loc))}
           </p>
-          <p className="m-0 mt-1 font-mono text-xs break-all text-[var(--text-2)]">
+          <p className="m-0 mt-1 font-mono text-callout break-all text-[var(--text-2)]">
             {t["book.digest"]} {r.digest}
           </p>
           {r.withdrawn_at ? (
-            <p className="m-0 mt-1 font-medium text-[var(--p1)]">
+            <p className="m-0 mt-1 font-semibold text-[var(--p1)]">
               {t["book.withdrawn"](r.withdrawn_by ?? "", berlinTime(r.withdrawn_at, loc))}
             </p>
           ) : null}
@@ -295,17 +295,17 @@ function Auction({
             aria-busy={busy}
             aria-describedby="ida-release-hint"
             onClick={() => void release()}
-            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--text-on-accent)] disabled:opacity-40"
+            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-body font-semibold text-[var(--text-on-accent)] disabled:opacity-40"
           >
             {t["ida.release"](orders, name)}
           </button>
-          <span id="ida-release-hint" className="max-w-xl text-xs text-[var(--text-2)]">
+          <span id="ida-release-hint" className="max-w-xl text-callout text-[var(--text-2)]">
             {t["ida.release.hint"](gate)}
           </span>
         </div>
       ) : null}
       {problem ? (
-        <p role="alert" className="m-0 text-sm text-[var(--p1)]">
+        <p role="alert" className="m-0 text-body text-[var(--p1)]">
           {t["book.failed"](problem.detail ?? problem.title)}
         </p>
       ) : null}

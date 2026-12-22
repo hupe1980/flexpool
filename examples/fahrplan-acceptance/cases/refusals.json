@@ -1,0 +1,612 @@
+{
+  "case": "refusals",
+  "day": "2025-10-02",
+  "nomination": "nomination.json",
+  "steps": [
+    {
+      "event": {
+        "data": {
+          "at": "2025-10-01T13:05:00Z",
+          "balance_group": "11XFLEXPOOLNORDQ",
+          "day": "2025-10-02",
+          "evidence": {
+            "document_id": "as4-0401@tso.example",
+            "kind": "as4-receipt"
+          },
+          "release_digest": "edd6813d92735cc667a1d4e54679bcd6eb9bc8aed4dbd279c6acc1b3c7611c60",
+          "revision": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "stage": "delivered",
+          "submission": {
+            "document_id": "FP-20251002-NORD",
+            "version": 1
+          }
+        },
+        "dataclassification": "confidential",
+        "datacontenttype": "application/json",
+        "dataschema": "urn:open-utility-stack:fahrplan-acceptance:1",
+        "id": "refusal-1",
+        "source": "https://estate.example/tenants/swm/mako",
+        "specversion": "1.0",
+        "time": "2025-10-01T13:05:00Z",
+        "type": "de.mako.fahrplan.answered"
+      },
+      "expect": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "final": false,
+        "outcome": "revision",
+        "state": "open",
+        "status": 400
+      },
+      "note": "a revision flexpool never handed over"
+    },
+    {
+      "event": {
+        "data": {
+          "at": "2025-10-01T13:05:00Z",
+          "balance_group": "11XFLEXPOOLNORDQ",
+          "day": "2025-10-02",
+          "evidence": {
+            "document_id": "as4-0401@tso.example",
+            "kind": "as4-receipt"
+          },
+          "release_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+          "revision": "sha256:92d753b50fa53ad627a7be70b22dde15171da0b448415ac07d355a432b7dc2d2",
+          "stage": "delivered",
+          "submission": {
+            "document_id": "FP-20251002-NORD",
+            "version": 1
+          }
+        },
+        "dataclassification": "confidential",
+        "datacontenttype": "application/json",
+        "dataschema": "urn:open-utility-stack:fahrplan-acceptance:1",
+        "id": "refusal-2",
+        "source": "https://estate.example/tenants/swm/mako",
+        "specversion": "1.0",
+        "time": "2025-10-01T13:05:00Z",
+        "type": "de.mako.fahrplan.answered"
+      },
+      "expect": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "final": false,
+        "outcome": "release_digest",
+        "state": "open",
+        "status": 400
+      },
+      "note": "another release digest"
+    },
+    {
+      "event": {
+        "data": {
+          "at": "2025-10-01T13:05:00Z",
+          "balance_group": "11XFLEXPOOL-OTHR",
+          "day": "2025-10-02",
+          "evidence": {
+            "document_id": "as4-0401@tso.example",
+            "kind": "as4-receipt"
+          },
+          "release_digest": "edd6813d92735cc667a1d4e54679bcd6eb9bc8aed4dbd279c6acc1b3c7611c60",
+          "revision": "sha256:92d753b50fa53ad627a7be70b22dde15171da0b448415ac07d355a432b7dc2d2",
+          "stage": "delivered",
+          "submission": {
+            "document_id": "FP-20251002-NORD",
+            "version": 1
+          }
+        },
+        "dataclassification": "confidential",
+        "datacontenttype": "application/json",
+        "dataschema": "urn:open-utility-stack:fahrplan-acceptance:1",
+        "id": "refusal-3",
+        "source": "https://estate.example/tenants/swm/mako",
+        "specversion": "1.0",
+        "time": "2025-10-01T13:05:00Z",
+        "type": "de.mako.fahrplan.answered"
+      },
+      "expect": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "final": false,
+        "outcome": "balance_group",
+        "state": "open",
+        "status": 400
+      },
+      "note": "a Bilanzkreis not in the nomination"
+    },
+    {
+      "event": {
+        "data": {
+          "at": "2025-10-01T13:05:00Z",
+          "balance_group": "11XFLEXPOOLNORDQ",
+          "day": "2025-10-02",
+          "evidence": {
+            "document_id": "as4-0401@tso.example",
+            "kind": "as4-receipt"
+          },
+          "release_digest": "edd6813d92735cc667a1d4e54679bcd6eb9bc8aed4dbd279c6acc1b3c7611c60",
+          "revision": "sha256:92d753b50fa53ad627a7be70b22dde15171da0b448415ac07d355a432b7dc2d2",
+          "stage": "delivered",
+          "submission": {
+            "document_id": "FP-20251002-NORD",
+            "submitter": "9900000000037",
+            "version": 1
+          }
+        },
+        "dataclassification": "confidential",
+        "datacontenttype": "application/json",
+        "dataschema": "urn:open-utility-stack:fahrplan-acceptance:1",
+        "id": "refusal-4",
+        "source": "https://estate.example/tenants/swm/mako",
+        "specversion": "1.0",
+        "time": "2025-10-01T13:05:00Z",
+        "type": "de.mako.fahrplan.answered"
+      },
+      "expect": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "final": false,
+        "outcome": "submission.submitter",
+        "state": "open",
+        "status": 400
+      },
+      "note": "a submitter the route does not name"
+    },
+    {
+      "event": {
+        "data": {
+          "at": "2025-10-01T13:05:00Z",
+          "balance_group": "11XFLEXPOOLNORDQ",
+          "day": "2025-10-02",
+          "evidence": {
+            "document_id": "as4-0401@tso.example",
+            "kind": "as4-receipt"
+          },
+          "release_digest": "edd6813d92735cc667a1d4e54679bcd6eb9bc8aed4dbd279c6acc1b3c7611c60",
+          "revision": "sha256:92d753b50fa53ad627a7be70b22dde15171da0b448415ac07d355a432b7dc2d2",
+          "stage": "accepted",
+          "submission": {
+            "document_id": "FP-20251002-NORD",
+            "version": 1
+          }
+        },
+        "dataclassification": "confidential",
+        "datacontenttype": "application/json",
+        "dataschema": "urn:open-utility-stack:fahrplan-acceptance:1",
+        "id": "refusal-5",
+        "source": "https://estate.example/tenants/swm/mako",
+        "specversion": "1.0",
+        "time": "2025-10-01T13:05:00Z",
+        "type": "de.mako.fahrplan.answered"
+      },
+      "expect": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "final": false,
+        "outcome": "evidence.kind",
+        "state": "open",
+        "status": 400
+      },
+      "note": "an acceptance resting on a receipt"
+    },
+    {
+      "event": {
+        "data": {
+          "at": "2025-10-01T13:05:00Z",
+          "balance_group": "11XFLEXPOOLNORDQ",
+          "day": "2025-10-02",
+          "evidence": {
+            "document_id": "ACK-1",
+            "kind": "A17"
+          },
+          "release_digest": "edd6813d92735cc667a1d4e54679bcd6eb9bc8aed4dbd279c6acc1b3c7611c60",
+          "revision": "sha256:92d753b50fa53ad627a7be70b22dde15171da0b448415ac07d355a432b7dc2d2",
+          "stage": "rejected",
+          "submission": {
+            "document_id": "FP-20251002-NORD",
+            "version": 1
+          }
+        },
+        "dataclassification": "confidential",
+        "datacontenttype": "application/json",
+        "dataschema": "urn:open-utility-stack:fahrplan-acceptance:1",
+        "id": "refusal-6",
+        "source": "https://estate.example/tenants/swm/mako",
+        "specversion": "1.0",
+        "time": "2025-10-01T13:05:00Z",
+        "type": "de.mako.fahrplan.answered"
+      },
+      "expect": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "final": false,
+        "outcome": "reasons",
+        "state": "open",
+        "status": 400
+      },
+      "note": "a rejection without a reason"
+    },
+    {
+      "event": {
+        "data": {
+          "at": "2025-10-01T13:05:00Z",
+          "balance_group": "11XFLEXPOOLNORDQ",
+          "day": "2025-10-02",
+          "evidence": {
+            "document_id": "ACK-1",
+            "kind": "A17"
+          },
+          "reasons": [
+            {
+              "code": "A02",
+              "text": "line\u001b[2Jforged"
+            }
+          ],
+          "release_digest": "edd6813d92735cc667a1d4e54679bcd6eb9bc8aed4dbd279c6acc1b3c7611c60",
+          "revision": "sha256:92d753b50fa53ad627a7be70b22dde15171da0b448415ac07d355a432b7dc2d2",
+          "stage": "rejected",
+          "submission": {
+            "document_id": "FP-20251002-NORD",
+            "version": 1
+          }
+        },
+        "dataclassification": "confidential",
+        "datacontenttype": "application/json",
+        "dataschema": "urn:open-utility-stack:fahrplan-acceptance:1",
+        "id": "refusal-7",
+        "source": "https://estate.example/tenants/swm/mako",
+        "specversion": "1.0",
+        "time": "2025-10-01T13:05:00Z",
+        "type": "de.mako.fahrplan.answered"
+      },
+      "expect": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "final": false,
+        "outcome": "reasons",
+        "state": "open",
+        "status": 400
+      },
+      "note": "a reason text with a control character"
+    },
+    {
+      "event": {
+        "data": {
+          "accepted_by": "someone",
+          "at": "2025-10-01T13:05:00Z",
+          "balance_group": "11XFLEXPOOLNORDQ",
+          "day": "2025-10-02",
+          "evidence": {
+            "document_id": "as4-0401@tso.example",
+            "kind": "as4-receipt"
+          },
+          "release_digest": "edd6813d92735cc667a1d4e54679bcd6eb9bc8aed4dbd279c6acc1b3c7611c60",
+          "revision": "sha256:92d753b50fa53ad627a7be70b22dde15171da0b448415ac07d355a432b7dc2d2",
+          "stage": "delivered",
+          "submission": {
+            "document_id": "FP-20251002-NORD",
+            "version": 1
+          }
+        },
+        "dataclassification": "confidential",
+        "datacontenttype": "application/json",
+        "dataschema": "urn:open-utility-stack:fahrplan-acceptance:1",
+        "id": "refusal-8",
+        "source": "https://estate.example/tenants/swm/mako",
+        "specversion": "1.0",
+        "time": "2025-10-01T13:05:00Z",
+        "type": "de.mako.fahrplan.answered"
+      },
+      "expect": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "final": false,
+        "outcome": "fahrplan-acceptance@1",
+        "state": "open",
+        "status": 400
+      },
+      "note": "a field the profile does not know"
+    },
+    {
+      "event": {
+        "data": {
+          "at": "2025-10-01T13:05:00Z",
+          "balance_group": "11XFLEXPOOLNORDQ",
+          "day": "2025-10-02",
+          "evidence": {
+            "document_id": "CNF-1",
+            "kind": "A08"
+          },
+          "release_digest": "edd6813d92735cc667a1d4e54679bcd6eb9bc8aed4dbd279c6acc1b3c7611c60",
+          "revision": "sha256:92d753b50fa53ad627a7be70b22dde15171da0b448415ac07d355a432b7dc2d2",
+          "stage": "accepted",
+          "submission": {
+            "document_id": "FP-20251002-NORD",
+            "version": 1
+          },
+          "summary": [
+            {
+              "buy_kw": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                45500,
+                45500,
+                45500,
+                45500,
+                45500,
+                45500,
+                35900,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                45500,
+                45500,
+                0,
+                45500,
+                45500,
+                45500,
+                45500,
+                35900,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                45500,
+                17900,
+                0,
+                0,
+                45500,
+                0,
+                0,
+                45500
+              ],
+              "counterparty": "11XFLEXPOOL-TRDF",
+              "sell_kw": [
+                45500,
+                45500,
+                44900,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                44300,
+                45500,
+                0,
+                45500,
+                45500,
+                45500,
+                45500,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                44300,
+                45500,
+                45500,
+                45500,
+                45500,
+                45500,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "dataclassification": "confidential",
+        "datacontenttype": "application/json",
+        "dataschema": "urn:open-utility-stack:fahrplan-acceptance:1",
+        "id": "refusal-9",
+        "source": "https://estate.example/tenants/swm/mako",
+        "specversion": "1.0",
+        "time": "2025-10-01T13:05:00Z",
+        "type": "de.mako.fahrplan.answered"
+      },
+      "expect": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "final": false,
+        "outcome": "summary",
+        "state": "open",
+        "status": 400
+      },
+      "note": "a summary of 95 quarters on a 96-quarter day"
+    },
+    {
+      "event": {
+        "data": {
+          "at": "2025-10-01T13:05:00Z",
+          "balance_group": "11XFLEXPOOLNORDQ",
+          "day": "2025-10-02",
+          "evidence": {
+            "document_id": "as4-0401@tso.example",
+            "kind": "as4-receipt"
+          },
+          "release_digest": "edd6813d92735cc667a1d4e54679bcd6eb9bc8aed4dbd279c6acc1b3c7611c60",
+          "revision": "sha256:92d753b50fa53ad627a7be70b22dde15171da0b448415ac07d355a432b7dc2d2",
+          "stage": "delivered",
+          "submission": {
+            "document_id": "FP-20251002-NORD",
+            "version": 1
+          }
+        },
+        "dataclassification": "confidential",
+        "datacontenttype": "application/json",
+        "dataschema": "urn:open-utility-stack:fahrplan-acceptance:1",
+        "id": "refusal-10",
+        "source": "https://estate.example/tenants/swm/mako",
+        "specversion": "1.0",
+        "time": "2025-10-01T13:05:00Z",
+        "type": "de.mako.fahrplan.answered"
+      },
+      "expect": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "final": false,
+        "outcome": "accepted",
+        "state": "delivered",
+        "status": 200
+      },
+      "note": "version 1 delivered"
+    },
+    {
+      "event": {
+        "data": {
+          "at": "2025-10-01T13:05:00Z",
+          "balance_group": "11XFLEXPOOLNORDQ",
+          "day": "2025-10-02",
+          "evidence": {
+            "document_id": "as4-0401@tso.example",
+            "kind": "as4-receipt"
+          },
+          "release_digest": "edd6813d92735cc667a1d4e54679bcd6eb9bc8aed4dbd279c6acc1b3c7611c60",
+          "revision": "sha256:92d753b50fa53ad627a7be70b22dde15171da0b448415ac07d355a432b7dc2d2",
+          "stage": "delivered",
+          "submission": {
+            "document_id": "FP-OTHER",
+            "version": 2
+          }
+        },
+        "dataclassification": "confidential",
+        "datacontenttype": "application/json",
+        "dataschema": "urn:open-utility-stack:fahrplan-acceptance:1",
+        "id": "refusal-11",
+        "source": "https://estate.example/tenants/swm/mako",
+        "specversion": "1.0",
+        "time": "2025-10-01T13:05:00Z",
+        "type": "de.mako.fahrplan.answered"
+      },
+      "expect": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "final": false,
+        "outcome": "submission.document_id",
+        "state": "delivered",
+        "status": 400
+      },
+      "note": "another ESS document id for the same day and Bilanzkreis"
+    }
+  ],
+  "title": "Answers that do not fit what was handed over: refused, naming the field"
+}

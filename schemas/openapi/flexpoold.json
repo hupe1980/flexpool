@@ -6,7 +6,7 @@
     "license": {
       "name": "MIT OR Apache-2.0"
     },
-    "version": "0.12.1"
+    "version": "0.13.0"
   },
   "paths": {
     "/api/v1/alarms": {
@@ -566,6 +566,62 @@
         "x-mcp": {
           "level": "read",
           "tool": "get_book"
+        }
+      }
+    },
+    "/api/v1/book/day-ahead/acceptance": {
+      "get": {
+        "tags": [
+          "book"
+        ],
+        "summary": "What came of the day's Fahrplan per Bilanzkreis: delivered, rejected or accepted by the TSO,\nas mako reports it, against the book's current nomination.",
+        "operationId": "acceptance",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "description": "Delivery day `YYYY-MM-DD` (default: the replayed day).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Acceptance per Bilanzkreis",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing released",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "425": {
+            "description": "Prices not published yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-mcp": {
+          "level": "read",
+          "tool": "get_fahrplan_acceptance"
         }
       }
     },
@@ -3054,6 +3110,159 @@
   },
   "components": {
     "schemas": {
+      "AcceptanceGroupView": {
+        "type": "object",
+        "description": "One Bilanzkreis of the day.",
+        "required": [
+          "balance_group",
+          "pools",
+          "state",
+          "final",
+          "reasons",
+          "differences",
+          "superseded"
+        ],
+        "properties": {
+          "balance_group": {
+            "type": "string",
+            "description": "The Bilanzkreis (EIC)."
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The pools nominated in it."
+          },
+          "state": {
+            "$ref": "#/components/schemas/AcceptanceState",
+            "description": "Where the current revision stands."
+          },
+          "final": {
+            "type": "boolean",
+            "description": "The answer is final for its version (A17, A08)."
+          },
+          "submission": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AcceptanceSubmissionView",
+                "description": "The latest ESS document of the current revision."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerEvidence",
+                "description": "What the state rests on."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was issued (RFC 3339)."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerReason"
+            },
+            "description": "The TSO's reasons (rejected)."
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfirmedDifference"
+            },
+            "description": "Quarters confirmed other than nominated."
+          },
+          "superseded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupersededAnswerView"
+            },
+            "description": "Answers to earlier revisions, newest first."
+          }
+        }
+      },
+      "AcceptanceState": {
+        "type": "string",
+        "description": "The state of a Bilanzkreis's submission.",
+        "enum": [
+          "open",
+          "delivered",
+          "rejected",
+          "accepted",
+          "accepted-with-differences"
+        ]
+      },
+      "AcceptanceSubmissionView": {
+        "type": "object",
+        "description": "The ESS document of a submission.",
+        "required": [
+          "document_id",
+          "version"
+        ],
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "description": "ESS document id."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "ESS version.",
+            "minimum": 0
+          },
+          "submitter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The AS4 submitter, if the route names one."
+          }
+        }
+      },
+      "AcceptanceView": {
+        "type": "object",
+        "description": "`GET /api/v1/book/day-ahead/acceptance`: what came of the day's Fahrplan per Bilanzkreis.",
+        "required": [
+          "day",
+          "revision",
+          "handed_over",
+          "groups"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "Delivery day (Berlin)."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The book's current nomination revision."
+          },
+          "handed_over": {
+            "type": "boolean",
+            "description": "It was handed over (the nomination was read); if not, every Bilanzkreis is open."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceGroupView"
+            },
+            "description": "Per Bilanzkreis of the current nomination."
+          }
+        }
+      },
       "Action": {
         "oneOf": [
           {
@@ -3314,6 +3523,55 @@
             "description": "The rule packs' fingerprint (`sha256:…`)."
           }
         }
+      },
+      "AnswerEvidence": {
+        "type": "object",
+        "description": "The document a stage rests on.",
+        "required": [
+          "kind",
+          "document_id"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AnswerEvidenceKind",
+            "description": "`as4-receipt`, `A17`, `A16`, `A07` or `A08`."
+          },
+          "document_id": {
+            "type": "string",
+            "description": "The receipt's AS4 message id, or the ESS document's identification."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnswerEvidenceKind": {
+        "type": "string",
+        "description": "What the stage rests on.",
+        "enum": [
+          "as4-receipt",
+          "A17",
+          "A16",
+          "A07",
+          "A08"
+        ]
+      },
+      "AnswerReason": {
+        "type": "object",
+        "description": "One reason the TSO gave.",
+        "required": [
+          "code",
+          "text"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The ENTSO-E reason code, such as `A02`."
+          },
+          "text": {
+            "type": "string",
+            "description": "The TSO's text."
+          }
+        },
+        "additionalProperties": false
       },
       "AssetDetailView": {
         "type": "object",
@@ -4573,6 +4831,41 @@
         },
         "additionalProperties": false
       },
+      "ConfirmedDifference": {
+        "type": "object",
+        "description": "A quarter the TSO confirmed differently from the nomination.",
+        "required": [
+          "counterparty",
+          "direction",
+          "start",
+          "nominated_kw",
+          "confirmed_kw"
+        ],
+        "properties": {
+          "counterparty": {
+            "type": "string",
+            "description": "The other Bilanzkreis."
+          },
+          "direction": {
+            "$ref": "#/components/schemas/FlowDirection",
+            "description": "Sell or buy."
+          },
+          "start": {
+            "type": "string",
+            "description": "Its start (RFC 3339, UTC)."
+          },
+          "nominated_kw": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What flexpool nominated, kW."
+          },
+          "confirmed_kw": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the TSO confirmed, kW."
+          }
+        }
+      },
       "ConnectionView": {
         "type": "object",
         "description": "One connection.",
@@ -5597,6 +5890,14 @@
             "description": "Agreed, disputed (naming the first difference) or held."
           }
         }
+      },
+      "FlowDirection": {
+        "type": "string",
+        "description": "FlowDirection of a flow.",
+        "enum": [
+          "sell",
+          "buy"
+        ]
       },
       "ForecastView": {
         "type": "object",
@@ -6955,7 +7256,7 @@
           },
           "outcome": {
             "type": "string",
-            "description": "`accepted`, `duplicate` or `refused`."
+            "description": "`accepted`, `duplicate`, `unchanged` (received, changes nothing) or `refused`."
           },
           "detail": {
             "type": "string",
@@ -9611,6 +9912,49 @@
               }
             },
             "description": "One `[q10, q20, …, q90]` (nine deciles) per market time unit of the day, €/MWh,\nnon-decreasing."
+          }
+        }
+      },
+      "SupersededAnswerView": {
+        "type": "object",
+        "description": "An answer to an earlier revision.",
+        "required": [
+          "revision",
+          "version",
+          "state"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "description": "The revision it answers."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its ESS version.",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/AcceptanceState",
+            "description": "What it came to."
+          },
+          "evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerEvidence",
+                "description": "What it rests on."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the TSO's document or the receipt was issued."
           }
         }
       },

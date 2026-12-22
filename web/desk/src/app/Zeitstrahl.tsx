@@ -101,14 +101,14 @@ export function Zeitstrahl(props: Props) {
     const stepped = uPlot.paths.stepped;
     const step = stepped ? { paths: stepped({ align: 1 }) } : {};
     // Four nested central intervals, each a thin wash: the fan darkens towards the median.
-    const band = colour("--series-2", 0.11);
-    const series: uPlot.Series[] = [{}, { stroke: colour("--series-1"), width: 2, ...step }];
+    const band = colour("--chart-2", 0.11);
+    const series: uPlot.Series[] = [{}, { stroke: colour("--chart-1"), width: 2, ...step }];
     const data: uPlot.AlignedData = [xs, ys];
     if (fc) {
       for (const k of DECILES) {
         series.push(
           k === MEDIAN
-            ? { stroke: colour("--series-2"), width: 1.5, dash: [5, 4], ...step }
+            ? { stroke: colour("--chart-2"), width: 1.5, dash: [5, 4], ...step }
             : { stroke: "transparent", width: 0, ...step },
         );
         data.push(qs[k] ?? []);
@@ -207,10 +207,10 @@ export function Zeitstrahl(props: Props) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h1 className="m-0 text-2xl font-semibold tracking-tight">{t["zeit.heading"]}</h1>
+        <h1 className="m-0 text-large-title font-semibold">{t["zeit.heading"]}</h1>
         <div className="flex flex-wrap items-end gap-3">
           {fc ? (
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="flex flex-col gap-1 text-body">
               <span className="text-[var(--text-2)]">{t["fc.model"]}</span>
               <select
                 value={model}
@@ -231,7 +231,7 @@ export function Zeitstrahl(props: Props) {
               onClick={onNext}
               disabled={!canAdvance}
               title={canAdvance ? undefined : t["action.next.ended"]}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--text-on-accent)] disabled:opacity-40"
+              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-body font-semibold text-[var(--text-on-accent)] disabled:opacity-40"
             >
               {t["action.next"]} <kbd>n</kbd>
             </button>
@@ -245,14 +245,16 @@ export function Zeitstrahl(props: Props) {
         data-quality={stale ? "stale" : "live"}
       >
         {!fc && forecast.problem && da ? (
-          <p className="m-0 mb-2 text-sm text-[var(--text-2)]">{t["fc.none"]}</p>
+          <p className="m-0 mb-2 text-body text-[var(--text-2)]">{t["fc.none"]}</p>
         ) : null}
         {fc ? (
-          <p className="m-0 mb-2 flex flex-wrap gap-x-3 text-sm text-[var(--text-2)]">
+          <p className="m-0 mb-2 flex flex-wrap gap-x-3 text-body text-[var(--text-2)]">
             <span>{t["fc.issued"](fc.model, berlinTime(fc.issued_at, loc))}</span>
-            {fc.late ? <span className="font-medium text-[var(--p2)]">{t["fc.late"]}</span> : null}
+            {fc.late ? (
+              <span className="font-semibold text-[var(--p2)]">{t["fc.late"]}</span>
+            ) : null}
             {dayScore ? (
-              <span className="font-medium text-[var(--text)]">
+              <span className="font-semibold text-[var(--text)]">
                 {t["fc.quality"](
                   percent(String(dayScore.coverage80), loc),
                   price(dayScore.mae.toFixed(2), loc),
@@ -268,30 +270,30 @@ export function Zeitstrahl(props: Props) {
           <>
             <div ref={host} role="img" aria-label={day ? t["fc.chart"](day) : t["zeit.heading"]} />
             {fc ? (
-              <ul className="m-0 mt-2 flex list-none flex-wrap gap-x-4 p-0 text-xs text-[var(--text-2)]">
+              <ul className="m-0 mt-2 flex list-none flex-wrap gap-x-4 p-0 text-callout text-[var(--text-2)]">
                 <li className="flex items-center gap-1.5">
-                  <span aria-hidden className="inline-block h-0.5 w-4 bg-[var(--series-1)]" />
+                  <span aria-hidden className="inline-block h-0.5 w-4 bg-[var(--chart-1)]" />
                   {t["fc.legend.price"]}
                 </li>
                 <li className="flex items-center gap-1.5">
                   <span
                     aria-hidden
-                    className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--series-2)]"
+                    className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--chart-2)]"
                   />
                   {t["fc.legend.median"]}
                 </li>
                 <li className="flex items-center gap-1.5">
                   <span
                     aria-hidden
-                    className="inline-block h-3 w-4 bg-[var(--series-2)] opacity-15"
+                    className="inline-block h-3 w-4 bg-[var(--chart-2)] opacity-15"
                   />
                   {t["fc.legend.band80"]}
                 </li>
                 <li className="flex items-center gap-1.5">
                   <span aria-hidden className="inline-flex h-3 w-4">
-                    <span className="h-full w-1/3 bg-[var(--series-2)] opacity-25" />
-                    <span className="h-full w-1/3 bg-[var(--series-2)] opacity-35" />
-                    <span className="h-full w-1/3 bg-[var(--series-2)] opacity-45" />
+                    <span className="h-full w-1/3 bg-[var(--chart-2)] opacity-25" />
+                    <span className="h-full w-1/3 bg-[var(--chart-2)] opacity-35" />
+                    <span className="h-full w-1/3 bg-[var(--chart-2)] opacity-45" />
                   </span>
                   {t["fc.legend.inner"]}
                 </li>
@@ -299,7 +301,7 @@ export function Zeitstrahl(props: Props) {
             ) : null}
             {/* No live region: the hover text follows the mouse and the age ticks every second;
                 keyboard and screen-reader users read the table below. */}
-            <p className="m-0 mt-2 flex flex-wrap justify-between gap-2 text-sm text-[var(--text-2)]">
+            <p className="m-0 mt-2 flex flex-wrap justify-between gap-2 text-body text-[var(--text-2)]">
               <span>{hover ?? " "}</span>
               {da ? (
                 <span>
@@ -341,7 +343,7 @@ export function Zeitstrahl(props: Props) {
       </section>
 
       {gates.length > 0 ? (
-        <ol className="m-0 flex list-none flex-wrap gap-x-6 gap-y-1 p-0 text-sm text-[var(--text-2)]">
+        <ol className="m-0 flex list-none flex-wrap gap-x-6 gap-y-1 p-0 text-body text-[var(--text-2)]">
           {gates.map((g) => (
             <li key={g.at + g.label}>
               <time dateTime={g.at} title={`UTC ${utc(g.at)}`}>
@@ -378,27 +380,27 @@ function DataTable({
   const q = new Map((fc?.intervals ?? []).map((i) => [i.start, i.q]));
   const n = (v: number | undefined) => (v === undefined ? t.none : price(String(v), loc, ""));
   return (
-    <details className="mt-3 text-sm">
+    <details className="mt-3 text-body">
       <summary className="cursor-pointer text-[var(--accent)]">{t["zeit.table"]}</summary>
       <table className="mt-2 w-full border-collapse tabular-nums">
         <caption className="sr-only">{day ? t["fc.chart"](day) : ""}</caption>
         <thead>
           <tr className="text-left text-[var(--text-2)]">
-            <th scope="col" className="py-1 font-medium">
+            <th scope="col" className="py-1 font-semibold">
               {t["zeit.col.quarter"]}
             </th>
-            <th scope="col" className="py-1 text-right font-medium">
+            <th scope="col" className="py-1 text-right font-semibold">
               {t["zeit.col.price"]}
             </th>
             {fc ? (
               <>
-                <th scope="col" className="py-1 text-right font-medium">
+                <th scope="col" className="py-1 text-right font-semibold">
                   {t["zeit.col.q10"]}
                 </th>
-                <th scope="col" className="py-1 text-right font-medium">
+                <th scope="col" className="py-1 text-right font-semibold">
                   {t["zeit.col.q50"]}
                 </th>
-                <th scope="col" className="py-1 text-right font-medium">
+                <th scope="col" className="py-1 text-right font-semibold">
                   {t["zeit.col.q90"]}
                 </th>
               </>

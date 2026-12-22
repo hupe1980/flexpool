@@ -6,6 +6,35 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-22
+
+### Added
+
+- Fahrplan acceptance: mako reports the TSO's answer per Bilanzkreis as a CloudEvent
+  (`urn:open-utility-stack:fahrplan-acceptance:1`): delivered (AS4 receipt), rejected (A17, A16 with
+  reasons) or accepted (A07, A08, compared quarter by quarter with the nomination). flexpool checks
+  revision, release digest, Bilanzkreis, submitter, ESS document id and version, journals every
+  answer and keeps a superseded revision's answers apart. In *Book*, at
+  `GET /api/v1/book/day-ahead/acceptance` and as MCP tool `get_fahrplan_acceptance`; a synthetic case
+  with expected results and the proposed profile in `examples/fahrplan-acceptance/`.
+- Desk: the stack's design (shared tokens and icons); status always as word, icon and tint; a
+  component gallery (`?view=gallery`) checked by axe and a design lint in CI.
+- `ridge-weather`: `ridge` plus the delivery day's load, wind and solar forecasts known at the cut-off,
+  each as its deviation from its own recency-weighted base; without them, no forecast.
+  `flexpool forecast day --model ridge-weather` reads them as columns `load_mw,wind_ms,solar_wm2`.
+  `examples/energybench/flexpool_ridge_weather` is the matching EnergyBench forecast entry.
+- Contributions are licensed under the Platform CLA (`CLA.md`).
+
+### Changed
+
+- **Breaking:** the first read of a released nomination is journaled (`nominated`); answers are
+  journaled as `answered`. A journal that cannot record the nomination answers `503`.
+- **Breaking:** `POST /api/v1/events` answers `unchanged` for an AS4 receipt after a business answer.
+- SunSpec reads go through modbus-kit and sunspec-kit directly; ems-drv and its second `metering` are
+  gone. Power now also comes from models 111–113, state of charge from model 713.
+- factlog 0.8, cloudevents-kit 0.3, flexibility 0.10, metering 0.40, probcast 0.11 (seeded paths
+  differ, so the demo's reserve sizes differ).
+
 ## [0.12.1] - 2026-12-16
 
 ### Fixed
@@ -590,7 +619,8 @@ All notable changes are documented here. The format follows
 - `flexpool portfolio check` and `flexpoold` read the optional `edge.toml`.
 - The site's German pages link to German pages.
 
-[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/hupe1980/flexpool/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/hupe1980/flexpool/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/hupe1980/flexpool/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/hupe1980/flexpool/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/hupe1980/flexpool/compare/v0.10.0...v0.11.0

@@ -474,7 +474,7 @@ fn forecast_board_ranks_the_models() {
     let (code, out, err) = forecast(&["board", "--days", "10"], &price_csv(60, 60));
     assert_eq!(code, Some(0), "{err}");
     assert!(
-        out.contains("against naive-week · 1 series · 10 days"),
+        out.contains("gate prices@11:30 · reference naive-week (named) · 1 series · 10 days"),
         "{out}"
     );
     for m in ["ridge", "ensemble", "blend", "climatology", "naive-day"] {
@@ -522,6 +522,111 @@ fn sr_002_sr_003_forecast_refuses_bad_and_unbounded_input() {
     let (code, _, err) = forecast(&["day", "--model", "oracle"], &good);
     assert_eq!(code, Some(2));
     assert!(err.contains("built in are blend, climatology"), "{err}");
+}
+
+/// [`price_csv`] with the three covariate columns, and the day after it with covariates only: the
+/// load forecast moves the price, wind and solar follow the hour.
+fn weather_csv(days: u32) -> String {
+    let prices = price_csv(days, 15);
+    let mut csv = String::from("start_utc,price_eur_mwh,load_mw,wind_ms,solar_wm2\n");
+    let start = time::macros::datetime!(2025-10-31 23:00 UTC);
+    for i in 0..(days + 1) * 96 {
+        let load = 40_000.0 + f64::from((i / 96 * 7919) % 13) * 500.0 + f64::from(i % 96) * 10.0;
+        let price = prices
+            .lines()
+            .nth(i as usize + 1)
+            .map_or(String::new(), |l| {
+                let p: f64 = l.split_once(',').unwrap().1.parse().unwrap();
+                format!("{:.2}", p + (load - 40_000.0) / 100.0)
+            });
+        let t = start + time::Duration::minutes(i64::from(i * 15));
+        csv.push_str(&format!(
+            "{},{price},{load},{},{}\n",
+            t.format(&time::format_description::well_known::Rfc3339)
+                .unwrap(),
+            5 + i % 7,
+            (i % 96).saturating_sub(30).min(40) * 10,
+        ));
+    }
+    csv
+}
+
+/// `ridge-weather` reads the covariate columns, the day to forecast from rows without a price;
+/// every other model ignores them.
+#[test]
+fn forecast_day_with_weather_reads_the_covariates() {
+    let csv = weather_csv(28);
+    let (code, out, err) = forecast(&["day", "--model", "ridge-weather"], &csv);
+    assert_eq!(code, Some(0), "{err}");
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 97);
+    assert!(
+        lines[1].starts_with("2025-11-28T23:00:00Z,"),
+        "{}",
+        lines[1]
+    );
+    let plain: String = csv
+        .lines()
+        .filter_map(|l| {
+            let mut cells = l.splitn(3, ',');
+            let (t, p) = (cells.next()?, cells.next()?);
+            (!p.is_empty()).then(|| format!("{t},{p}\n"))
+        })
+        .collect();
+    let (code, ridge, err) = forecast(&["day"], &csv);
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(ridge, forecast(&["day"], &plain).1);
+    assert_ne!(ridge, out);
+}
+
+/// `ridge-weather`'s input is refused with the line that is wrong, and without the day's
+/// covariates there is no forecast.
+#[test]
+fn forecast_day_with_weather_refuses_bad_covariates() {
+    let csv = weather_csv(28);
+    let header = "start_utc,price_eur_mwh,load_mw,wind_ms,solar_wm2";
+    let last = csv.lines().count();
+    let set = |line: usize, row: &str| {
+        csv.lines()
+            .enumerate()
+            .map(|(i, l)| if i + 1 == line { row } else { l })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    for (input, want) in [
+        (
+            price_csv(28, 15),
+            "ridge-weather needs the columns load_mw,wind_ms,solar_wm2",
+        ),
+        (
+            csv.replacen(header, "start_utc,price_eur_mwh,load_mw,wind,solar_wm2", 1),
+            "line 1: \"wind\" is no covariate column",
+        ),
+        (
+            set(last, "2025-11-29T22:45:00Z,,40000,x,0"),
+            &format!("line {last}: \"x\" is not a number for wind_ms"),
+        ),
+        (
+            set(last, "2025-11-29T22:45:00Z,,40000,5"),
+            &format!("line {last}: 4 fields, not 5"),
+        ),
+        (
+            set(last, "2025-11-29T22:40:00Z,,40000,5,0"),
+            &format!("line {last}: \"2025-11-29T22:40:00Z\" does not start a quarter hour"),
+        ),
+        (
+            set(last, "2025-11-29T22:30:00Z,,40000,5,0"),
+            &format!("line {last}: duplicate interval"),
+        ),
+        (
+            set(last, "2025-11-29T22:45:00Z,,40000,,0"),
+            "it needs load_mw, wind_ms, solar_wm2 for every interval of the day",
+        ),
+    ] {
+        let (code, out, err) = forecast(&["day", "--model", "ridge-weather"], &input);
+        assert_eq!((code, out.as_str()), (Some(2), ""), "{want}: {err}");
+        assert!(err.contains(want), "{want}: {err}");
+    }
 }
 
 /// 044-real-price-forecasts/SR-007: the EnergyBench entry builds the pinned commit with its locked

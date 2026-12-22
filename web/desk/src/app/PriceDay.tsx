@@ -47,7 +47,9 @@ export function PriceDay({ prices, mtuMinutes, now, loc }: Props) {
       {nowPrice ? (
         <p className="m-0">
           {t["lage.dayahead.now"]}{" "}
-          <span className="text-lg font-semibold tabular-nums">{price(nowPrice.price, loc)}</span>
+          <span className="text-title2 font-semibold tabular-nums">
+            {price(nowPrice.price, loc)}
+          </span>
         </p>
       ) : null}
       <svg
@@ -60,11 +62,11 @@ export function PriceDay({ prices, mtuMinutes, now, loc }: Props) {
         {min < 0 ? (
           <line x1={0} x2={n} y1={y(0)} y2={y(0)} stroke="var(--separator)" strokeWidth={0.5} />
         ) : null}
-        <path d={`${path} V${y(min)} H0 Z`} fill="var(--series-1)" opacity={0.12} stroke="none" />
+        <path d={`${path} V${y(min)} H0 Z`} fill="var(--chart-1)" opacity={0.12} stroke="none" />
         <path
           d={path}
           fill="none"
-          stroke="var(--series-1)"
+          stroke="var(--chart-1)"
           strokeWidth={1.5}
           vectorEffect="non-scaling-stroke"
         />
@@ -80,7 +82,7 @@ export function PriceDay({ prices, mtuMinutes, now, loc }: Props) {
           />
         ) : null}
       </svg>
-      <p className="m-0 text-sm text-[var(--text-2)] tabular-nums">
+      <p className="m-0 text-body text-[var(--text-2)] tabular-nums">
         {low} · {high}
       </p>
     </div>

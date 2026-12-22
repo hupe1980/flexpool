@@ -231,9 +231,9 @@ dependencies = [
 
 [[package]]
 name = "bnum"
-version = "0.12.1"
+version = "0.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f781dba93de3a5ef6dc5b17c9958b208f6f3f021623b360fb605ea51ce443f10"
+checksum = "b1b08cb4ecbb540b940016b0a0f35b7e48ab0cc372ab88150c351de4cc469959"
 
 [[package]]
 name = "borsh"
@@ -368,9 +368,9 @@ dependencies = [
 
 [[package]]
 name = "cloudevents-kit"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a693ac4efe97156f1cc1e62897cb5e729d6bcfb24bd79f722749d9001e6ad045"
+checksum = "1f12eb879a19417679579ffb97e46f2042c155236d950123f60025e7f047cea0"
 dependencies = [
  "serde",
  "serde_json",
@@ -689,32 +689,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
-name = "ems-core"
-version = "0.20.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8dd70b654fe46e6b4dfc32758a95469eaaf22c669cf754f2ecf150fe51ece58f"
-dependencies = [
- "metering",
- "serde",
- "thiserror 2.0.21",
- "time",
- "uuid",
-]
-
-[[package]]
-name = "ems-drv"
-version = "0.20.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a0f1f32bd9f722066ac3eba1439a78b854a457233e14b4955bd9d3bb9e937f2"
-dependencies = [
- "ems-core",
- "modbus-kit",
- "sunspec-kit",
- "thiserror 2.0.21",
- "time",
-]
-
-[[package]]
 name = "entsoe"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -755,9 +729,9 @@ dependencies = [
 
 [[package]]
 name = "factlog"
-version = "0.6.1"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "13e3bc14dabbb32b995ce4477635e0729a3320045abbf235f3b4b44803b4e64a"
+checksum = "c60d810fd2210d5e607ff5a6a1dd77f1b08080d4743e3a9760bfca8462232c26"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -791,9 +765,9 @@ checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
 
 [[package]]
 name = "flexibility"
-version = "0.9.0"
+version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e259d484101b78569d1e6eeebcbf841af1cc6694123edab6ebaac361eb29f463"
+checksum = "f53f50e6641f80c1916e2c6b3b23bc355d0488142fa3885627805e09973a7ae6"
 dependencies = [
  "jiff",
  "sha2 0.11.3",
@@ -802,7 +776,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "base64",
  "clap",
@@ -825,14 +799,15 @@ dependencies = [
 
 [[package]]
 name = "flexpool-adapters"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
- "ems-drv",
  "flexpool-core",
  "flexpool-portfolio",
  "flexpool-telemetry",
  "iec60870",
+ "modbus-kit",
  "serde",
+ "sunspec-kit",
  "time",
  "tokio",
  "tracing",
@@ -840,7 +815,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-alarms"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "flexpool-rules",
  "serde",
@@ -852,7 +827,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-core"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "metering",
  "rust_decimal",
@@ -864,7 +839,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-events"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "cloudevents-kit",
  "serde",
@@ -874,7 +849,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-files"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "flexpool-alarms",
  "flexpool-portfolio",
@@ -885,7 +860,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-forecast"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "flexpool-core",
  "flexpool-rules",
@@ -899,7 +874,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-plan"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "clarabel",
  "flexpool-core",
@@ -916,7 +891,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-portfolio"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "csv",
  "flexpool-core",
@@ -930,7 +905,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-pq"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "flexpool-core",
  "flexpool-rules",
@@ -942,7 +917,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-rt"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "flexpool-core",
  "flexpool-telemetry",
@@ -955,7 +930,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-rules"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "flexpool-core",
  "rust_decimal",
@@ -967,7 +942,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-service"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "axum",
  "getrandom 0.4.4",
@@ -994,7 +969,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-sim"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "entsoe",
  "flexpool-core",
@@ -1009,7 +984,7 @@ dependencies = [
 
 [[package]]
 name = "flexpool-telemetry"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "flexpool-core",
  "flexpool-portfolio",
@@ -1020,7 +995,7 @@ dependencies = [
 
 [[package]]
 name = "flexpoold"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "axum",
  "base64",
@@ -1064,7 +1039,7 @@ dependencies = [
 
 [[package]]
 name = "flexrtd"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "axum",
  "clap",
@@ -1738,14 +1713,13 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "metering"
-version = "0.36.0"
+version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a1d78c275ffb5740c4bd2b8af1b0cc907e2b595cf525c24fa45e7bbe858e4674"
+checksum = "efb2e953b7bcd8f68802b6efd3fded8d973130501d49ed5d9a9e558ee7060c82"
 dependencies = [
  "bnum",
  "jiff",
  "rust_decimal",
- "serde",
  "thiserror 2.0.21",
 ]
 
@@ -2023,9 +1997,9 @@ dependencies = [
 
 [[package]]
 name = "probcast"
-version = "0.10.0"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "930f0643ba6547e4cdce913bf9485f88aca891d12a922ffa9ee63951a22265f1"
+checksum = "0edd0f0b9bf50783255f7188f9bb804ba625c2f56b7fd933033a71b51f63fe70"
 dependencies = [
  "jiff",
 ]
@@ -3280,7 +3254,6 @@ checksum = "2ef6dac1e96601b4fb3acccccff2139741fcb757cb9a36089bf5be91cfb285ce"
 dependencies = [
  "getrandom 0.4.4",
  "js-sys",
- "serde_core",
  "wasm-bindgen",
 ]
 
@@ -3569,7 +3542,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "flexpool-rules",
  "flexpool-service",

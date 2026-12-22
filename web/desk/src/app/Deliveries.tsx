@@ -4,8 +4,10 @@
 import { useState } from "react";
 import type { Problem, Result } from "../data/api.ts";
 import type { Delivery } from "../data/schema.ts";
+import { type IconName, STATUS_ICON } from "../design/Icon.tsx";
 import { berlinDateTime } from "../format/time.ts";
 import type { Catalogue } from "../i18n/index.ts";
+import { Mark } from "./Status.tsx";
 
 type Props = {
   t: Catalogue;
@@ -31,10 +33,10 @@ export function audience(t: Catalogue, d: Delivery): string | null {
   return null;
 }
 
-const TONE: Record<string, string> = {
-  failed: "text-[var(--p1)]",
-  dropped: "text-[var(--p1)]",
-  delivered: "text-[var(--done)]",
+const TONE: Record<string, [IconName, string]> = {
+  failed: [STATUS_ICON.critical, "text-[var(--p1)]"],
+  dropped: [STATUS_ICON.critical, "text-[var(--p1)]"],
+  delivered: [STATUS_ICON.done, "text-[var(--done)]"],
 };
 
 export function DeliveryList({ t, loc, deliveries, label, canResend, resend, onResent }: Props) {
@@ -53,16 +55,19 @@ export function DeliveryList({ t, loc, deliveries, label, canResend, resend, onR
     } else setProblem({ id, problem: r.problem });
   };
   return (
-    <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+    <ul className="m-0 flex list-none flex-col gap-1 p-0 text-body">
       {deliveries.map((x) => (
         <li key={x.id} className="flex flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className={`font-medium ${TONE[x.status] ?? ""}`}>{statusWord(t, x.status)}</span>
+            <span className={`font-semibold ${TONE[x.status]?.[1] ?? "text-[var(--text-2)]"}`}>
+              <Mark icon={TONE[x.status]?.[0] ?? STATUS_ICON.info} />
+              {statusWord(t, x.status)}
+            </span>
             <span>{label(x)}</span>
             {audience(t, x) ? (
               <span className="text-[var(--text-2)]">→ {audience(t, x)}</span>
             ) : null}
-            <span className="font-mono text-xs text-[var(--text-2)]">{x.url}</span>
+            <span className="font-mono text-callout text-[var(--text-2)]">{x.url}</span>
             {x.attempts > 0 ? (
               <span className="text-[var(--text-2)]">{t["int.out.attempts"](x.attempts)}</span>
             ) : null}

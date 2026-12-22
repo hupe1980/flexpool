@@ -12,7 +12,15 @@
 //! The deciles come from the model's own errors on the days before, each forecast without seeing
 //! that day, by [`probcast::conformal`]. The constants were chosen on real prices from 2025-11 to
 //! 2026-03 and then left alone.
+//!
+//! `ridge-weather` ([`RidgeWeather`]) adds three day-ahead forecasts known at the cut-off, each as
+//! its deviation from its own base: load, wind speed and solar irradiance ([`DRIVERS`]). Price is
+//! set by residual load, demand less wind and solar, which is why LEAR's exogenous inputs are the
+//! load and renewable generation forecasts (Lago et al. 2021); three drivers keep the regression
+//! small enough for 28 days. Without them for the whole delivery day and most of the window, it
+//! refuses.
 
+use probcast::jiff::Timestamp;
 use probcast::jiff::civil::Weekday;
 use probcast::{Day, Error, Forecaster, Quantiles, Result, Series, Task, conformal};
 
@@ -30,8 +38,15 @@ const OTHER_KIND: f64 = 0.15;
 const PENALTY: f64 = 0.1;
 /// Half-life of a past day's weight in the regression, days.
 const SAMPLE_HALF_LIFE: f64 = 14.0;
-/// Features per interval.
-const K: usize = 4;
+/// Features per interval from the prices alone.
+const PRICE_FEATURES: usize = 4;
+/// The covariates `ridge-weather` reads, by their [`Task::covariate`] names: the load forecast (MW),
+/// the wind speed at hub height (m/s) and the solar irradiance (W/m²) of the delivery zone.
+pub const DRIVERS: [&str; 3] = ["load_mw", "wind_ms", "solar_wm2"];
+/// Features per interval of `ridge-weather`.
+const K_WEATHER: usize = PRICE_FEATURES + DRIVERS.len();
+/// Days of the window with every driver known that `ridge-weather` needs.
+const DRIVER_DAYS: usize = 14;
 
 /// A small linear model that needs nothing but [`RIDGE_DAYS`] days of prices: a recency-weighted mean
 /// of the days before, corrected by a ridge regression on how yesterday and the same weekday a week
@@ -42,9 +57,18 @@ pub struct Ridge;
 /// Its name.
 pub const RIDGE: &str = "ridge";
 
+/// [`Ridge`] with the day-ahead load, wind and solar forecasts ([`DRIVERS`]) as three more features,
+/// each the deviation from its own recency-weighted base. It reads them from the task's covariates
+/// and makes no forecast without them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RidgeWeather;
+
+/// Its name.
+pub const RIDGE_WEATHER: &str = "ridge-weather";
+
 /// One past day, summed up for the regression.
-#[derive(Default, Clone)]
-struct Sums {
+#[derive(Clone)]
+struct Sums<const K: usize> {
     /// Σ x and Σ x² per feature, for their variance.
     first: [f64; K],
     second: [f64; K],
@@ -55,19 +79,30 @@ struct Sums {
 }
 
 /// A day's base and features per local time.
-type Inputs = (Vec<f64>, Vec<[f64; K]>);
+type Inputs<const K: usize> = (Vec<f64>, Vec<[f64; K]>);
+
+/// Values per local time of an ordinary day, one entry per day; `None` for a day not fully known.
+type Days = Vec<Option<Vec<f64>>>;
 
 /// The history as days by local time, oldest first; the last entry is the day to forecast.
 struct Window {
-    /// Prices per local time of an ordinary day; `None` for a day that is not fully known.
-    days: Vec<Option<Vec<f64>>>,
+    /// Prices.
+    days: Days,
+    /// Each driver, the day to forecast included.
+    drivers: Vec<Days>,
     weekend: Vec<bool>,
     /// Slots in two hours.
     two_hours: usize,
 }
 
 impl Window {
-    fn read(history: &Series<'_>, day: &Day) -> Result<(Self, Vec<Day>)> {
+    /// `covariate` answers a driver's value at an interval's start, as [`Task::covariate`] does.
+    fn read(
+        history: &Series<'_>,
+        day: &Day,
+        drivers: &[&str],
+        covariate: impl Fn(&str, Timestamp) -> Option<f64>,
+    ) -> Result<(Self, Vec<Day>)> {
         let mut calendar = vec![day.clone()];
         for _ in 0..RIDGE_DAYS {
             let Some(next) = calendar.last().map(Day::previous).transpose()? else {
@@ -85,6 +120,24 @@ impl Window {
             })
             .collect();
         days.push(None);
+        let drivers = drivers
+            .iter()
+            .map(|name| {
+                calendar
+                    .iter()
+                    .map(|d| {
+                        let values: Vec<f64> = d
+                            .starts()
+                            .map(|t| covariate(name, t).unwrap_or(f64::NAN))
+                            .collect();
+                        let by_time = Series::new(d.start(), d.step_minutes(), &values)
+                            .ok()?
+                            .by_local_time(d);
+                        by_time.iter().all(|v| !v.is_nan()).then_some(by_time)
+                    })
+                    .collect()
+            })
+            .collect();
         let weekend = calendar
             .iter()
             .map(|d| matches!(d.date().weekday(), Weekday::Saturday | Weekday::Sunday))
@@ -92,6 +145,7 @@ impl Window {
         Ok((
             Self {
                 days,
+                drivers,
                 weekend,
                 two_hours: slots / 12,
             },
@@ -99,11 +153,11 @@ impl Window {
         ))
     }
 
-    /// The weighted mean of the days before `i`, per local time.
-    fn base(&self, i: usize) -> Option<Vec<f64>> {
+    /// The weighted mean of the `days` before `i`, per local time.
+    fn base(&self, days: &Days, i: usize) -> Option<Vec<f64>> {
         let mut sum: Vec<f64> = Vec::new();
         let mut total = 0.0;
-        for (d, prices) in self.days[..i].iter().enumerate() {
+        for (d, prices) in days[..i].iter().enumerate() {
             let Some(prices) = prices else { continue };
             let kind = if self.weekend[d] == self.weekend[i] {
                 1.0
@@ -120,8 +174,9 @@ impl Window {
         (total > 0.0).then(|| sum.into_iter().map(|s| s / total).collect())
     }
 
-    /// The four features per local time of day `i`, against its `base`.
-    fn features(&self, i: usize, base: &[f64]) -> Option<Vec<[f64; K]>> {
+    /// The features per local time of day `i`, against its `base`: four from the prices, then one
+    /// per driver.
+    fn features<const K: usize>(&self, i: usize, base: &[f64]) -> Option<Vec<[f64; K]>> {
         let off = |back: usize| -> Option<Vec<f64>> {
             let prices = self.days.get(i.checked_sub(back)?)?.as_ref()?;
             Some(prices.iter().zip(base).map(|(p, b)| p - b).collect())
@@ -129,27 +184,45 @@ impl Window {
         let (yesterday, last_week) = (off(1)?, off(WEEK)?);
         let all = mean(&yesterday);
         let evening = mean(&yesterday[yesterday.len().saturating_sub(self.two_hours)..]);
+        let drivers = self
+            .drivers
+            .iter()
+            .map(|days| {
+                let base = self.base(days, i)?;
+                let today = days[i].as_ref()?;
+                Some(today.iter().zip(base).map(|(x, b)| x - b).collect())
+            })
+            .collect::<Option<Vec<Vec<f64>>>>()?;
         Some(
             yesterday
                 .iter()
                 .zip(&last_week)
-                .map(|(y, w)| [*y, *w, all, evening])
+                .enumerate()
+                .map(|(s, (y, w))| {
+                    core::array::from_fn(|j| match j {
+                        0 => *y,
+                        1 => *w,
+                        2 => all,
+                        3 => evening,
+                        _ => drivers[j - PRICE_FEATURES][s],
+                    })
+                })
                 .collect(),
         )
     }
 
     /// The point forecasts per local time of every day from [`WARM_UP`] on, each made from the days
     /// before it alone; the last is the day to forecast.
-    fn points(&self) -> Vec<Option<Vec<f64>>> {
+    fn points<const K: usize>(&self) -> Vec<Option<Vec<f64>>> {
         let n = self.days.len();
-        let inputs: Vec<Option<Inputs>> = (0..n)
+        let inputs: Vec<Option<Inputs<K>>> = (0..n)
             .map(|i| {
-                let base = self.base(i)?;
+                let base = self.base(&self.days, i)?;
                 let x = self.features(i, &base)?;
                 Some((base, x))
             })
             .collect();
-        let sums: Vec<Option<Sums>> = (0..n)
+        let sums: Vec<Option<Sums<K>>> = (0..n)
             .map(|i| {
                 let (base, x) = inputs[i].as_ref()?;
                 Some(Sums::of(x, base, self.days[i].as_ref()?))
@@ -165,9 +238,15 @@ impl Window {
     }
 }
 
-impl Sums {
+impl<const K: usize> Sums<K> {
     fn of(x: &[[f64; K]], base: &[f64], prices: &[f64]) -> Self {
-        let mut s = Self::default();
+        let mut s = Self {
+            first: [0.0; K],
+            second: [0.0; K],
+            gram: [[0.0; K]; K],
+            cross: [0.0; K],
+            n: 0.0,
+        };
         for ((x, b), p) in x.iter().zip(base).zip(prices) {
             for j in 0..K {
                 s.first[j] += x[j];
@@ -184,7 +263,7 @@ impl Sums {
 }
 
 /// The ridge coefficients from the days before, the latest last.
-fn fit(days: &[Option<Sums>]) -> [f64; K] {
+fn fit<const K: usize>(days: &[Option<Sums<K>>]) -> [f64; K] {
     let (mut first, mut second, mut n) = ([0.0; K], [0.0; K], 0.0);
     let (mut gram, mut cross, mut weight) = ([[0.0; K]; K], [0.0; K], 0.0);
     for (i, s) in days.iter().enumerate() {
@@ -221,7 +300,7 @@ fn fit(days: &[Option<Sums>]) -> [f64; K] {
 }
 
 /// Solves `a·x = b` for a symmetric positive definite `a` (the penalty makes it so), by Cholesky.
-fn solve(a: [[f64; K]; K], b: [f64; K]) -> [f64; K] {
+fn solve<const K: usize>(a: [[f64; K]; K], b: [f64; K]) -> [f64; K] {
     let mut l = [[0.0; K]; K];
     for i in 0..K {
         for j in 0..=i {
@@ -246,7 +325,7 @@ fn solve(a: [[f64; K]; K], b: [f64; K]) -> [f64; K] {
     x
 }
 
-fn dot(a: &[f64; K], b: &[f64; K]) -> f64 {
+fn dot<const K: usize>(a: &[f64; K], b: &[f64; K]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
@@ -272,37 +351,71 @@ pub(crate) struct Fitted {
 
 impl Ridge {
     pub(crate) fn fitted(history: &Series<'_>, day: &Day) -> Result<Fitted> {
-        let missing = || {
-            let reason =
-                "it needs yesterday, the same day last week, and at least 11 of the last 28 days";
-            Error::no_forecast(RIDGE, day, reason)
-        };
-        let (window, calendar) = Window::read(history, day)?;
-        let mut points = window.points();
-        let centre = points.pop().flatten().ok_or_else(missing)?;
-        let mut errors = Vec::new();
-        for (d, point) in calendar[WARM_UP..RIDGE_DAYS].iter().zip(points) {
-            let observed = history.on(d);
-            match point {
-                Some(p) => errors.extend(
-                    observed
-                        .iter()
-                        .zip(d.slots())
-                        .map(|(y, s)| y - p.get(s).copied().unwrap_or(f64::NAN)),
-                ),
-                None => errors.extend(observed.iter().map(|_| f64::NAN)),
-            }
-        }
-        Ok(Fitted {
-            centre: day
-                .slots()
-                .into_iter()
-                .map(|s| centre.get(s).copied().ok_or_else(missing))
-                .collect::<Result<_>>()?,
-            start: calendar[WARM_UP].start(),
-            errors,
-        })
+        let missing =
+            "it needs yesterday, the same day last week, and at least 11 of the last 28 days";
+        let (window, calendar) = Window::read(history, day, &[], |_, _| None)?;
+        fitted::<PRICE_FEATURES>(RIDGE, missing, &window, &calendar, history, day)
     }
+}
+
+impl RidgeWeather {
+    fn fitted(task: &Task<'_>) -> Result<Fitted> {
+        let (history, day) = (&task.history, task.day);
+        let (window, calendar) =
+            Window::read(history, day, &DRIVERS, |name, t| task.covariate(name, t))?;
+        let names = DRIVERS.join(", ");
+        if window.drivers.iter().any(|d| d[RIDGE_DAYS].is_none()) {
+            let reason = format!("it needs {names} for every interval of the day");
+            return Err(Error::no_forecast(RIDGE_WEATHER, day, reason));
+        }
+        let known = (0..RIDGE_DAYS)
+            .filter(|&i| window.drivers.iter().all(|d| d[i].is_some()))
+            .count();
+        if known < DRIVER_DAYS {
+            let reason = format!(
+                "it needs {names} on at least {DRIVER_DAYS} of the last {RIDGE_DAYS} days, not {known}"
+            );
+            return Err(Error::no_forecast(RIDGE_WEATHER, day, reason));
+        }
+        let missing = "it needs yesterday, the same day last week, and the drivers of both";
+        fitted::<K_WEATHER>(RIDGE_WEATHER, missing, &window, &calendar, history, day)
+    }
+}
+
+/// The point forecast of `day` and the walk-forward errors before it, on `K` features.
+fn fitted<const K: usize>(
+    model: &str,
+    missing: &str,
+    window: &Window,
+    calendar: &[Day],
+    history: &Series<'_>,
+    day: &Day,
+) -> Result<Fitted> {
+    let missing = || Error::no_forecast(model, day, missing);
+    let mut points = window.points::<K>();
+    let centre = points.pop().flatten().ok_or_else(missing)?;
+    let mut errors = Vec::new();
+    for (d, point) in calendar[WARM_UP..RIDGE_DAYS].iter().zip(points) {
+        let observed = history.on(d);
+        match point {
+            Some(p) => errors.extend(
+                observed
+                    .iter()
+                    .zip(d.slots())
+                    .map(|(y, s)| y - p.get(s).copied().unwrap_or(f64::NAN)),
+            ),
+            None => errors.extend(observed.iter().map(|_| f64::NAN)),
+        }
+    }
+    Ok(Fitted {
+        centre: day
+            .slots()
+            .into_iter()
+            .map(|s| centre.get(s).copied().ok_or_else(missing))
+            .collect::<Result<_>>()?,
+        start: calendar[WARM_UP].start(),
+        errors,
+    })
 }
 
 impl Forecaster for Ridge {
@@ -312,6 +425,18 @@ impl Forecaster for Ridge {
 
     fn forecast(&self, task: &Task<'_>) -> Result<Quantiles> {
         let f = Self::fitted(&task.history, task.day)?;
+        let errors = Series::new(f.start, task.day.step_minutes(), &f.errors)?;
+        conformal(&f.centre, task.day, errors, task.levels)
+    }
+}
+
+impl Forecaster for RidgeWeather {
+    fn name(&self) -> &str {
+        RIDGE_WEATHER
+    }
+
+    fn forecast(&self, task: &Task<'_>) -> Result<Quantiles> {
+        let f = Self::fitted(task)?;
         let errors = Series::new(f.start, task.day.step_minutes(), &f.errors)?;
         conformal(&f.centre, task.day, errors, task.levels)
     }

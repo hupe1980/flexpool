@@ -66,6 +66,7 @@ best effort.
 | `urn:open-utility-stack:flex-order:1` | verbucht die Bestellung gegen das bestellte Angebot |
 | `urn:open-utility-stack:flex-settlement:1` | rechnet sie nach und hält das Ergebnis fest |
 | `urn:open-utility-stack:erasure:1` | handelt danach ([Datenschutz](@/privacy.de.md)) |
+| `urn:open-utility-stack:fahrplan-acceptance:1` | hält die Antwort des ÜNB auf einen Fahrplan fest ([Buch](@/book.de.md#was-aus-dem-fahrplan-wurde)) |
 
 Die Regeln, in der Reihenfolge, in der flexpool sie anwendet:
 
@@ -80,9 +81,10 @@ Die Regeln, in der Reihenfolge, in der flexpool sie anwendet:
 3. **Eingestuft.** Ein Ereignis ohne `dataclassification` oder mit einem Wert, den flexpool
    nicht kennt, wird abgelehnt. Ebenso `dataregulation` ohne `datacategory`.
 4. **Einmal.** Ereignisse werden über `source` + `id` dedupliziert. Eine Wiederholung wird
-   mit `duplicate` beantwortet und ändert nichts.
+   mit `duplicate` beantwortet und ändert nichts; eine AS4-Quittung nach einer fachlichen Antwort
+   mit `unchanged`.
 
-Die Antwort sagt je Ereignis, was geschah (`accepted`, `duplicate` oder `refused`, mit Grund).
+Die Antwort sagt je Ereignis, was geschah (`accepted`, `duplicate`, `unchanged` oder `refused`, mit Grund).
 Werden alle Ereignisse abgelehnt, lautet sie `400`, damit ein Absender einen schlechten Stapel
 von einem guten unterscheiden kann.
 

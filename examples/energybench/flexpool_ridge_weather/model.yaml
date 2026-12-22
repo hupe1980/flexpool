@@ -1,0 +1,11 @@
+name: flexpool_ridge_weather
+author: flexpool
+description: "flexpool_ridge plus the delivery day's forecasts known at the cut-off: the ENTSO-E load forecast, the NWP ensemble mean of wind speed at 100 m (onshore and offshore averaged) and of tilted irradiance, each as its deviation from its own recency-weighted 28-day profile. Conformal quantiles from its own walk-forward errors; one small binary, no training data."
+inputs: [history, nwp, load_forecast]
+runner: subprocess
+env: flexpool           # pandas, pyarrow and the flexpool binary
+script: forecaster.py
+family: flexpool
+targets: [price]
+timeout: 120
+live: false   # until its backtest has run

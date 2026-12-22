@@ -11,6 +11,7 @@ import type {
   PortfolioView,
   TelemetryView,
 } from "../data/schema.ts";
+import { Icon, STATUS_ICON } from "../design/Icon.tsx";
 import { mega, power } from "../format/number.ts";
 import { berlinTime, duration, utc } from "../format/time.ts";
 import { type Lang, locale, useT } from "../i18n/index.ts";
@@ -18,6 +19,7 @@ import { PriorityBadge, textOf } from "./alarmParts.tsx";
 import { PriceDay } from "./PriceDay.tsx";
 import { ProblemView } from "./ProblemView.tsx";
 import { age, eventLabel, Instant, Tile } from "./parts.tsx";
+import { Mark } from "./Status.tsx";
 
 type Props = {
   lang: Lang;
@@ -56,7 +58,7 @@ export function Lage(props: Props) {
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-6">
-      <h1 className="m-0 text-2xl font-semibold tracking-tight">{t["lage.heading"]}</h1>
+      <h1 className="m-0 text-large-title font-semibold">{t["lage.heading"]}</h1>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {props.alarms.data ? (
           <AlarmTile
@@ -72,13 +74,15 @@ export function Lage(props: Props) {
           footer={age(t, health.fetchedAt, now)}
         >
           {lost ? (
-            <span className="inline-flex items-center gap-2 font-medium text-[var(--p1)]">
-              <span aria-hidden>⚠</span>
+            <span className="inline-flex items-center gap-2 font-semibold text-[var(--p1)]">
+              <Icon name={STATUS_ICON.critical} />
               {t["conn.down"]}
             </span>
           ) : health.data ? (
             <span className="inline-flex items-center gap-2">
-              <span aria-hidden className="size-2 rounded-full bg-[var(--done)]" />
+              <span className="text-[var(--done)]">
+                <Icon name={STATUS_ICON.done} />
+              </span>
               {t["conn.ok"]} · {t["lage.connection.value"](health.data.version)}
             </span>
           ) : health.problem ? (
@@ -91,11 +95,11 @@ export function Lage(props: Props) {
         <Tile title={t["lage.mode"]} stale={lost || quality(clock, now) === "stale"}>
           {sandbox ? (
             <span>
-              <span className="mr-2 rounded-md bg-[var(--mode-sandbox-fill)] px-2 py-0.5 text-sm font-medium text-[var(--mode-sandbox)]">
+              <span className="mr-2 rounded-md bg-[var(--mode-sandbox-fill)] px-2 py-0.5 text-body font-semibold text-[var(--mode-sandbox)]">
                 {t["mode.sandbox"]}
               </span>
               {t["lage.mode.sandbox"](c.scenario, c.day)}
-              <span className="mt-2 block text-sm text-[var(--text-2)]">
+              <span className="mt-2 block text-body text-[var(--text-2)]">
                 {t["mode.sandbox.hint"]}
               </span>
             </span>
@@ -113,7 +117,7 @@ export function Lage(props: Props) {
         >
           {c?.next && testNow !== undefined ? (
             <div className="flex flex-col gap-3">
-              <span className="text-lg font-medium">
+              <span className="text-title2 font-semibold">
                 {eventLabel(t, c.next)} · <Instant iso={c.next.at} loc={loc} />
               </span>
               <span className="text-[var(--text-2)]">
@@ -122,7 +126,7 @@ export function Lage(props: Props) {
               <button
                 type="button"
                 onClick={props.onNext}
-                className="self-start rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--text-on-accent)]"
+                className="self-start rounded-lg bg-[var(--accent)] px-3 py-1.5 text-body font-semibold text-[var(--text-on-accent)]"
               >
                 {t["action.next"]} <kbd>n</kbd>
               </button>
@@ -180,7 +184,7 @@ export function Lage(props: Props) {
         >
           {p ? (
             <div className="flex flex-col gap-1">
-              <span className="text-lg font-medium">
+              <span className="text-title2 font-semibold">
                 {t["lage.portfolio.value"](p.pools.length, p.assets)}
               </span>
               <span className="text-[var(--text-2)]">
@@ -202,14 +206,14 @@ export function Lage(props: Props) {
                     <button
                       type="button"
                       onClick={() => props.onOpenAssets("offline")}
-                      className="self-start font-medium text-[var(--p2)]"
+                      className="self-start font-semibold text-[var(--p2)]"
                     >
-                      <span aria-hidden>⚠ </span>
+                      <Mark tone="critical" />
                       {t["lage.portfolio.nodata"](live.by_quality.offline)}
                     </button>
                   ) : null}
                   {noData > live.by_quality.offline ? (
-                    <span className="text-sm text-[var(--text-2)]">
+                    <span className="text-body text-[var(--text-2)]">
                       {[
                         live.by_quality.stale
                           ? t["lage.portfolio.stale"](live.by_quality.stale)
@@ -239,7 +243,7 @@ export function Lage(props: Props) {
 }
 
 /** Alarms first on Lage — calm when there are none, loud only for what is unacknowledged. */
-function AlarmTile({
+export function AlarmTile({
   lang,
   d,
   stale,
@@ -267,15 +271,17 @@ function AlarmTile({
         <div className="flex flex-col gap-2">
           <span className="flex flex-wrap items-center gap-2">
             <PriorityBadge t={t} priority={top.priority} />
-            <span className="font-medium">{textOf(lang, top.title)}</span>
+            <span className="font-semibold">{textOf(lang, top.title)}</span>
           </span>
-          <span className="text-sm text-[var(--text-2)]">
+          <span className="text-body text-[var(--text-2)]">
             {t["lage.alarms.counts"](u.p1, u.p2, u.p3)}
           </span>
         </div>
       ) : (
         <span className="inline-flex items-center gap-2 text-[var(--text-2)]">
-          <span aria-hidden className="size-2 rounded-full bg-[var(--done)]" />
+          <span className="text-[var(--done)]">
+            <Icon name={STATUS_ICON.done} />
+          </span>
           {t["lage.alarms.calm"]}
         </span>
       )}

@@ -1,6 +1,6 @@
 +++
 title = "Book"
-description = "Between plan and market: pre-trade checks, a release a person makes, the three intraday auctions, the kill switch and the Fahrplan. Paper only."
+description = "Between plan and market: pre-trade checks, a release a person makes, the three intraday auctions, the kill switch, the Fahrplan and the TSO's answer to it. Paper only."
 
 [extra]
 seo_title = "Intraday auctions, pre-trade checks, kill switch · flexpool"
@@ -68,6 +68,7 @@ that records the release — the desk's preview is a courtesy, not the control.
 | `GET` | `/api/v1/book/day-ahead/delivery?day=` | Fahrplan against measured delivery per pool and quarter ([Delivery](@/delivery.md)) |
 | `GET` | `/api/v1/book/day-ahead/schedule.csv?day=` | The Fahrplan: `pool,start_utc,end_utc,mw` per quarter hour, sell positive; `425` before publication |
 | `GET` | `/api/v1/book/day-ahead/nomination?day=` | The nomination for mako: per pool the route and whole kW per quarter and direction |
+| `GET` | `/api/v1/book/day-ahead/acceptance?day=` | What came of the Fahrplan per Bilanzkreis: delivered, rejected or accepted, with every confirmed difference |
 | `GET` | `/api/v1/book/controls?day=` | Every control with its values now, gaps first, and their fingerprint ([Trading controls](@/controls.md)) |
 
 ```sh
@@ -196,6 +197,25 @@ next release: *Book* marks the pool *Route changed since release*, and positions
 
 With `journal.path`, a release survives a restart: orders and routes are restored from the record
 and checked against their digests, so the nomination keeps its revision.
+
+### What came of the Fahrplan
+
+mako reports the TSO's answers back as CloudEvents on `POST /api/v1/events`
+(`dataschema` `urn:open-utility-stack:fahrplan-acceptance:1`, signed with Standard Webhooks), one per
+Bilanzkreis and ESS document version:
+
+| Stage | Evidence | Means |
+|---|---|---|
+| `delivered` | AS4 receipt | The TSO's gateway has the document — never a business answer |
+| `rejected` | ACK A17 (final), ANO A16 | Refused, with the TSO's reasons |
+| `accepted` | CNF A07, A08 (final) | Confirmed; each quarter compared with what was nominated |
+
+An answer must name a revision flexpool handed over, its release digest, Bilanzkreis and submitter,
+one ESS document id per day and Bilanzkreis, and a version that grows with the revision; anything
+else is refused naming the field. Every answer is journaled before it counts. An answer to a
+superseded revision is kept and never changes the current state. *Book* shows the state per
+Bilanzkreis — open, delivered, rejected, accepted, accepted with differences — and MCP reads it as
+`get_fahrplan_acceptance`. A synthetic case with expected results: [`examples/fahrplan-acceptance`](https://github.com/hupe1980/flexpool/tree/main/examples/fahrplan-acceptance).
 
 ## Delivery
 

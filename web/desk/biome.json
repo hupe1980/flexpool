@@ -6,6 +6,8 @@
       "!node_modules",
       "!dist",
       "!src/data/schema.ts",
+      "!src/design/stack.css",
+      "!src/design/Icon.tsx",
       "!test-results",
       "!playwright-report"
     ]

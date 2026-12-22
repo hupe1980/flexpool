@@ -11,7 +11,7 @@ demo_anchor = "with-docker-three-minutes"
 terminal_label = "Running the demo"
 terminal = """<span class="c">$</span> just demo
 <span class="c">$</span> curl -s localhost:8380/healthz
-{"status":"ok","version":"0.12.1","service":"flexpoold"}
+{"status":"ok","version":"0.13.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run examples/scenarios/demo.toml
 day       2025-10-02
 events
@@ -44,7 +44,7 @@ link = "@/telemetry.md"
 
 [[extra.features]]
 title = "Probabilistic forecasts"
-text = "Nine day-ahead price deciles before the gate, scored by their error and by the bids they make. Bring your own model and see whether it is better or just lucky."
+text = "Nine day-ahead price deciles before the gate, scored by their error and by the bids they make; with load, wind and solar forecasts if you have them. Bring your own model and see whether it is better or just lucky."
 link = "@/forecast.md"
 
 [[extra.features]]
@@ -59,7 +59,7 @@ link = "@/heat.md"
 
 [[extra.features]]
 title = "A book with a kill switch"
-text = "Pre-trade checks, a release journaled with its digest, positions, the Fahrplan nomination for mako, and one switch that withdraws every open order."
+text = "Pre-trade checks, a release journaled with its digest, positions, the Fahrplan nomination for mako and the TSO's answer to it, and one switch that withdraws every open order."
 link = "@/book.md"
 
 [[extra.features]]
@@ -160,6 +160,10 @@ a = "Yes, one heat site: a CHP or heat pump with its tank and peak boiler, plann
 [[extra.faq]]
 q = "Which markets does it cover?"
 a = "German day-ahead (SDAC), the three intraday auctions (IDA1, IDA2, IDA3), FCR and aFRR capacity, and local flexibility markets over UFTP."
+
+[[extra.faq]]
+q = "How does flexpool know whether the TSO accepted its Fahrplan?"
+a = "mako, which submits the Fahrplan, reports the TSO's answer per Bilanzkreis: an AS4 receipt (delivered, never accepted), a rejection with reasons (ACK, ANO) or a confirmation (CNF). flexpool checks it against the revision it handed over and shows every quarter the TSO confirmed differently."
 
 [[extra.faq]]
 q = "What does it cost and how is it licensed?"

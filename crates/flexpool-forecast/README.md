@@ -1,7 +1,8 @@
 # flexpool-forecast
 
 Day-ahead price forecasts for flexpool, on [probcast](https://docs.rs/probcast). The crate adds what is
-specific to a day-ahead price: `ridge`, a small linear model that learns from 28 days of prices; the
+specific to a day-ahead price: `ridge`, a small linear model that learns from 28 days of prices, and
+`ridge-weather`, the same with the day-ahead load, wind and solar forecasts as covariates; the
 market calendar and the cut-off 30 minutes before the gate; and a board that scores every model at
 that cut-off and says which differences are real (95 % intervals, Diebold–Mariano, the 90 % model
 confidence set). No I/O and no clock.

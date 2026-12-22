@@ -14,6 +14,7 @@ export type View =
   | "book"
   | "flex"
   | "pq"
+  | "gallery"
   | "notfound";
 export type ScreenState = {
   view: View;
@@ -44,6 +45,7 @@ const VIEWS: View[] = [
   "alarms",
   "handover",
   "integrations",
+  "gallery",
 ];
 
 export function parse(search: string): ScreenState {

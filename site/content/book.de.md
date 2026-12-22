@@ -1,6 +1,6 @@
 +++
 title = "Buch"
-description = "Zwischen Plan und Markt: Vorhandelsprüfungen, die Freigabe durch einen Menschen, die drei Intraday-Auktionen, der Kill-Switch und der Fahrplan. Nur auf Papier."
+description = "Zwischen Plan und Markt: Vorhandelsprüfungen, die Freigabe durch einen Menschen, die drei Intraday-Auktionen, der Kill-Switch, der Fahrplan und die Antwort des ÜNB darauf. Nur auf Papier."
 
 [extra]
 seo_title = "Intraday-Auktionen, Vorhandelsprüfung, Kill-Switch · flexpool"
@@ -72,6 +72,7 @@ Kontrolle.
 | `GET` | `/api/v1/book/day-ahead/delivery?day=` | Fahrplan gegen gemessene Lieferung je Pool und Viertelstunde ([Lieferung](@/delivery.de.md)) |
 | `GET` | `/api/v1/book/day-ahead/schedule.csv?day=` | Der Fahrplan: `pool,start_utc,end_utc,mw` je Viertelstunde, Verkauf positiv; `425` vor der Veröffentlichung |
 | `GET` | `/api/v1/book/day-ahead/nomination?day=` | Die Nominierung für mako: je Pool die Route und ganze kW je Viertelstunde und Richtung |
+| `GET` | `/api/v1/book/day-ahead/acceptance?day=` | Was aus dem Fahrplan je Bilanzkreis wurde: zugestellt, abgelehnt oder bestätigt, mit jeder bestätigten Abweichung |
 | `GET` | `/api/v1/book/controls?day=` | Jede Kontrolle mit ihren Werten jetzt, Lücken zuerst, und ihr Fingerabdruck ([Handelskontrollen](@/controls.de.md)) |
 
 ## Regelleistung: FCR und aFRR
@@ -198,6 +199,26 @@ geändert seit Freigabe*, die Positionen tragen sie als `next_route`.
 
 Mit `journal.path` überlebt eine Freigabe einen Neustart: Gebote und Routen werden aus dem Eintrag
 wiederhergestellt und gegen ihre Digests geprüft; die Nominierung behält ihre Revision.
+
+### Was aus dem Fahrplan wurde
+
+mako meldet die Antworten des ÜNB als CloudEvents an `POST /api/v1/events` zurück
+(`dataschema` `urn:open-utility-stack:fahrplan-acceptance:1`, signiert nach Standard Webhooks), eine je
+Bilanzkreis und ESS-Dokumentversion:
+
+| Stufe | Beleg | Bedeutet |
+|---|---|---|
+| `delivered` | AS4-Quittung | Das Gateway des ÜNB hat das Dokument — nie eine fachliche Antwort |
+| `rejected` | ACK A17 (final), ANO A16 | Abgelehnt, mit den Gründen des ÜNB |
+| `accepted` | CNF A07, A08 (final) | Bestätigt; jede Viertelstunde mit der Nominierung verglichen |
+
+Eine Antwort muss eine Revision nennen, die flexpool übergeben hat, deren Release-Digest, Bilanzkreis
+und Absender, eine ESS-Dokumentkennung je Tag und Bilanzkreis und eine Version, die mit der Revision
+wächst; alles andere wird mit dem Feldnamen abgewiesen. Jede Antwort wird journalisiert, bevor sie
+zählt. Eine Antwort auf eine überholte Revision bleibt erhalten und ändert den aktuellen Stand nie.
+*Buch* zeigt den Stand je Bilanzkreis — offen, zugestellt, abgelehnt, bestätigt, bestätigt mit
+Abweichungen —, MCP liest ihn als `get_fahrplan_acceptance`. Ein synthetischer Fall mit erwarteten
+Ergebnissen: [`examples/fahrplan-acceptance`](https://github.com/hupe1980/flexpool/tree/main/examples/fahrplan-acceptance).
 
 ## Lieferung
 

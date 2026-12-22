@@ -64,6 +64,10 @@ async function pastBalancing(url: string) {
   if (!res.ok) throw new Error(`advance: ${res.status}`);
 }
 
+// The demo's reserve, sized on probcast's seeded paths (0.11: Marsaglia polar normals).
+const RESERVE =
+  "Für Regelreserve vorgehalten: oben 13 MW 12:00–16:00; unten 24 MW 08:00–12:00, 13 MW 12:00–16:00, 24 MW 20:00–00:00.";
+
 function scenarioFile(name: string): string {
   const dir = mkdtempSync(join(tmpdir(), "flexpool-e2e-"));
   const file = join(dir, "s.toml");
@@ -273,11 +277,13 @@ try {
         .getByText("Für Regelreserve vorgehalten", { exact: true })
         .waitFor({ timeout: 5000 });
       await page.getByText(/^Planbare Leistung ±45,5 MW$/).waitFor();
-      await page
-        .getByRole("img", {
-          name: /Für Regelreserve vorgehalten: oben 10 MW 12:00–16:00; unten 24 MW 08:00–12:00, 10 MW 12:00–16:00, 24 MW 20:00–00:00\./,
-        })
-        .waitFor();
+      const reserve = page.getByRole("img", { name: /Für Regelreserve vorgehalten: / });
+      await reserve.waitFor();
+      const named = (await reserve.getAttribute("aria-label"))?.replace(
+        /^.*(?=Für Regelreserve)/,
+        "",
+      );
+      expect(named === RESERVE, `reserve named ${JSON.stringify(named)}`);
       // The state of charge beneath, in words.
       await page
         .getByRole("img", { name: /^Geplanter Ladestand zwischen \d+ % \(\d\d:\d\d\) und \d+ %/ })
@@ -365,7 +371,10 @@ try {
       await page.keyboard.press("b");
       await page.getByRole("heading", { name: "Buch", level: 1 }).waitFor();
       await page.getByText("Vorhandelsprüfungen").waitFor({ timeout: 15000 });
-      expect((await page.getByText("✗").count()) === 0, "a check failed in the demo");
+      expect(
+        (await page.getByText("verletzt", { exact: true }).count()) === 0,
+        "a check failed in the demo",
+      );
       // 031: before the day-ahead, the balancing bids per 4-hour block; Süd says why it has none.
       await page.getByRole("heading", { name: "Regelleistung · FCR und aFRR" }).waitFor();
       await page.getByText("Prüfungen vor der Freigabe").waitFor();
@@ -378,7 +387,7 @@ try {
       await page.getByRole("heading", { name: "Buch", level: 1 }).click();
       await page.getByText("Gebote und Zuschläge je Block").click({ timeout: 15000 });
       await page
-        .getByText(/✓ bezuschlagt, /)
+        .getByText(/bezuschlagt, /)
         .first()
         .waitFor({ timeout: 15000 });
       await page.getByText("FCR geschlossen").waitFor();
@@ -711,9 +720,29 @@ try {
   await test("An unknown view shows not-found with a way back (edge case)", async () => {
     const { page } = await openPage(browser, `${sandbox.url}/?view=nope`);
     await page.getByText("Diese Ansicht gibt es nicht.").waitFor({ timeout: 2500 });
+    await axe(page, "not found");
     await page.getByRole("button", { name: "Zur Lage" }).click();
     await page.getByRole("heading", { name: "Lage" }).waitFor();
     expect(new URL(page.url()).search === "", `URL not reset: ${page.url()}`);
+    await page.close();
+  });
+
+  await test("Gallery: the shared parts in every state, light, dark and more contrast (design)", async () => {
+    const { page, errors } = await openPage(browser, `${sandbox.url}/?view=gallery`);
+    await page.getByRole("heading", { name: "Galerie", level: 1 }).waitFor();
+    await page.getByRole("heading", { name: "Hell", level: 2 }).waitFor();
+    await page.getByRole("heading", { name: "Dunkel", level: 2 }).waitFor();
+    // Status is word, icon and tint: every chip carries its icon.
+    const chips = page.getByText("Fehlgeschlagen", { exact: true });
+    expect((await chips.count()) === 2, "a status chip per column");
+    expect(
+      (await chips.first().locator("svg[aria-hidden]").count()) === 1,
+      "a status chip without its icon",
+    );
+    await axe(page, "Gallery");
+    await page.emulateMedia({ contrast: "more" });
+    await axe(page, "Gallery more contrast");
+    expect(errors.length === 0, `console: ${errors.join(" | ")}`);
     await page.close();
   });
 

@@ -11,7 +11,7 @@ demo_anchor = "mit-docker-drei-minuten"
 terminal_label = "Die Demo starten"
 terminal = """<span class="c">$</span> just demo
 <span class="c">$</span> curl -s localhost:8380/healthz
-{"status":"ok","version":"0.12.1","service":"flexpoold"}
+{"status":"ok","version":"0.13.0","service":"flexpoold"}
 <span class="c">$</span> flexpool scenario run examples/scenarios/demo.toml
 day       2025-10-02
 events
@@ -44,7 +44,7 @@ link = "@/telemetry.md"
 
 [[extra.features]]
 title = "Probabilistische Prognosen"
-text = "Neun Day-Ahead-Preisdezile vor dem Gate, bewertet an ihrem Fehler und an den Geboten, die sie ergeben. Mit dem eigenen Modell daneben zeigt sich, ob es besser ist oder nur Glück hatte."
+text = "Neun Day-Ahead-Preisdezile vor dem Gate, bewertet an ihrem Fehler und an den Geboten, die sie ergeben; mit Last-, Wind- und Solarprognosen, wenn vorhanden. Mit dem eigenen Modell daneben zeigt sich, ob es besser ist oder nur Glück hatte."
 link = "@/forecast.md"
 
 [[extra.features]]
@@ -59,7 +59,7 @@ link = "@/heat.md"
 
 [[extra.features]]
 title = "Ein Buch mit Not-Aus"
-text = "Pre-Trade-Prüfungen, eine Freigabe mit Digest im Journal, Positionen, die Fahrplan-Nominierung für mako und ein Schalter, der jede offene Order zurückzieht."
+text = "Pre-Trade-Prüfungen, eine Freigabe mit Digest im Journal, Positionen, die Fahrplan-Nominierung für mako und die Antwort des ÜNB darauf und ein Schalter, der jede offene Order zurückzieht."
 link = "@/book.md"
 
 [[extra.features]]
@@ -160,6 +160,10 @@ a = "Ja, einen Wärmestandort: BHKW oder Wärmepumpe mit Speicher und Spitzenkes
 [[extra.faq]]
 q = "Welche Märkte deckt es ab?"
 a = "Den deutschen Day-Ahead-Markt (SDAC), die drei Intraday-Auktionen (IDA1, IDA2, IDA3), FCR- und aFRR-Leistung und lokale Flexibilitätsmärkte über UFTP."
+
+[[extra.faq]]
+q = "Woher weiß flexpool, ob der ÜNB den Fahrplan angenommen hat?"
+a = "mako, das den Fahrplan einreicht, meldet die Antwort des ÜNB je Bilanzkreis: eine AS4-Quittung (zugestellt, nie angenommen), eine Ablehnung mit Gründen (ACK, ANO) oder eine Bestätigung (CNF). flexpool prüft sie gegen die übergebene Revision und zeigt jede Viertelstunde, die der ÜNB anders bestätigt hat."
 
 [[extra.faq]]
 q = "Was kostet es, und unter welcher Lizenz steht es?"

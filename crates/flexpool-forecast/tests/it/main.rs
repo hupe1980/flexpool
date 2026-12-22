@@ -2,6 +2,7 @@
 #![expect(clippy::unwrap_used, reason = "tests")]
 
 use flexpool_core::BusinessDay;
+use flexpool_forecast::probcast::jiff;
 use flexpool_forecast::{
     Board, ENSEMBLE, Forecast, Interval, LEVELS, MEDIAN, Model, Models, NoForecast, REFERENCE,
     RIDGE, error_lag1, submitted,
@@ -397,4 +398,115 @@ fn an_intraday_forecast_starts_from_the_latest_auction() {
     // Nothing to start from before the day-ahead results.
     let early = make(r.auctions(), Ida::First, datetime!(2025-11-19 12:00 +01:00)).unwrap_err();
     assert_eq!(early, NoForecast::NotPublished(d.date()));
+}
+
+/// 28 hourly days before 2026-06-30 and the day itself: prices that follow the load forecast
+/// exactly, and the three drivers on the same grid (`load` scaled by `shock` per day).
+fn weather_window(shock: impl Fn(usize) -> f64) -> (Vec<f64>, [Vec<f64>; 3], jiff::Timestamp) {
+    use flexpool_forecast::probcast::Day;
+    let first = Day::new(
+        jiff::civil::date(2026, 6, 2),
+        jiff::tz::TimeZone::get("Europe/Berlin").unwrap(),
+        60,
+    )
+    .unwrap();
+    let (mut prices, mut load, mut wind, mut solar) = (vec![], vec![], vec![], vec![]);
+    for i in 0..29 * 24 {
+        let (d, h) = (i / 24, f64::from(u32::try_from(i % 24).unwrap()));
+        let l = 30_000.0 + 4_000.0 * (h / 24.0 * std::f64::consts::TAU).sin() + shock(d);
+        load.push(l);
+        prices.push(60.0 + 0.01 * (l - 30_000.0));
+        wind.push(8.0 + f64::from(u32::try_from((i * 37) % 11).unwrap()));
+        solar.push((300.0 * (h - 6.0) / 6.0).clamp(0.0, 600.0));
+    }
+    (prices, [load, wind, solar], first.start())
+}
+
+/// Runs `model` on a [`weather_window`], the drivers as covariates published at the cut-off.
+fn weather_forecast(
+    model: &dyn flexpool_forecast::Forecaster,
+    prices: &[f64],
+    drivers: &[Vec<f64>; 3],
+    start: jiff::Timestamp,
+) -> flexpool_forecast::probcast::Result<Vec<f64>> {
+    use flexpool_forecast::probcast::{
+        Covariates, Cutoff, Day, Levels, Publications, Reading, Series,
+    };
+    let day = Day::new(
+        jiff::civil::date(2026, 6, 30),
+        jiff::tz::TimeZone::get("Europe/Berlin").unwrap(),
+        60,
+    )
+    .unwrap();
+    let cutoff = Cutoff::Prices(11, 30);
+    let published_at = cutoff.issued_at(&day).unwrap();
+    let streams = flexpool_forecast::DRIVERS
+        .iter()
+        .zip(drivers)
+        .map(|(name, values)| {
+            let readings = values
+                .iter()
+                .enumerate()
+                .map(|(i, &value)| Reading {
+                    start: start + jiff::SignedDuration::from_hours(i64::try_from(i).unwrap()),
+                    published_at,
+                    value,
+                })
+                .collect();
+            (*name, Publications::new(readings).unwrap())
+        });
+    let covariates = Covariates::new(streams).unwrap();
+    let levels = Levels::deciles();
+    let history = Series::new(start, 60, &prices[..28 * 24]).unwrap();
+    let task = cutoff
+        .task(history, &day, &levels)?
+        .with_covariates(&covariates);
+    Ok(model.forecast(&task)?.rows().map(|r| r[MEDIAN]).collect())
+}
+
+/// `ridge-weather`: a price that the load forecast explains is forecast from it, where `ridge`,
+/// blind to the day's load, misses; with drivers that never move it is `ridge`; without the day's
+/// drivers there is no forecast.
+#[test]
+fn ridge_weather_reads_the_drivers() {
+    use flexpool_forecast::{Ridge, RidgeWeather};
+    let mae = |f: &[f64], truth: &[f64]| {
+        f.iter().zip(truth).map(|(a, b)| (a - b).abs()).sum::<f64>() / f.len() as f64
+    };
+    let (prices, drivers, start) = weather_window(|d| f64::from((d as u32 * 7919) % 13) * 400.0);
+    let truth = &prices[28 * 24..];
+    let ridge = weather_forecast(&Ridge, &prices, &drivers, start).unwrap();
+    let weather = weather_forecast(&RidgeWeather, &prices, &drivers, start).unwrap();
+    let (r, w) = (mae(&ridge, truth), mae(&weather, truth));
+    assert!(w < r / 4.0, "ridge-weather {w:.3} vs ridge {r:.3}");
+
+    let constant = [
+        vec![30_000.0; 29 * 24],
+        vec![9.0; 29 * 24],
+        vec![0.0; 29 * 24],
+    ];
+    let ridge = weather_forecast(&Ridge, &prices, &constant, start).unwrap();
+    let weather = weather_forecast(&RidgeWeather, &prices, &constant, start).unwrap();
+    assert!(
+        ridge
+            .iter()
+            .zip(&weather)
+            .all(|(a, b)| (a - b).abs() < 1e-9)
+    );
+
+    let mut late = drivers.clone();
+    late[1][28 * 24 + 5] = f64::NAN;
+    let e = weather_forecast(&RidgeWeather, &prices, &late, start).unwrap_err();
+    assert!(
+        e.to_string().contains("for every interval of the day"),
+        "{e}"
+    );
+    let mut sparse = drivers;
+    sparse[0][..20 * 24].fill(f64::NAN);
+    let e = weather_forecast(&RidgeWeather, &prices, &sparse, start).unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("at least 14 of the last 28 days, not 8"),
+        "{e}"
+    );
 }

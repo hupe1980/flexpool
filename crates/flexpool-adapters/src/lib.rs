@@ -1,7 +1,7 @@
 //! The asset edge: read-only sessions to real devices.
 //!
-//! - [`sunspec`]: SunSpec inverters and batteries over Modbus TCP, through ems's sans-I/O driver in
-//!   listening-only mode — it only ever issues function code 3 reads.
+//! - [`sunspec`]: SunSpec inverters and batteries over Modbus TCP (modbus-kit and sunspec-kit, both
+//!   sans-I/O); the only request it can build is a function code 3 read.
 //! - [`iec104`]: plant controllers over IEC 60870-5-104 through the kit's listen-only session —
 //!   it holds no handle that could send a request; only STARTDT, TESTFR and general interrogation go
 //!   out.

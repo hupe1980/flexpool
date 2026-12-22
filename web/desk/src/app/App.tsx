@@ -1,7 +1,8 @@
 // The shell: mode badge, test clock, connection banner, navigation, preferences, shortcuts.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../data/api.ts";
 import { connectionLost, useNow, usePoll } from "../data/poll.ts";
+import { Icon } from "../design/Icon.tsx";
 import { berlinDateTime, berlinTime, utc } from "../format/time.ts";
 import { catalogues, type Lang, LangContext, locale } from "../i18n/index.ts";
 import { load, save } from "../state/storage.ts";
@@ -17,8 +18,12 @@ import { Pq } from "./Pq.tsx";
 import { problemTitle } from "./ProblemView.tsx";
 import { eventLabel } from "./parts.tsx";
 import { Shortcuts } from "./Shortcuts.tsx";
+import { Mark } from "./Status.tsx";
 import { Uebergabe } from "./Uebergabe.tsx";
 import { Zeitstrahl } from "./Zeitstrahl.tsx";
+
+// The gallery is for people building the desk: its own chunk, never in the main bundle.
+const Gallery = lazy(() => import("./Gallery.tsx").then((m) => ({ default: m.Gallery })));
 
 /** The model the daemon uses unless another is named. */
 const DEFAULT_MODEL = "ensemble";
@@ -96,6 +101,7 @@ export function App() {
       integrations: "nav.integrationen",
       alarms: "nav.meldungen",
       handover: "nav.uebergabe",
+      gallery: "gallery.title",
       notfound: "nav.lage",
     } as const;
     document.title = `${t[title[screen.view]]} · flexpool`;
@@ -182,14 +188,14 @@ export function App() {
       type="button"
       aria-current={screen.view === view ? "page" : undefined}
       onClick={() => setScreen({ view, alarm: undefined })}
-      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm ${screen.view === view ? "bg-[var(--fill-strong)] font-medium" : "text-[var(--text-2)] hover:bg-[var(--fill)]"}`}
+      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-body ${screen.view === view ? "bg-[var(--fill-strong)] font-semibold" : "text-[var(--text-2)] hover:bg-[var(--fill)]"}`}
     >
       {label}
       {count > 0 ? (
         <span
           role="img"
           aria-label={t["nav.badge"](count)}
-          className={`min-w-5 rounded-full px-1.5 text-center text-xs font-semibold ${unack && unack.p1 > 0 ? "bg-[var(--p1)] text-[var(--text-on-critical)]" : "bg-[var(--p2-fill)] text-[var(--p2)]"}`}
+          className={`min-w-5 rounded-full px-1.5 text-center text-callout font-semibold ${unack && unack.p1 > 0 ? "bg-[var(--p1)] text-[var(--text-on-critical)]" : "bg-[var(--p2-fill)] text-[var(--p2)]"}`}
         >
           {count}
         </span>
@@ -204,10 +210,10 @@ export function App() {
     <LangContext.Provider value={lang}>
       <div className="flex min-h-screen flex-col">
         <header className="sticky top-0 z-10 flex print:hidden flex-wrap items-center gap-3 border-b border-[var(--separator)] bg-[var(--material)] px-4 py-2 backdrop-blur-xl">
-          <span className="font-semibold tracking-tight">
-            <span aria-hidden className="text-[var(--accent)]">
-              ⚡
-            </span>{" "}
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            <span className="text-[var(--accent)]">
+              <Icon name="grid" />
+            </span>
             {t["app.title"]}
           </span>
           <nav aria-label={t["nav.label"]} className="flex max-w-full flex-wrap gap-0.5">
@@ -226,10 +232,10 @@ export function App() {
           {/* The trailing controls wrap as one group, never leaving one alone on a line; on a phone the group wraps inside itself. */}
           <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
             {clock.data ? (
-              <span className="flex items-center gap-2 text-sm">
+              <span className="flex items-center gap-2 text-body">
                 <span
                   title={t["mode.sandbox.hint"]}
-                  className="rounded-md bg-[var(--mode-sandbox-fill)] px-2 py-0.5 font-medium text-[var(--mode-sandbox)]"
+                  className="rounded-md bg-[var(--mode-sandbox-fill)] px-2 py-0.5 font-semibold text-[var(--mode-sandbox)]"
                 >
                   {t["mode.sandbox"]}
                 </span>
@@ -237,13 +243,13 @@ export function App() {
                 <time
                   dateTime={clock.data.now}
                   title={t["clock.utc"](utc(clock.data.now))}
-                  className="font-medium"
+                  className="font-semibold"
                 >
                   {berlinDateTime(clock.data.now, loc)}
                 </time>
               </span>
             ) : null}
-            <label className="flex items-center gap-1 text-sm text-[var(--text-2)]">
+            <label className="flex items-center gap-1 text-body text-[var(--text-2)]">
               <span className="sr-only">{t["prefs.language"]}</span>
               <select
                 value={lang}
@@ -258,7 +264,7 @@ export function App() {
                 </option>
               </select>
             </label>
-            <label className="flex items-center gap-1 text-sm text-[var(--text-2)]">
+            <label className="flex items-center gap-1 text-body text-[var(--text-2)]">
               <span className="sr-only">{t["prefs.appearance"]}</span>
               <select
                 value={appearance}
@@ -281,19 +287,15 @@ export function App() {
                   beep(); // the click unlocks audio and proves the tone works
                 else unlockAudio();
               }}
-              className="rounded-md px-1.5 py-0.5 text-sm text-[var(--text-2)] hover:bg-[var(--fill)]"
+              className="rounded-md px-1.5 py-0.5 text-body text-[var(--text-2)] hover:bg-[var(--fill)]"
             >
-              <span aria-hidden>{sound && !blocked ? "🔔" : "🔕"} </span>
-              {/* The icon says it (the word is read out); shown only when the browser blocks. */}
-              <span className={sound && blocked ? "" : "sr-only"}>
-                {sound ? (blocked ? t["sound.blocked"] : t["sound.on"]) : t["sound.off"]}
-              </span>
+              {sound ? (blocked ? t["sound.blocked"] : t["sound.on"]) : t["sound.off"]}
             </button>
             <button
               type="button"
               onClick={() => setHelp(true)}
               aria-label={t["shortcuts.title"]}
-              className="text-sm"
+              className="text-body"
             >
               <kbd>?</kbd>
             </button>
@@ -303,9 +305,9 @@ export function App() {
         {lost ? (
           <div
             role="alert"
-            className="bg-[var(--p1-fill)] px-4 py-2 text-sm font-medium text-[var(--p1)]"
+            className="bg-[var(--p1-fill)] px-4 py-2 text-body font-semibold text-[var(--p1)]"
           >
-            <span aria-hidden>⚠ </span>
+            <Mark tone="critical" />
             {t["conn.lost"](
               health.fetchedAt
                 ? berlinDateTime(new Date(health.fetchedAt).toISOString(), loc)
@@ -317,10 +319,10 @@ export function App() {
         {halt.data?.halted ? (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-x-3 bg-[var(--p1)] px-4 py-2 text-sm font-semibold text-[var(--text-on-critical)]"
+            className="flex flex-wrap items-center gap-x-3 bg-[var(--p1)] px-4 py-2 text-body font-semibold text-[var(--text-on-critical)]"
           >
             <span>
-              <span aria-hidden>■ </span>
+              <Mark icon="stop" />
               {t["book.halted"](
                 halt.data.by ?? "",
                 halt.data.since ? berlinTime(halt.data.since, loc) : "",
@@ -415,6 +417,10 @@ export function App() {
             />
           ) : screen.view === "handover" ? (
             <Uebergabe lang={lang} />
+          ) : screen.view === "gallery" ? (
+            <Suspense fallback={null}>
+              <Gallery lang={lang} />
+            </Suspense>
           ) : screen.view === "integrations" ? (
             <Integrationen
               lang={lang}
@@ -424,7 +430,7 @@ export function App() {
             />
           ) : (
             <div className="mx-auto max-w-5xl p-6">
-              <p>{t.notfound}</p>
+              <h1 className="m-0 mb-2 text-large-title font-semibold">{t.notfound}</h1>
               <button
                 type="button"
                 className="text-[var(--accent)]"
@@ -442,7 +448,7 @@ export function App() {
           aria-live="polite"
           className={
             toast
-              ? "fixed right-4 bottom-4 rounded-lg border border-[var(--separator)] bg-[var(--surface-raised)] px-4 py-2 text-sm shadow-[var(--shadow-popover)]"
+              ? "fixed right-4 bottom-4 rounded-lg border border-[var(--separator)] bg-[var(--surface-raised)] px-4 py-2 text-body shadow-[var(--shadow-popover)]"
               : "sr-only"
           }
         >

@@ -604,7 +604,15 @@ impl RecordView {
             alarm: r.body.alarm.clone(),
             priority: r.body.priority,
             who: r.body.who.clone(),
-            text: r.body.text.clone(),
+            // A Fahrplan record's text is a JSON document; the journal view says what it was.
+            text: match r.kind() {
+                Some(k) if k.is_fahrplan() => r
+                    .body
+                    .text
+                    .as_deref()
+                    .map(|t| crate::fahrplan::summary(k, t)),
+                _ => r.body.text.clone(),
+            },
             until: r.body.until.map(rfc3339),
             title: None,
             hash: r.hash.clone(),

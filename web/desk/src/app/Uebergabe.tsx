@@ -9,6 +9,7 @@ import { berlinDateTime, berlinTime } from "../format/time.ts";
 import { type Catalogue, type Lang, locale, useT } from "../i18n/index.ts";
 import { PriorityBadge, recordWord, textOf } from "./alarmParts.tsx";
 import { ProblemView } from "./ProblemView.tsx";
+import { Mark } from "./Status.tsx";
 
 export function Uebergabe({ lang }: { lang: Lang }) {
   const t = useT();
@@ -21,7 +22,7 @@ export function Uebergabe({ lang }: { lang: Lang }) {
   const d = h.data;
   const section = (title: string, body: React.ReactNode) => (
     <section className="flex flex-col gap-2 break-inside-avoid">
-      <h2 className="m-0 text-base font-semibold">{title}</h2>
+      <h2 className="m-0 text-title3 font-semibold">{title}</h2>
       {body}
     </section>
   );
@@ -35,7 +36,7 @@ export function Uebergabe({ lang }: { lang: Lang }) {
             <PriorityBadge t={t} priority={a.priority} />
             <span>{textOf(lang, a.title)}</span>
             {shelved && a.shelved ? (
-              <span className="text-sm text-[var(--text-2)]">
+              <span className="text-body text-[var(--text-2)]">
                 {t["meld.shelved.until"](
                   berlinTime(a.shelved.until, loc),
                   a.shelved.by,
@@ -51,7 +52,7 @@ export function Uebergabe({ lang }: { lang: Lang }) {
     list.length === 0 ? (
       <p className="m-0 text-[var(--text-2)]">{t["ueb.none"]}</p>
     ) : (
-      <ol className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+      <ol className="m-0 flex list-none flex-col gap-1 p-0 text-body">
         {list.map((r) => (
           <li key={r.seq} className="flex flex-wrap gap-x-3">
             <time dateTime={r.at} className="text-[var(--text-2)] tabular-nums">
@@ -61,7 +62,7 @@ export function Uebergabe({ lang }: { lang: Lang }) {
             {r.title ? (
               <span>{textOf(lang, r.title)}</span>
             ) : (
-              <span className="font-mono text-xs">{r.alarm}</span>
+              <span className="font-mono text-callout">{r.alarm}</span>
             )}
           </li>
         ))}
@@ -70,8 +71,8 @@ export function Uebergabe({ lang }: { lang: Lang }) {
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-end gap-3">
-        <h1 className="m-0 flex-1 text-2xl font-semibold tracking-tight">{t["ueb.heading"]}</h1>
-        <label className="flex flex-col gap-1 text-sm print:hidden">
+        <h1 className="m-0 flex-1 text-large-title font-semibold">{t["ueb.heading"]}</h1>
+        <label className="flex flex-col gap-1 text-body print:hidden">
           <span className="text-[var(--text-2)]">{t["ueb.period"]}</span>
           <select
             value={hours}
@@ -88,7 +89,7 @@ export function Uebergabe({ lang }: { lang: Lang }) {
         <button
           type="button"
           onClick={() => window.print()}
-          className="rounded-lg bg-[var(--fill-strong)] px-3 py-1 text-sm print:hidden"
+          className="rounded-lg bg-[var(--fill-strong)] px-3 py-1 text-body print:hidden"
         >
           {t["ueb.print"]}
         </button>
@@ -119,11 +120,11 @@ export function Uebergabe({ lang }: { lang: Lang }) {
                 <ul className="m-0 flex list-none flex-col gap-2 p-0">
                   {d.trading.map((r) => (
                     <li key={r.seq} className="rounded-lg bg-[var(--surface)] p-3">
-                      <p className="m-0 font-medium">
+                      <p className="m-0 font-semibold">
                         {t[`ueb.kind.${r.kind}` as "ueb.kind.halted"] ?? r.kind}
                       </p>
                       <p className="m-0 whitespace-pre-wrap break-words">{r.text}</p>
-                      <p className="m-0 mt-1 text-xs text-[var(--text-2)]">
+                      <p className="m-0 mt-1 text-callout text-[var(--text-2)]">
                         {r.who} · {berlinDateTime(r.at, loc)}
                       </p>
                     </li>
@@ -141,7 +142,7 @@ export function Uebergabe({ lang }: { lang: Lang }) {
                   {d.notes.map((n) => (
                     <li key={n.seq} className="rounded-lg bg-[var(--surface)] p-3">
                       <p className="m-0 whitespace-pre-wrap">{n.text}</p>
-                      <p className="m-0 mt-1 text-xs text-[var(--text-2)]">
+                      <p className="m-0 mt-1 text-callout text-[var(--text-2)]">
                         {n.who} · {berlinDateTime(n.at, loc)}
                       </p>
                     </li>
@@ -161,7 +162,7 @@ export function Uebergabe({ lang }: { lang: Lang }) {
                   });
                 }}
               >
-                <label className="flex flex-col gap-1 text-sm">
+                <label className="flex flex-col gap-1 text-body">
                   <span>{t["ueb.note.label"]}</span>
                   <textarea
                     required
@@ -175,16 +176,16 @@ export function Uebergabe({ lang }: { lang: Lang }) {
                 <div className="flex items-center gap-3">
                   <button
                     type="submit"
-                    className="rounded-lg bg-[var(--fill-strong)] px-3 py-1 text-sm"
+                    className="rounded-lg bg-[var(--fill-strong)] px-3 py-1 text-body"
                   >
                     {t["ueb.note.save"]}
                   </button>
-                  <span className="text-xs text-[var(--text-2)]">
+                  <span className="text-callout text-[var(--text-2)]">
                     {t["ueb.note.count"](note.length)}
                   </span>
                 </div>
                 {problem ? (
-                  <p role="alert" className="m-0 text-sm text-[var(--p1)]">
+                  <p role="alert" className="m-0 text-body text-[var(--p1)]">
                     {t["alarm.failed"](problem.detail ?? problem.title)}
                   </p>
                 ) : null}
@@ -217,9 +218,9 @@ function Accept({
   return (
     <div className="flex flex-wrap items-center gap-3 border-t border-[var(--separator)] pt-4">
       {accepted ? (
-        <p className="m-0 font-medium">
-          <span aria-hidden className="text-[var(--done)]">
-            ✓{" "}
+        <p className="m-0 font-semibold">
+          <span className="text-[var(--done)]">
+            <Mark tone="done" />
           </span>
           {t["ueb.accepted"](accepted.who ?? "", berlinTime(accepted.at, loc))}
         </p>
@@ -227,7 +228,7 @@ function Accept({
       <button
         type="button"
         onClick={() => void api.accept().then(onAccepted)}
-        className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--text-on-accent)] print:hidden"
+        className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-body font-semibold text-[var(--text-on-accent)] print:hidden"
       >
         {t["ueb.accept"]}
       </button>

@@ -140,10 +140,7 @@ function WhatIf({ t, loc, day, model, risk, pool, start, whatIf, onWhatIf, offer
   const delta = (a: number, b: number) => `${signedEuros(b - a, loc)}`;
   return (
     <section aria-labelledby="whatif-title" className="flex flex-col gap-2">
-      <h3
-        id="whatif-title"
-        className="m-0 text-xs font-semibold tracking-wide text-[var(--text-2)] uppercase"
-      >
+      <h3 id="whatif-title" className="m-0 text-callout font-semibold text-[var(--text-2)]">
         {t["whatif.title"]}
       </h3>
       <div className="flex flex-wrap gap-2">
@@ -153,17 +150,17 @@ function WhatIf({ t, loc, day, model, risk, pool, start, whatIf, onWhatIf, offer
             type="button"
             aria-pressed={whatIf === c}
             onClick={() => onWhatIf(whatIf === c ? undefined : c)}
-            className="rounded-full border border-[var(--separator)] px-3 py-0.5 text-sm aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--fill-strong)]"
+            className="rounded-full border border-[var(--separator)] px-3 py-0.5 text-body aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--fill-strong)]"
           >
             {t[`whatif.change.${c}` as "whatif.change.no-reserve"] ?? c}
           </button>
         ))}
       </div>
-      <p className="m-0 text-xs text-[var(--text-2)]">{t["whatif.hint"]}</p>
+      <p className="m-0 text-callout text-[var(--text-2)]">{t["whatif.hint"]}</p>
       <div role="status" aria-live="polite" className="flex flex-col gap-2">
         {!whatIf ? null : answer ? (
           <>
-            <p className="m-0 text-[15px] leading-relaxed">{verdict(t, loc, answer)}</p>
+            <p className="m-0 text-title3">{verdict(t, loc, answer)}</p>
             <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 tabular-nums">
               <dt className="text-[var(--text-2)]">{t["whatif.expected"]}</dt>
               <dd className="m-0">
@@ -181,7 +178,7 @@ function WhatIf({ t, loc, day, model, risk, pool, start, whatIf, onWhatIf, offer
         ) : problem ? (
           <ProblemView problem={problem} />
         ) : (
-          <p className="m-0 text-sm text-[var(--text-2)]">{t["whatif.calculating"]}</p>
+          <p className="m-0 text-body text-[var(--text-2)]">{t["whatif.calculating"]}</p>
         )}
       </div>
     </section>
@@ -223,16 +220,16 @@ export function WhyDialog({
       ref={ref}
       onClose={onClose}
       aria-labelledby="why-title"
-      className="m-auto w-[min(40rem,calc(100vw-2rem))] rounded-xl border border-[var(--separator)] bg-[var(--surface-raised)] p-5 text-[var(--text)] shadow-[var(--shadow-popover)] backdrop:bg-black/30"
+      className="m-auto w-[min(40rem,calc(100vw-2rem))] rounded-xl border border-[var(--separator)] bg-[var(--surface-raised)] p-5 text-[var(--text)] shadow-[var(--shadow-popover)] backdrop:bg-[var(--scrim)]"
     >
-      <h2 id="why-title" className="m-0 mb-3 text-base font-semibold">
+      <h2 id="why-title" className="m-0 mb-3 text-title3 font-semibold">
         {t["why.title"](poolName, berlinTime(start, loc))}
       </h2>
       {why ? (
-        <div className="flex flex-col gap-3 text-sm">
-          <p className="m-0 text-[15px] leading-relaxed">{story(t, loc, why).join(" ")}</p>
+        <div className="flex flex-col gap-3 text-body">
+          <p className="m-0 text-title3">{story(t, loc, why).join(" ")}</p>
           <div>
-            <h3 className="m-0 mb-1 text-xs font-semibold tracking-wide text-[var(--text-2)] uppercase">
+            <h3 className="m-0 mb-1 text-callout font-semibold text-[var(--text-2)]">
               {t["why.facts"]}
             </h3>
             <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 tabular-nums">
@@ -269,13 +266,13 @@ export function WhyDialog({
             offered={why.what_ifs}
           />
           <div>
-            <h3 className="m-0 mb-1 text-xs font-semibold tracking-wide text-[var(--text-2)] uppercase">
+            <h3 className="m-0 mb-1 text-callout font-semibold text-[var(--text-2)]">
               {t["why.rules"]}
             </h3>
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {why.rules.map((r) => (
                 <li key={r.id}>
-                  <code className="text-xs">{r.id}</code> — {r.clause} ·{" "}
+                  <code className="text-callout">{r.id}</code> — {r.clause} ·{" "}
                   <a
                     href={r.url}
                     target="_blank"
@@ -292,13 +289,13 @@ export function WhyDialog({
       ) : problem ? (
         <ProblemView problem={problem} />
       ) : (
-        <p className="m-0 text-sm text-[var(--text-2)]">{t.loading}</p>
+        <p className="m-0 text-body text-[var(--text-2)]">{t.loading}</p>
       )}
       <div className="mt-4 flex justify-end">
         <button
           type="button"
           onClick={() => ref.current?.close()}
-          className="rounded-lg bg-[var(--fill-strong)] px-3 py-1 text-sm"
+          className="rounded-lg bg-[var(--fill-strong)] px-3 py-1 text-body"
         >
           {t["why.close"]}
         </button>

@@ -1,0 +1,80 @@
+{
+  "case": "delivery-only",
+  "day": "2025-10-02",
+  "nomination": "nomination.json",
+  "steps": [
+    {
+      "event": {
+        "data": {
+          "at": "2025-10-01T13:05:00Z",
+          "balance_group": "11XFLEXPOOLNORDQ",
+          "day": "2025-10-02",
+          "evidence": {
+            "document_id": "as4-0001@tso.example",
+            "kind": "as4-receipt"
+          },
+          "release_digest": "edd6813d92735cc667a1d4e54679bcd6eb9bc8aed4dbd279c6acc1b3c7611c60",
+          "revision": "sha256:92d753b50fa53ad627a7be70b22dde15171da0b448415ac07d355a432b7dc2d2",
+          "stage": "delivered",
+          "submission": {
+            "document_id": "FP-20251002-NORD",
+            "version": 1
+          }
+        },
+        "dataclassification": "confidential",
+        "datacontenttype": "application/json",
+        "dataschema": "urn:open-utility-stack:fahrplan-acceptance:1",
+        "id": "delivery-1",
+        "source": "https://estate.example/tenants/swm/mako",
+        "specversion": "1.0",
+        "time": "2025-10-01T13:05:00Z",
+        "type": "de.mako.fahrplan.answered"
+      },
+      "expect": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "final": false,
+        "outcome": "accepted",
+        "state": "delivered",
+        "status": 200
+      },
+      "note": "an AS4 receipt: the TSO's gateway has the document"
+    },
+    {
+      "event": {
+        "data": {
+          "at": "2025-10-01T13:05:00Z",
+          "balance_group": "11XFLEXPOOLNORDQ",
+          "day": "2025-10-02",
+          "evidence": {
+            "document_id": "as4-0002@tso.example",
+            "kind": "as4-receipt"
+          },
+          "release_digest": "edd6813d92735cc667a1d4e54679bcd6eb9bc8aed4dbd279c6acc1b3c7611c60",
+          "revision": "sha256:92d753b50fa53ad627a7be70b22dde15171da0b448415ac07d355a432b7dc2d2",
+          "stage": "delivered",
+          "submission": {
+            "document_id": "FP-20251002-NORD",
+            "version": 1
+          }
+        },
+        "dataclassification": "confidential",
+        "datacontenttype": "application/json",
+        "dataschema": "urn:open-utility-stack:fahrplan-acceptance:1",
+        "id": "delivery-2",
+        "source": "https://estate.example/tenants/swm/mako",
+        "specversion": "1.0",
+        "time": "2025-10-01T13:05:00Z",
+        "type": "de.mako.fahrplan.answered"
+      },
+      "expect": {
+        "balance_group": "11XFLEXPOOLNORDQ",
+        "final": false,
+        "outcome": "accepted",
+        "state": "delivered",
+        "status": 200
+      },
+      "note": "an AS4 receipt: the TSO's gateway has the document"
+    }
+  ],
+  "title": "Only AS4 receipts: delivered, never accepted or rejected"
+}

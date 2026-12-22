@@ -7,12 +7,12 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ems_drv::testing::FakeSunSpec;
 use flexpool_adapters::{Backoff, Hub, Protocol, State, store_for};
 use flexpool_core::AssetId;
 use flexpool_portfolio::Portfolio;
 use flexpool_portfolio::edge::{Edge, Iec104Station, Measure, Point, SunSpecDevice};
 use flexpool_telemetry::{QUARTERS_MAX, Quality, RECENT_MAX};
+use sunspec_kit::{Image, Model, Read};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
@@ -38,7 +38,42 @@ async fn eventually(secs: u64, what: &str, mut f: impl FnMut() -> bool) {
     }
 }
 
-// ── A SunSpec device: ems's `FakeSunSpec` behind a TCP listener, every function code recorded ──
+// ── A SunSpec device: a sunspec-kit `Image` behind a Modbus TCP listener, every function code recorded ──
+
+/// A register image that answers reads and records every function code it was sent.
+struct FakeSunSpec {
+    image: Image,
+    codes: Vec<u8>,
+}
+
+impl FakeSunSpec {
+    /// The answer to one MBAP frame: the registers for a read (03), exception 02 for a missing
+    /// register, exception 01 for any other function.
+    fn respond(&mut self, frame: &[u8]) -> Vec<u8> {
+        let fc = frame[7];
+        self.codes.push(fc);
+        let word = |i: usize| u16::from_be_bytes([frame[i], frame[i + 1]]);
+        let pdu = match (fc, frame.len() >= 12) {
+            (3, true) => match self.image.read(Read {
+                address: word(8),
+                count: word(10),
+            }) {
+                Some(words) => {
+                    let mut pdu = vec![3, u8::try_from(words.len() * 2).unwrap()];
+                    pdu.extend(words.iter().flat_map(|w| w.to_be_bytes()));
+                    pdu
+                }
+                None => vec![0x83, 2],
+            },
+            _ => vec![fc | 0x80, 1],
+        };
+        let mut out = frame[..4].to_vec();
+        out.extend(u16::try_from(pdu.len() + 1).unwrap().to_be_bytes());
+        out.push(frame[6]);
+        out.extend(pdu);
+        out
+    }
+}
 
 struct FakeDevice {
     addr: SocketAddr,
@@ -47,12 +82,15 @@ struct FakeDevice {
 }
 
 impl FakeDevice {
-    async fn start(at: Option<SocketAddr>, device: FakeSunSpec) -> Self {
+    async fn start(at: Option<SocketAddr>, image: Image) -> Self {
         let listener = TcpListener::bind(at.unwrap_or_else(|| "127.0.0.1:0".parse().unwrap()))
             .await
             .unwrap();
         let addr = listener.local_addr().unwrap();
-        let device = Arc::new(Mutex::new(device));
+        let device = Arc::new(Mutex::new(FakeSunSpec {
+            image,
+            codes: Vec::new(),
+        }));
         let tasks: Arc<Mutex<Vec<JoinHandle<()>>>> = Arc::new(Mutex::new(Vec::new()));
         let (d, t) = (Arc::clone(&device), Arc::clone(&tasks));
         let accept = tokio::spawn(async move {
@@ -85,7 +123,7 @@ impl FakeDevice {
 
     /// Every function code the device was sent.
     fn codes(&self) -> Vec<u8> {
-        self.device.lock().unwrap().function_codes().to_vec()
+        self.device.lock().unwrap().codes.clone()
     }
 
     /// Closes the listener and every connection.
@@ -97,19 +135,23 @@ impl FakeDevice {
 }
 
 /// Common model, inverter 103 with W = 231 × 10¹, battery 802 with SoC = 873 × 10⁻¹.
-fn sunspec(battery: bool) -> FakeSunSpec {
-    let d = FakeSunSpec::new()
-        .model(1, vec![0; 66])
-        .model(103, vec![0; 50])
-        .point(103, 12, 231)
-        .point(103, 13, 1);
-    if battery {
-        d.model(802, vec![0; 62])
-            .point(802, 9, 873)
-            .point(802, 54, 0xffff) // SoC_SF = −1
+fn sunspec(battery: bool) -> Image {
+    let model = |id: u16, points: &[(&str, f64)]| {
+        let mut m = Model::blank(id, 0).unwrap();
+        for (name, value) in points {
+            m.set(name, *value).unwrap();
+        }
+        m.words().to_vec()
+    };
+    let common = model(1, &[]);
+    let inverter = model(103, &[("W_SF", 1.0), ("W", 2310.0)]);
+    let storage = model(802, &[("SoC_SF", -1.0), ("SoC", 87.3)]);
+    let models: Vec<&[u16]> = if battery {
+        vec![&common, &inverter, &storage]
     } else {
-        d
-    }
+        vec![&common, &inverter]
+    };
+    Image::sunspec(40_000, &models)
 }
 
 fn device(id: &str, asset: &str, addr: SocketAddr) -> SunSpecDevice {
@@ -193,7 +235,7 @@ async fn a_battery_without_the_battery_model_reports_power_and_names_the_problem
         hub.connections()[0]
             .errors
             .iter()
-            .any(|e| e.message.contains("model (802 or 124)"))
+            .any(|e| e.message.contains("battery model (802, 124 or 713)"))
     })
     .await;
     assert!(
@@ -545,7 +587,7 @@ async fn sc_002_a_silent_device_is_noticed_within_poll_plus_timeout() {
     assert!(
         c.errors
             .iter()
-            .any(|e| e.message.contains("no measurement")),
+            .any(|e| e.message.contains("no answer") || e.message.contains("no measurement")),
         "{:?}",
         c.errors
     );

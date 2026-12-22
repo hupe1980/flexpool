@@ -246,11 +246,11 @@ export function Lanes(props: Props) {
   return (
     <section aria-labelledby="lanes-h" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 id="lanes-h" className="m-0 text-base font-semibold">
+        <h2 id="lanes-h" className="m-0 text-title3 font-semibold">
           {t["lanes.title"](current.name)}
         </h2>
         {pools.length > 1 ? (
-          <label className="flex flex-col gap-1 text-sm">
+          <label className="flex flex-col gap-1 text-body">
             <span className="text-[var(--text-2)]">{t["lanes.pool"]}</span>
             <select
               value={current.pool}
@@ -287,17 +287,17 @@ export function Lanes(props: Props) {
             xs.map(() => -power),
           ];
           series.push({
-            stroke: colour("--series-1"),
-            fill: colour("--series-1", 0.12),
+            stroke: colour("--chart-1"),
+            fill: colour("--chart-1", 0.12),
             width: 2,
             ...stepped,
           });
           data.push(steps.map(net));
           if (variant) {
-            series.push({ stroke: colour("--series-2"), width: 1.5, dash: [5, 4], ...stepped });
+            series.push({ stroke: colour("--chart-2"), width: 1.5, dash: [5, 4], ...stepped });
             data.push(variant.units.map((u) => u.variant_mw));
           }
-          const band = colour("--series-3", 0.22);
+          const band = colour("--chart-3", 0.22);
           return {
             opts: {
               scales: { x: { time: false } },
@@ -314,16 +314,16 @@ export function Lanes(props: Props) {
           };
         }}
       />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-2)]">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-callout text-[var(--text-2)]">
         <span className="flex items-center gap-1.5">
-          <span aria-hidden className="inline-block h-0.5 w-4 bg-[var(--series-1)]" />
+          <span aria-hidden className="inline-block h-0.5 w-4 bg-[var(--chart-1)]" />
           {t["lanes.legend.plan"]}
         </span>
         {variant ? (
           <span className="flex items-center gap-1.5">
             <span
               aria-hidden
-              className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--series-2)]"
+              className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--chart-2)]"
             />
             {t["lanes.legend.variant"](label(variant.change))}
           </span>
@@ -337,7 +337,7 @@ export function Lanes(props: Props) {
         </span>
         {holds ? (
           <span className="flex items-center gap-1.5">
-            <span aria-hidden className="inline-block h-3 w-4 bg-[var(--series-3)] opacity-25" />
+            <span aria-hidden className="inline-block h-3 w-4 bg-[var(--chart-3)] opacity-25" />
             {t["lanes.legend.reserve"]}
           </span>
         ) : null}
@@ -362,8 +362,8 @@ export function Lanes(props: Props) {
               series: [
                 {},
                 {
-                  stroke: colour("--series-4"),
-                  fill: colour("--series-4", 0.18),
+                  stroke: colour("--chart-4"),
+                  fill: colour("--chart-4", 0.18),
                   width: 2,
                 },
               ],
@@ -375,14 +375,14 @@ export function Lanes(props: Props) {
       {offered.length > 0 ? (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-[var(--text-2)]">{t["whatif.title"]}</span>
+            <span className="text-body text-[var(--text-2)]">{t["whatif.title"]}</span>
             {offered.map((c) => (
               <button
                 key={c}
                 type="button"
                 aria-pressed={asked === c}
                 onClick={() => setChoice({ wi: asked === c ? undefined : c })}
-                className="rounded-full border border-[var(--separator)] px-3 py-0.5 text-sm aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--fill-strong)]"
+                className="rounded-full border border-[var(--separator)] px-3 py-0.5 text-body aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--fill-strong)]"
               >
                 {label(c)}
               </button>
@@ -391,8 +391,8 @@ export function Lanes(props: Props) {
           <div role="status" aria-live="polite" className="flex flex-col gap-2">
             {!asked ? null : variant ? (
               <>
-                <p className="m-0 text-[15px] leading-relaxed">{verdict(t, loc, variant)}</p>
-                <p className="m-0 flex flex-wrap gap-x-4 text-sm text-[var(--text-2)] tabular-nums">
+                <p className="m-0 text-title3">{verdict(t, loc, variant)}</p>
+                <p className="m-0 flex flex-wrap gap-x-4 text-body text-[var(--text-2)] tabular-nums">
                   {(
                     [
                       [t["whatif.expected"], variant.plan.expected, variant.variant.expected],
@@ -401,7 +401,7 @@ export function Lanes(props: Props) {
                   ).map(([name, before, after]) => (
                     <span key={name}>
                       {name} {euros(before, loc)} → {euros(after, loc)}{" "}
-                      <span className="font-medium text-[var(--text)]">
+                      <span className="font-semibold text-[var(--text)]">
                         ({signedEuros(after - before, loc)})
                       </span>
                     </span>
@@ -436,8 +436,8 @@ export function Lanes(props: Props) {
                         })(),
                         series: [
                           {},
-                          { fill: colour("--series-1"), stroke: colour("--series-1"), ...bars },
-                          { fill: colour("--series-2"), stroke: colour("--series-2"), ...bars },
+                          { fill: colour("--chart-1"), stroke: colour("--chart-1"), ...bars },
+                          { fill: colour("--chart-2"), stroke: colour("--chart-2"), ...bars },
                         ],
                       },
                       data: [
@@ -448,12 +448,12 @@ export function Lanes(props: Props) {
                     })}
                   />
                 ) : null}
-                <p className="m-0 text-xs text-[var(--text-2)]">{t["lanes.delta.legend"]}</p>
+                <p className="m-0 text-callout text-[var(--text-2)]">{t["lanes.delta.legend"]}</p>
               </>
             ) : problem ? (
               <ProblemView problem={problem} />
             ) : (
-              <p className="m-0 text-sm text-[var(--text-2)]">{t["whatif.calculating"]}</p>
+              <p className="m-0 text-body text-[var(--text-2)]">{t["whatif.calculating"]}</p>
             )}
           </div>
         </div>

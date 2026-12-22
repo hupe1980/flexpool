@@ -6,22 +6,24 @@ import { useCallback } from "react";
 import { api } from "../data/api.ts";
 import { usePoll } from "../data/poll.ts";
 import type { RtGroup, RtSeries, RtView } from "../data/schema.ts";
+import { Icon, type IconName } from "../design/Icon.tsx";
 import { amount } from "../format/number.ts";
 import { berlinDateTime, berlinSeconds, berlinTime } from "../format/time.ts";
 import type { Catalogue } from "../i18n/index.ts";
 import { ageSecs } from "./parts.tsx";
+import { Mark } from "./Status.tsx";
 
 /** Seconds without a report before the core counts as silent (flexpoold's `alarm.rt-silent`). */
 export const SILENT_S = 30;
 
 type Mode = "following" | "setpoint-lost" | "manual" | "no-plan" | "off";
 
-const look: Record<Mode, { icon: string; className: string }> = {
-  following: { icon: "●", className: "bg-[var(--done-fill)] text-[var(--done)]" },
-  "setpoint-lost": { icon: "⚠", className: "bg-[var(--p1-fill)] text-[var(--p1)]" },
-  manual: { icon: "✋", className: "bg-[var(--mode-manual-fill)] text-[var(--mode-manual)]" },
-  "no-plan": { icon: "○", className: "bg-[var(--p2-fill)] text-[var(--p2)]" },
-  off: { icon: "○", className: "bg-[var(--fill)] text-[var(--text-2)]" },
+const look: Record<Mode, { icon: IconName; className: string }> = {
+  following: { icon: "check", className: "bg-[var(--done-fill)] text-[var(--done)]" },
+  "setpoint-lost": { icon: "warn", className: "bg-[var(--p1-fill)] text-[var(--p1)]" },
+  manual: { icon: "person", className: "bg-[var(--mode-manual-fill)] text-[var(--mode-manual)]" },
+  "no-plan": { icon: "clock", className: "bg-[var(--p2-fill)] text-[var(--p2)]" },
+  off: { icon: "stop", className: "bg-[var(--fill)] text-[var(--text-2)]" },
 };
 
 function modeOf(m: string): Mode {
@@ -33,9 +35,9 @@ export function ModeChip({ t, mode }: { t: Catalogue; mode: string }) {
   const m = modeOf(mode);
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${look[m].className}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-callout font-semibold ${look[m].className}`}
     >
-      <span aria-hidden>{look[m].icon}</span>
+      <Icon name={look[m].icon} size={14} />
       {t[`rt.mode.${m}`]}
     </span>
   );
@@ -56,28 +58,30 @@ export function Realtime({ t, loc }: { t: Catalogue; loc: string }) {
   return (
     <section aria-labelledby="book-realtime" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="book-realtime" className="m-0 text-lg font-semibold">
+        <h2 id="book-realtime" className="m-0 text-title2 font-semibold">
           {t["rt.title"]}
         </h2>
         {v.core && !quiet ? (
-          <span className="text-xs text-[var(--text-2)] tabular-nums">
+          <span className="text-callout text-[var(--text-2)] tabular-nums">
             {v.core.id}
             {v.core.voters > 1 ? ` · ${t["rt.node"](v.core.node, v.core.voters)}` : ""} ·{" "}
             {t["rt.report"](ageSecs(t, v.core.received_s_ago))}
           </span>
         ) : null}
       </div>
-      <p className="m-0 max-w-prose text-sm text-[var(--text-2)]">{t["rt.lead"]}</p>
+      <p className="m-0 max-w-prose text-body text-[var(--text-2)]">{t["rt.lead"]}</p>
       {v.core && !quiet && v.core.reachable < v.core.voters ? (
-        <p className="m-0 rounded-lg bg-[var(--p2-fill)] px-3 py-2 text-sm font-medium text-[var(--p2)]">
+        <p className="m-0 rounded-lg bg-[var(--p2-fill)] px-3 py-2 text-body font-semibold text-[var(--p2)]">
+          <Mark tone="critical" />
           {t["rt.spare"](v.core.voters - v.core.reachable, v.core.voters)}
         </p>
       ) : null}
       {quiet ? (
         <p
           role="alert"
-          className="m-0 rounded-lg bg-[var(--p1-fill)] px-3 py-2 text-sm font-medium text-[var(--p1)]"
+          className="m-0 rounded-lg bg-[var(--p1-fill)] px-3 py-2 text-body font-semibold text-[var(--p1)]"
         >
+          <Mark tone="critical" />
           {v.core ? t["rt.silent"](ageSecs(t, v.core.received_s_ago)) : t["rt.never"]}
         </p>
       ) : null}
@@ -85,7 +89,7 @@ export function Realtime({ t, loc }: { t: Catalogue; loc: string }) {
         <GroupCard key={g.id} t={t} loc={loc} group={g} stale={quiet} />
       ))}
       {v.events.length > 0 ? (
-        <details className="text-sm">
+        <details className="text-body">
           <summary className="cursor-pointer text-[var(--text-2)]">{t["rt.events"]}</summary>
           <ol className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
             {v.events.slice(0, 12).map((e) => (
@@ -121,12 +125,12 @@ export function GroupCard({
       className={`flex flex-col gap-2 rounded-xl border border-[var(--separator)] bg-[var(--surface)] p-4 ${stale ? "opacity-60" : ""}`}
     >
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 className="m-0 text-base font-semibold">{g.name}</h3>
+        <h3 className="m-0 text-title3 font-semibold">{g.name}</h3>
         <ModeChip t={t} mode={g.mode} />
-        <span className="text-xs text-[var(--text-2)]">
+        <span className="text-callout text-[var(--text-2)]">
           {t["rt.since"](berlinTime(g.since, loc))}
         </span>
-        <span className="ml-auto flex gap-4 text-sm tabular-nums">
+        <span className="ml-auto flex gap-4 text-body tabular-nums">
           <span>
             <span className="text-[var(--text-2)]">{t["rt.award.label"]} </span>
             {t["rt.award"](mw(g.afrr_pos_mw), mw(g.afrr_neg_mw))}
@@ -141,27 +145,29 @@ export function GroupCard({
       {g.mode === "setpoint-lost" && !stale ? (
         <p
           role="alert"
-          className="m-0 rounded-lg bg-[var(--p1-fill)] px-3 py-2 text-sm font-medium text-[var(--p1)]"
+          className="m-0 rounded-lg bg-[var(--p1-fill)] px-3 py-2 text-body font-semibold text-[var(--p1)]"
         >
+          <Mark tone="critical" />
           {t["rt.lost"]}
         </p>
       ) : null}
       {g.manual ? (
-        <p className="m-0 rounded-lg bg-[var(--mode-manual-fill)] px-3 py-2 text-sm text-[var(--mode-manual)]">
+        <p className="m-0 rounded-lg bg-[var(--mode-manual-fill)] px-3 py-2 text-body text-[var(--mode-manual)]">
+          <Mark icon="person" />
           {t["rt.manual"](mw(g.manual.mw), g.manual.by, g.manual.reason)}
         </p>
       ) : null}
       <Corridor t={t} name={g.name} series={g.series} />
       {g.quarter ? (
         <p
-          className={`m-0 text-sm ${g.quarter.passed ? "text-[var(--text-2)]" : "font-medium text-[var(--p1)]"}`}
+          className={`m-0 text-body ${g.quarter.passed ? "text-[var(--text-2)]" : "font-semibold text-[var(--p1)]"}`}
         >
-          <span aria-hidden>{g.quarter.passed ? "✓ " : "✗ "}</span>
+          <Mark tone={g.quarter.passed ? "done" : "critical"} />
           {t["rt.quarter"](g.quarter.passed, g.quarter.allowed, g.quarter.seconds)}
         </p>
       ) : null}
       {g.quarter && g.quarter.requested_mwh !== 0 ? (
-        <p className="m-0 text-sm text-[var(--text-2)] tabular-nums">
+        <p className="m-0 text-body text-[var(--text-2)] tabular-nums">
           {t["rt.energy"](
             amount(g.quarter.requested_mwh, loc, "MWh", 3),
             amount(g.quarter.delivered_mwh, loc, "MWh", 3),
@@ -226,7 +232,7 @@ function Corridor({ t, name, series: s }: { t: Catalogue; name: string; series: 
           strokeWidth={1}
           vectorEffect="non-scaling-stroke"
         />
-        <polygon points={band} fill="var(--series-band)" />
+        <polygon points={band} fill="var(--chart-band)" />
         <path
           d={path(s.target_mw, y)}
           {...line}
@@ -234,13 +240,13 @@ function Corridor({ t, name, series: s }: { t: Catalogue; name: string; series: 
           strokeWidth={1}
           strokeDasharray="3 3"
         />
-        <path d={path(s.setpoint_mw, y)} {...line} stroke="var(--series-1)" strokeWidth={2} />
-        <path d={path(s.reserve_mw, y)} {...line} stroke="var(--series-3)" strokeWidth={1.5} />
+        <path d={path(s.setpoint_mw, y)} {...line} stroke="var(--chart-1)" strokeWidth={2} />
+        <path d={path(s.reserve_mw, y)} {...line} stroke="var(--chart-3)" strokeWidth={1.5} />
       </svg>
-      <figcaption className="flex flex-wrap gap-4 text-xs text-[var(--text-2)]">
-        <Key colour="var(--series-1)" label={t["rt.legend.setpoint"]} />
-        <Key colour="var(--series-3)" label={t["rt.legend.reserve"]} />
-        <Key colour="var(--series-band)" label={t["rt.legend.corridor"]} wide />
+      <figcaption className="flex flex-wrap gap-4 text-callout text-[var(--text-2)]">
+        <Key colour="var(--chart-1)" label={t["rt.legend.setpoint"]} />
+        <Key colour="var(--chart-3)" label={t["rt.legend.reserve"]} />
+        <Key colour="var(--chart-band)" label={t["rt.legend.corridor"]} wide />
         <Key colour="var(--text-2)" label={t["rt.legend.target"]} dashed />
       </figcaption>
     </figure>

@@ -14,6 +14,14 @@
 //! | `de.flexpool.flex.offer.sent` | `urn:open-utility-stack:flex-offer:1` | `confidential` (prices) |
 //! | `de.flexpool.erasure.confirmed` | `urn:open-utility-stack:erasure:1:confirmation` | `confidential`, GDPR, `standard` |
 //!
+//! Received, on `POST /api/v1/events` and selected by `dataschema` alone (CE-3):
+//!
+//! | `dataschema` | What |
+//! |---|---|
+//! | `urn:open-utility-stack:flex-request:1`, `flex-order:1`, `flex-settlement:1` | a grid operator's request, order and settlement ([`crate::market`]) |
+//! | `urn:open-utility-stack:erasure:1` | another role erased a person ([`crate::erasure`]) |
+//! | `urn:open-utility-stack:fahrplan-acceptance:1` | the answer to a submitted Fahrplan, per balance group ([`crate::fahrplan`]) |
+//!
 //! `source` names the deployment (`events.source`, such as
 //! `https://estate.example/tenants/swm/flexpool`), so `source` + `id` is unique (CE-1).
 
@@ -127,8 +135,16 @@ pub mod consumed {
     pub const FLEX_SETTLEMENT: &str = "urn:open-utility-stack:flex-settlement:1";
     /// Another role erased a person.
     pub const ERASURE: &str = "urn:open-utility-stack:erasure:1";
+    /// The answer to a submitted Fahrplan: delivered, rejected or accepted, per balance group.
+    pub const FAHRPLAN_ACCEPTANCE: &str = "urn:open-utility-stack:fahrplan-acceptance:1";
     /// Every one of them.
-    pub const ALL: [&str; 4] = [FLEX_REQUEST, FLEX_ORDER, FLEX_SETTLEMENT, ERASURE];
+    pub const ALL: [&str; 5] = [
+        FLEX_REQUEST,
+        FLEX_ORDER,
+        FLEX_SETTLEMENT,
+        ERASURE,
+        FAHRPLAN_ACCEPTANCE,
+    ];
 }
 
 /// Whether flexpoold may emit `name`.

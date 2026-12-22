@@ -12,7 +12,8 @@ publish.workspace      = true
 flexpool-core      = { workspace = true }
 flexpool-portfolio = { workspace = true }
 flexpool-telemetry = { workspace = true }
-ems-drv            = { workspace = true }
+modbus-kit         = { workspace = true }
+sunspec-kit        = { workspace = true }
 iec60870           = { workspace = true }
 serde              = { workspace = true }
 time               = { workspace = true }
@@ -20,7 +21,6 @@ tokio              = { workspace = true, features = ["io-util"] }
 tracing            = { workspace = true }
 
 [dev-dependencies]
-ems-drv = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["io-util", "test-util"] }
 
 [[test]]

@@ -4,6 +4,7 @@
 import { api } from "../data/api.ts";
 import type { Live } from "../data/poll.ts";
 import type { ConnectionsView, ConnectionView, DeliveriesView } from "../data/schema.ts";
+import { Icon, type IconName, STATUS_ICON } from "../design/Icon.tsx";
 import { berlinDateTime } from "../format/time.ts";
 import { type Catalogue, type Lang, locale, useT } from "../i18n/index.ts";
 import { DeliveryList } from "./Deliveries.tsx";
@@ -29,7 +30,7 @@ export function Integrationen({ lang, connections, deliveries, onResent }: Props
   const sandbox = list.some((c) => c.protocol === "simulator");
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6">
-      <h1 className="m-0 text-2xl font-semibold tracking-tight">{t["int.heading"]}</h1>
+      <h1 className="m-0 text-large-title font-semibold">{t["int.heading"]}</h1>
       {connections.problem && !d ? <ProblemView problem={connections.problem} /> : null}
       {d && list.length === 0 ? <Hint t={t} text={t["int.none"]} /> : null}
       {sandbox ? <Hint t={t} text={t["int.sandbox"]} /> : null}
@@ -60,23 +61,23 @@ function Outgoing({
   if (!d) return null;
   return (
     <section aria-labelledby="out-h" className="flex flex-col gap-2">
-      <h2 id="out-h" className="m-0 text-lg font-semibold">
+      <h2 id="out-h" className="m-0 text-title2 font-semibold">
         {t["int.out"]}
       </h2>
       {d.webhooks.length === 0 ? (
         <p className="m-0 max-w-3xl text-[var(--text-2)]">{t["int.out.none"]}</p>
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-1 p-0 font-mono text-xs">
+        <ul className="m-0 flex list-none flex-col gap-1 p-0 font-mono text-callout">
           {d.webhooks.map((w) => (
             <li key={w}>{w}</li>
           ))}
         </ul>
       )}
       {d.sandbox ? (
-        <p className="m-0 text-sm text-[var(--text-2)]">{t["int.out.sandbox"]}</p>
+        <p className="m-0 text-body text-[var(--text-2)]">{t["int.out.sandbox"]}</p>
       ) : null}
       {d.webhooks.length > 0 && d.deliveries.length === 0 ? (
-        <p className="m-0 text-sm text-[var(--text-2)]">{t["int.out.empty"]}</p>
+        <p className="m-0 text-body text-[var(--text-2)]">{t["int.out.empty"]}</p>
       ) : null}
       <DeliveryList
         t={t}
@@ -109,12 +110,12 @@ function Hint({ t, text }: { t: Catalogue; text: string }) {
 function Connection({ t, loc, c }: { t: Catalogue; loc: string; c: ConnectionView }) {
   const protocol = (t as unknown as Record<string, unknown>)[`int.protocol.${c.protocol}`];
   const state = (t as unknown as Record<string, unknown>)[`int.state.${c.state}`];
-  const look =
+  const look: [IconName, string] =
     c.state === "connected"
-      ? ["●", "text-[var(--done)]"]
+      ? [STATUS_ICON.done, "text-[var(--done)]"]
       : c.state === "down"
-        ? ["⚠", "text-[var(--p1)]"]
-        : ["◌", "text-[var(--text-2)]"];
+        ? [STATUS_ICON.critical, "text-[var(--p1)]"]
+        : ["unknown", "text-[var(--text-2)]"];
   return (
     <section
       aria-label={c.id}
@@ -122,21 +123,21 @@ function Connection({ t, loc, c }: { t: Catalogue; loc: string; c: ConnectionVie
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h2 className="m-0 text-base font-semibold">{c.id}</h2>
-          <p className="m-0 text-sm text-[var(--text-2)]">
+          <h2 className="m-0 text-title3 font-semibold">{c.id}</h2>
+          <p className="m-0 text-body text-[var(--text-2)]">
             {typeof protocol === "string" ? protocol : c.protocol} ·{" "}
-            <span className="font-mono text-xs">{c.address}</span>
+            <span className="font-mono text-callout">{c.address}</span>
           </p>
         </div>
-        <p className={`m-0 flex items-center gap-1.5 text-sm font-medium ${look[1]}`}>
-          <span aria-hidden>{look[0]}</span>
+        <p className={`m-0 flex items-center gap-1.5 text-body font-semibold ${look[1]}`}>
+          <Icon name={look[0]} />
           {typeof state === "string" ? state : c.state}
           <span className="font-normal text-[var(--text-2)]">
             {t["int.since"](berlinDateTime(c.since, loc))}
           </span>
         </p>
       </div>
-      <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--text-2)]">
+      <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-body text-[var(--text-2)]">
         <span>
           {c.last_message_age_secs != null
             ? t["int.last"](ageSecs(t, c.last_message_age_secs))
@@ -152,11 +153,11 @@ function Connection({ t, loc, c }: { t: Catalogue; loc: string; c: ConnectionVie
         ) : null}
       </p>
       <details open={c.state === "down" || c.protocol === "simulator"}>
-        <summary className="cursor-pointer text-sm">{t["int.errors"]}</summary>
+        <summary className="cursor-pointer text-body">{t["int.errors"]}</summary>
         {c.errors.length === 0 ? (
-          <p className="m-0 mt-2 text-sm text-[var(--text-2)]">{t["int.errors.none"]}</p>
+          <p className="m-0 mt-2 text-body text-[var(--text-2)]">{t["int.errors.none"]}</p>
         ) : (
-          <ol className="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-sm">
+          <ol className="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-body">
             {c.errors.map((e) => (
               <li key={e.seq} className="flex flex-wrap gap-x-3">
                 <time dateTime={e.at} className="text-[var(--text-2)] tabular-nums">

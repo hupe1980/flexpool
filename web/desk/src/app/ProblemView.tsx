@@ -13,9 +13,9 @@ export function ProblemView({ problem }: { problem: Problem }) {
   const t = useT();
   return (
     <div role="status" className="flex flex-col gap-1">
-      <p className="m-0 font-medium">{problemTitle(t, problem)}</p>
+      <p className="m-0 font-semibold">{problemTitle(t, problem)}</p>
       {problem.detail ? <p className="m-0 text-[var(--text-2)]">{problem.detail}</p> : null}
-      <p className="m-0 flex gap-3 text-xs text-[var(--text-2)]">
+      <p className="m-0 flex gap-3 text-callout text-[var(--text-2)]">
         {problem.type ? (
           <a href={problem.type} className="text-[var(--accent)]" rel="noreferrer">
             {t["problem.docs"]}

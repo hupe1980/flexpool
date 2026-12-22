@@ -96,15 +96,15 @@ export function ForecastBoard({ t, loc, b, selected, onSelect }: Props) {
   const cell = "px-2 py-1.5 text-right last:pr-3";
   return (
     <section aria-labelledby="board-h" className="flex flex-col gap-2">
-      <h2 id="board-h" className="m-0 text-base font-semibold">
+      <h2 id="board-h" className="m-0 text-title3 font-semibold">
         {t["fc.board"](b.days.length)}
       </h2>
       <p className="m-0 max-w-3xl">{verdict(t, loc, b)}</p>
       <div className="overflow-x-auto rounded-xl border border-[var(--separator)] bg-[var(--surface)]">
-        <table className="w-full border-collapse text-sm whitespace-nowrap tabular-nums">
+        <table className="w-full border-collapse text-body whitespace-nowrap tabular-nums">
           <thead>
             <tr className="text-left text-[var(--text-2)]">
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="px-3 py-2 font-semibold">
                 {t["fc.col.model"]}
               </th>
               {cols.map(([k, help], i) => (
@@ -113,7 +113,7 @@ export function ForecastBoard({ t, loc, b, selected, onSelect }: Props) {
                   scope="col"
                   title={t[help]}
                   colSpan={i === 0 ? 2 : 1}
-                  className={`px-2 py-2 font-medium last:pr-3 ${i === 0 ? "" : "text-right"}`}
+                  className={`px-2 py-2 font-semibold last:pr-3 ${i === 0 ? "" : "text-right"}`}
                 >
                   {t[k]}
                 </th>
@@ -135,7 +135,7 @@ export function ForecastBoard({ t, loc, b, selected, onSelect }: Props) {
                   key={r.model}
                   className={`border-t border-[var(--separator)] ${r.model === selected ? "bg-[var(--fill)]" : ""}`}
                 >
-                  <th scope="row" className="px-3 py-1.5 text-left font-medium">
+                  <th scope="row" className="px-3 py-1.5 text-left font-semibold">
                     <button
                       type="button"
                       aria-pressed={r.model === selected}
@@ -152,7 +152,7 @@ export function ForecastBoard({ t, loc, b, selected, onSelect }: Props) {
                     ]
                       .filter(Boolean)
                       .map((tag) => (
-                        <span key={tag} className="ml-2 text-xs text-[var(--text-2)]">
+                        <span key={tag} className="ml-2 text-callout text-[var(--text-2)]">
                           {tag}
                         </span>
                       ))}
@@ -163,9 +163,9 @@ export function ForecastBoard({ t, loc, b, selected, onSelect }: Props) {
                     ) : null}
                   </td>
                   <td className="px-2 py-1.5">
-                    <span className="font-medium">{two(r.rel_mae?.value)}</span>
+                    <span className="font-semibold">{two(r.rel_mae?.value)}</span>
                     {r.rel_mae && bounded && !reference ? (
-                      <span className="ml-1 text-xs text-[var(--text-2)]">
+                      <span className="ml-1 text-callout text-[var(--text-2)]">
                         {two(r.rel_mae.low)}–{two(r.rel_mae.high)}
                       </span>
                     ) : null}
@@ -185,7 +185,7 @@ export function ForecastBoard({ t, loc, b, selected, onSelect }: Props) {
                       <span title={t["fc.interval"](elo.format(r.elo.low), elo.format(r.elo.high))}>
                         {elo.format(r.elo.rating)}
                         {r.elo.provisional ? (
-                          <span className="ml-1 text-xs text-[var(--p2)]">
+                          <span className="ml-1 text-callout text-[var(--p2)]">
                             {t["fc.provisional"]}
                           </span>
                         ) : null}
@@ -200,7 +200,7 @@ export function ForecastBoard({ t, loc, b, selected, onSelect }: Props) {
           </tbody>
         </table>
       </div>
-      <p className="m-0 max-w-3xl text-xs text-[var(--text-2)]">
+      <p className="m-0 max-w-3xl text-callout text-[var(--text-2)]">
         {t["fc.board.hint"](b.cutoff_minutes, b.reference)}
       </p>
     </section>

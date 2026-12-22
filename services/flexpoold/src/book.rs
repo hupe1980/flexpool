@@ -96,6 +96,8 @@ pub struct Book {
     /// The running quarter's accepted aFRR per reserve group, as last reported (035-afrr-energy):
     /// the running unit's projection expects it.
     running: RwLock<BTreeMap<String, Running>>,
+    /// What came of each handed-over Fahrplan (050).
+    acceptance: Arc<crate::fahrplan::Acceptance>,
 }
 
 /// How long reported quarters are kept: as long as the core reports them.
@@ -442,6 +444,7 @@ impl Book {
             access,
             activations: RwLock::new(BTreeMap::new()),
             running: RwLock::new(BTreeMap::new()),
+            acceptance: crate::fahrplan::Acceptance::new(Arc::clone(&alarms)),
         });
         // The delivery deviation is an alarm like any other; a weak link, so the alarm
         // service does not keep the book alive.
@@ -456,6 +459,12 @@ impl Book {
         book.plans
             .hold_with(move |day| weak.upgrade().map(|b| b.held(day)).unwrap_or_default());
         book
+    }
+
+    /// The Fahrplan acceptance, for the event intake (050).
+    #[must_use]
+    pub fn acceptance(&self) -> Arc<crate::fahrplan::Acceptance> {
+        Arc::clone(&self.acceptance)
     }
 
     fn traded(&self) -> BTreeMap<Date, Arc<Release>> {
@@ -2266,7 +2275,47 @@ async fn schedule(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Res
     responses((status = 200, description = "Nomination", body = NominationView),
               (status = 404, description = "Nothing released", body = crate::ProblemSchema),
               (status = 425, description = "Prices not published yet", body = crate::ProblemSchema)))]
-async fn nomination(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Response {
+async fn nomination(
+    State(b): State<Arc<Book>>,
+    identity: Option<Extension<Identity>>,
+    Query(q): Query<DayParams>,
+) -> Response {
+    b.ready().await;
+    let q = PlanParams {
+        day: q.day,
+        model: None,
+        risk: None,
+    };
+    let day = match crate::plan::parse(b.plans.forecasts(), &q) {
+        Ok((day, _, _)) => day,
+        Err(e) => return e.into_response(),
+    };
+    let n = match b.nomination(day) {
+        Ok(n) => n,
+        Err(r) => return *r,
+    };
+    // Handed over only once journaled (050): an answer can then be checked against it.
+    let by = who(identity);
+    let acceptance = b.acceptance();
+    match tokio::task::spawn_blocking(move || acceptance.serve(&n, &by).map(|()| n)).await {
+        Ok(Ok(n)) => Json(n).into_response(),
+        Ok(Err(e)) => ClientError::new(
+            ErrorCode::Overloaded,
+            format!("the nomination could not be recorded, nothing was handed over: {e}"),
+        )
+        .into_response(),
+        Err(_) => *internal("the nomination task ended"),
+    }
+}
+
+/// What came of the day's Fahrplan per Bilanzkreis: delivered, rejected or accepted by the TSO,
+/// as mako reports it, against the book's current nomination.
+#[utoipa::path(get, path = "/api/v1/book/day-ahead/acceptance", tag = "book", params(DayParams),
+    responses((status = 200, description = "Acceptance per Bilanzkreis", body = crate::fahrplan::AcceptanceView),
+              (status = 404, description = "Nothing released", body = crate::ProblemSchema),
+              (status = 425, description = "Prices not published yet", body = crate::ProblemSchema)),
+    extensions(("x-mcp" = json!({"tool": "get_fahrplan_acceptance", "level": "read"}))))]
+async fn acceptance(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> Response {
     b.ready().await;
     let q = PlanParams {
         day: q.day,
@@ -2278,7 +2327,7 @@ async fn nomination(State(b): State<Arc<Book>>, Query(q): Query<DayParams>) -> R
         Err(e) => return e.into_response(),
     };
     match b.nomination(day) {
-        Ok(n) => Json(n).into_response(),
+        Ok(n) => Json(b.acceptance.view(&n)).into_response(),
         Err(r) => *r,
     }
 }
@@ -2530,6 +2579,7 @@ pub fn routes(book: Arc<Book>) -> Router {
         )
         .route("/api/v1/book/day-ahead/schedule.csv", get(schedule))
         .route("/api/v1/book/day-ahead/nomination", get(nomination))
+        .route("/api/v1/book/day-ahead/acceptance", get(acceptance))
         .route("/api/v1/book/day-ahead/delivery", get(delivery))
         .route("/api/v1/book/day-ahead/replay", get(replay))
         .route("/api/v1/book/controls", get(get_controls))
@@ -2539,7 +2589,7 @@ pub fn routes(book: Arc<Book>) -> Router {
 }
 
 #[derive(utoipa::OpenApi)]
-#[openapi(paths(get_book, release, intraday::release_intraday, balancing::release_balancing, balancing::replay_balancing, get_halt, halt, resume, schedule, nomination, delivery, replay, get_controls),
+#[openapi(paths(get_book, release, intraday::release_intraday, balancing::release_balancing, balancing::replay_balancing, get_halt, halt, resume, schedule, nomination, acceptance, delivery, replay, get_controls),
     components(schemas(OutlookView, OutlookUnitView, ProposalView, ImpairedView, ReplayView, RecordedSettingsView, DeliveryView, PoolDeliveryView, DeliveryUnitView, BookView, HaltView, CheckView, PlanSummaryView, ReleaseView, PositionView, RouteView, NominationView, NominationRelease, PoolNominationView, LimitsView, ReleaseRequest, ReasonRequest, IdaView, IdaState, IdaPoolView, GainView, IdaReleaseView, AuctionView, IdaReplayView, IdaReleaseRequest, BalancingView, BalancingState, BalancingPoolView, BalancingBlockView, BidView, AwardView, BalancingReleaseView, WithdrawnView, BalancingReplayView, crate::plan::SkippedView, crate::controls::ControlsView, crate::controls::ControlView, crate::controls::AlgorithmView, crate::controls::SettingView, crate::controls::ControlGroup, crate::controls::ControlStatus)),
     tags((name = "book", description = "Release of the day-ahead orders after pre-trade checks, the kill switch, positions and the Fahrplan. Paper only.")))]
 pub(crate) struct BookDoc;

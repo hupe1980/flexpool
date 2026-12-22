@@ -61,7 +61,7 @@ export function DeltaStrip({ t, loc, units, at }: Props) {
               width={0.76}
               y={d > 0 ? zero - h : zero}
               height={Math.max(h, 0.4)}
-              fill={d > 0 ? "var(--series-1)" : "var(--series-2)"}
+              fill={d > 0 ? "var(--chart-1)" : "var(--chart-2)"}
             />
           );
         })}
@@ -81,7 +81,7 @@ export function DeltaStrip({ t, loc, units, at }: Props) {
       </svg>
       <div
         aria-hidden="true"
-        className="relative h-4 text-[11px] text-[var(--text-2)] tabular-nums"
+        className="relative h-4 text-caption text-[var(--text-2)] tabular-nums"
       >
         {ticks.map(({ i, hm }) => (
           <span
@@ -93,7 +93,7 @@ export function DeltaStrip({ t, loc, units, at }: Props) {
           </span>
         ))}
       </div>
-      <figcaption className="text-xs text-[var(--text-2)]">{t["whatif.legend"]}</figcaption>
+      <figcaption className="text-callout text-[var(--text-2)]">{t["whatif.legend"]}</figcaption>
     </figure>
   );
 }

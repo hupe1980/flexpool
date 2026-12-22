@@ -14,6 +14,7 @@ pub mod controls;
 pub mod desk;
 pub mod erasure;
 pub mod events;
+pub mod fahrplan;
 pub mod forecast;
 pub mod market;
 pub mod mcp;
@@ -869,6 +870,10 @@ pub fn router(config: &ServiceConfig, parts: Parts<'_>) -> Router {
                     Arc::clone(t),
                     controls::Access::of(&config.auth),
                 );
+                // mako's answers arrive on the market's signed intake (050).
+                if let Some(m) = &parts.market {
+                    m.attach_fahrplan(b.acceptance());
+                }
                 app = app.merge(rt::routes(rt::Rt::new(
                     Arc::clone(&b),
                     Arc::clone(a),

@@ -20,6 +20,7 @@ import { berlinDateTime, berlinLocal, berlinSeconds, berlinTime } from "../forma
 import { type Catalogue, type Lang, locale, useT } from "../i18n/index.ts";
 import { ProblemView } from "./ProblemView.tsx";
 import { envelope, failureText, type Phase, phases, SYMBOLS } from "./pqModel.ts";
+import { Mark } from "./Status.tsx";
 
 const PRODUCT = { fcr: "FCR", afrr: "aFRR" } as const;
 type Product = keyof typeof PRODUCT;
@@ -71,10 +72,10 @@ export function Pq({ lang, clockNow }: { lang: Lang; clockNow: string | undefine
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6">
       <div>
-        <h1 tabIndex={-1} className="m-0 text-2xl font-semibold tracking-tight">
+        <h1 tabIndex={-1} className="m-0 text-large-title font-semibold">
           {t["pq.heading"]}
         </h1>
-        <p className="m-0 mt-1 max-w-3xl text-sm text-[var(--text-2)]">{t["pq.lede"]}</p>
+        <p className="m-0 mt-1 max-w-3xl text-body text-[var(--text-2)]">{t["pq.lede"]}</p>
       </div>
       {groups.problem && !groups.data ? <ProblemView problem={groups.problem} /> : null}
       {groups.data?.kritis ? <Kritis t={t} loc={loc} k={groups.data.kritis} /> : null}
@@ -82,11 +83,11 @@ export function Pq({ lang, clockNow }: { lang: Lang; clockNow: string | undefine
         <Form t={t} loc={loc} groups={groups.data.groups} onDone={done} onProblem={setProblem} />
       ) : null}
       {problem ? (
-        <p role="alert" className="m-0 text-sm text-[var(--p1)]">
+        <p role="alert" className="m-0 text-body text-[var(--p1)]">
           {problem.detail ?? problem.title}
         </p>
       ) : null}
-      <div ref={result} tabIndex={-1} className="outline-none">
+      <div ref={result} tabIndex={-1}>
         {shown ? <Result t={t} loc={loc} r={shown} /> : null}
       </div>
       <History
@@ -124,10 +125,10 @@ export function Kritis({ t, loc, k }: { t: Catalogue; loc: string; k: KritisView
       className={`flex flex-col gap-2 rounded-xl border p-4 ${tone}`}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="pq-kritis" className="m-0 text-base font-semibold">
+        <h2 id="pq-kritis" className="m-0 text-title3 font-semibold">
           {t["pq.kritis.heading"]}
         </h2>
-        <span className="text-sm tabular-nums">{t["pq.kritis.capacity"](mw(k.capacity_mw))}</span>
+        <span className="text-body tabular-nums">{t["pq.kritis.capacity"](mw(k.capacity_mw))}</span>
       </div>
       <div aria-hidden className="relative mt-5 mb-1 h-2 rounded-full bg-[var(--fill)]">
         <span
@@ -140,17 +141,17 @@ export function Kritis({ t, loc, k }: { t: Catalogue; loc: string; k: KritisView
             className="absolute -top-5 bottom-[-4px] border-l-2 border-[var(--text)]"
             style={{ left: pct(v) }}
           >
-            <span className="absolute -top-0.5 left-1 text-xs whitespace-nowrap text-[var(--text-2)]">
+            <span className="absolute -top-0.5 left-1 text-callout whitespace-nowrap text-[var(--text-2)]">
               {i === 0 ? `FCR ${mw(v)}` : mw(v)}
             </span>
           </span>
         ))}
       </div>
-      <p className="m-0 text-sm font-medium">{sentence}</p>
+      <p className="m-0 text-body font-semibold">{sentence}</p>
       {k.in_scope || k.in_scope_with_fcr ? (
-        <p className="m-0 text-sm text-[var(--text-2)]">{t["pq.kritis.duties"]}</p>
+        <p className="m-0 text-body text-[var(--text-2)]">{t["pq.kritis.duties"]}</p>
       ) : null}
-      <p className="m-0 text-xs text-[var(--text-2)]">BSI-KritisV {k.clause}</p>
+      <p className="m-0 text-callout text-[var(--text-2)]">BSI-KritisV {k.clause}</p>
     </section>
   );
 }
@@ -188,17 +189,17 @@ function Form({
     else onProblem(r.problem);
   };
 
-  const field = "flex flex-col gap-1 text-sm";
+  const field = "flex flex-col gap-1 text-body";
   const input =
     "rounded-md border border-[var(--separator)] bg-[var(--surface)] px-2 py-1 text-[var(--text)] tabular-nums";
   return (
     <form onSubmit={(e) => void submit(e)} aria-labelledby="pq-form" className={card}>
-      <h2 id="pq-form" className="m-0 text-base font-semibold">
+      <h2 id="pq-form" className="m-0 text-title3 font-semibold">
         {t["pq.form.heading"]}
       </h2>
       <div className="flex flex-wrap items-end gap-4">
         <label className={field}>
-          <span className="font-medium">{t["pq.form.group"]}</span>
+          <span className="font-semibold">{t["pq.form.group"]}</span>
           <select
             value={group?.id}
             onChange={(e) => {
@@ -214,8 +215,8 @@ function Form({
             ))}
           </select>
         </label>
-        <fieldset className="m-0 flex flex-col gap-1 border-0 p-0 text-sm">
-          <legend className="mb-1 p-0 font-medium">{t["pq.form.product"]}</legend>
+        <fieldset className="m-0 flex flex-col gap-1 border-0 p-0 text-body">
+          <legend className="mb-1 p-0 font-semibold">{t["pq.form.product"]}</legend>
           <div className="inline-flex rounded-md bg-[var(--fill)] p-0.5">
             {(Object.keys(PRODUCT) as Product[]).map((p) => (
               <label
@@ -239,7 +240,7 @@ function Form({
           </div>
         </fieldset>
         <label className={field}>
-          <span className="font-medium">{t["pq.form.mw"]}</span>
+          <span className="font-semibold">{t["pq.form.mw"]}</span>
           <span className="flex items-center gap-1">
             <input
               type="number"
@@ -256,7 +257,7 @@ function Form({
           </span>
         </label>
         <label className={field}>
-          <span className="font-medium">{t["pq.form.start"]}</span>
+          <span className="font-semibold">{t["pq.form.start"]}</span>
           <input
             type="datetime-local"
             value={start}
@@ -270,12 +271,12 @@ function Form({
           disabled={busy || !group || !(value > 0)}
           aria-busy={busy}
           aria-describedby="pq-run-hint"
-          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--text-on-accent)] disabled:opacity-40"
+          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-body font-semibold text-[var(--text-on-accent)] disabled:opacity-40"
         >
           {t["pq.form.run"]}
         </button>
       </div>
-      <div className="flex flex-col gap-0.5 text-xs text-[var(--text-2)]">
+      <div className="flex flex-col gap-0.5 text-callout text-[var(--text-2)]">
         {group ? (
           <span>
             {group.name}:{" "}
@@ -306,11 +307,13 @@ export function Result({ t, loc, r }: { t: Catalogue; loc: string; r: RehearsalV
     <div
       className={`flex flex-col rounded-lg px-3 py-2 ${short(v) ? "bg-[var(--p1-fill)]" : "bg-[var(--fill)]"}`}
     >
-      <span className="text-xs text-[var(--text-2)]">{label}</span>
-      <span className={`text-xl font-semibold tabular-nums ${short(v) ? "text-[var(--p1)]" : ""}`}>
+      <span className="text-callout text-[var(--text-2)]">{label}</span>
+      <span
+        className={`text-title1 font-semibold tabular-nums ${short(v) ? "text-[var(--p1)]" : ""}`}
+      >
         {mw(v)}
       </span>
-      <span className="text-xs text-[var(--text-2)]">{t["pq.of"](claimed)}</span>
+      <span className="text-callout text-[var(--text-2)]">{t["pq.of"](claimed)}</span>
     </div>
   );
   return (
@@ -320,13 +323,13 @@ export function Result({ t, loc, r }: { t: Catalogue; loc: string; r: RehearsalV
       >
         <h2
           id="pq-result"
-          className={`m-0 text-lg font-semibold ${r.passed ? "text-[var(--done)]" : "text-[var(--p1)]"}`}
+          className={`m-0 text-title2 font-semibold ${r.passed ? "text-[var(--done)]" : "text-[var(--p1)]"}`}
         >
-          <span aria-hidden>{r.passed ? "✓ " : "✗ "}</span>
+          <Mark tone={r.passed ? "done" : "critical"} />
           {r.passed ? t["pq.passed"](name, claimed) : t["pq.failed"](name, claimed)}
         </h2>
-        {r.failure ? <p className="m-0 text-sm">{failureText(t, r.failure, loc)}</p> : null}
-        <p className="m-0 text-xs text-[var(--text-2)]">
+        {r.failure ? <p className="m-0 text-body">{failureText(t, r.failure, loc)}</p> : null}
+        <p className="m-0 text-callout text-[var(--text-2)]">
           #{r.seq} · {t["pq.by"](r.by, berlinDateTime(r.start, loc), r.group_name)}
         </p>
       </div>
@@ -397,7 +400,7 @@ function Chart({ t, loc, r, ps }: { t: Catalogue; loc: string; r: RehearsalView;
 
   return (
     <figure className="m-0 flex flex-col gap-1">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-2)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-callout text-[var(--text-2)]">
         <span className="flex flex-wrap items-center gap-3">
           <span className="flex items-center gap-1">
             <span
@@ -407,7 +410,7 @@ function Chart({ t, loc, r, ps }: { t: Catalogue; loc: string; r: RehearsalView;
             {t["pq.chart.setpoint"]}
           </span>
           <span className="flex items-center gap-1">
-            <span aria-hidden className="inline-block w-4 border-t-2 border-[var(--series-1)]" />
+            <span aria-hidden className="inline-block w-4 border-t-2 border-[var(--chart-1)]" />
             {t["pq.chart.actual"]}
           </span>
           <span className="flex items-center gap-1">
@@ -431,7 +434,7 @@ function Chart({ t, loc, r, ps }: { t: Catalogue; loc: string; r: RehearsalView;
       </div>
       <nav
         aria-label={t["pq.chart.hint"]}
-        className="flex gap-px text-xs"
+        className="flex gap-px text-callout"
         style={{ paddingLeft: `${(M.l / W) * 100}%`, paddingRight: `${(M.r / W) * 100}%` }}
       >
         {fp ? (
@@ -439,7 +442,7 @@ function Chart({ t, loc, r, ps }: { t: Catalogue; loc: string; r: RehearsalView;
             <button
               type="button"
               onClick={() => setFocus(undefined)}
-              className="rounded-md bg-[var(--fill)] px-2 py-0.5 font-medium"
+              className="rounded-md bg-[var(--fill)] px-2 py-0.5 font-semibold"
             >
               ← {t["pq.chart.all"]}
             </button>
@@ -455,10 +458,10 @@ function Chart({ t, loc, r, ps }: { t: Catalogue; loc: string; r: RehearsalView;
               type="button"
               aria-label={`${t["pq.chart.zoom"](p.phase)} — ${p.passed ? t["pq.ok"] : t["pq.notok"]}`}
               onClick={() => setFocus(p.phase)}
-              className={`flex-1 rounded-sm py-0.5 font-medium ${p.passed ? "bg-[var(--fill)] hover:bg-[var(--fill-strong)]" : "bg-[var(--p1-fill)] text-[var(--p1)]"}`}
+              className={`flex-1 rounded-sm py-0.5 font-semibold ${p.passed ? "bg-[var(--fill)] hover:bg-[var(--fill-strong)]" : "bg-[var(--p1-fill)] text-[var(--p1)]"}`}
             >
               {SYMBOLS[p.phase - 1]}
-              <span aria-hidden>{p.passed ? "" : " ✗"}</span>
+              {p.passed ? null : <Mark tone="critical" />}
             </button>
           ))
         )}
@@ -528,7 +531,7 @@ function Chart({ t, loc, r, ps }: { t: Catalogue; loc: string; r: RehearsalView;
               x={M.l - 6}
               y={y(v) + 4}
               textAnchor="end"
-              className="text-[11px] tabular-nums"
+              className="text-caption tabular-nums"
               style={{ fill: "var(--text-2)" }}
             >
               {amount(v, loc, "MW", 0)}
@@ -541,7 +544,7 @@ function Chart({ t, loc, r, ps }: { t: Catalogue; loc: string; r: RehearsalView;
             x={x(s)}
             y={H - 8}
             textAnchor="middle"
-            className="text-[11px] tabular-nums"
+            className="text-caption tabular-nums"
             style={{ fill: "var(--text-2)" }}
           >
             {berlinTime(iso(s), loc)}
@@ -554,13 +557,13 @@ function Chart({ t, loc, r, ps }: { t: Catalogue; loc: string; r: RehearsalView;
           strokeDasharray="5 4"
           style={{ stroke: "var(--text-2)" }}
         />
-        {band ? <path d={area} style={{ fill: "var(--series-1)", opacity: 0.25 }} /> : null}
+        {band ? <path d={area} style={{ fill: "var(--chart-1)", opacity: 0.25 }} /> : null}
         <path
           d={line}
           fill="none"
           strokeWidth={1.5}
           strokeLinejoin="round"
-          style={{ stroke: "var(--series-1)" }}
+          style={{ stroke: "var(--chart-1)" }}
         />
         {hover !== undefined ? (
           <line
@@ -591,23 +594,25 @@ function PhaseTable({
   const afrr = r.product === "afrr";
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-sm whitespace-nowrap tabular-nums">
-        <caption className="pb-1 text-left text-sm font-semibold">{t["pq.table.caption"]}</caption>
+      <table className="w-full border-collapse text-body whitespace-nowrap tabular-nums">
+        <caption className="pb-1 text-left text-body font-semibold">
+          {t["pq.table.caption"]}
+        </caption>
         <thead>
-          <tr className="text-xs text-[var(--text-2)]">
-            <th scope="col" className="py-1 pr-2 text-left font-medium">
+          <tr className="text-callout text-[var(--text-2)]">
+            <th scope="col" className="py-1 pr-2 text-left font-semibold">
               {t["pq.col.phase"]}
             </th>
-            <th scope="col" className="px-2 py-1 text-right font-medium">
+            <th scope="col" className="px-2 py-1 text-right font-semibold">
               {t["pq.col.mean"]}
             </th>
-            <th scope="col" className="px-2 py-1 text-right font-medium">
+            <th scope="col" className="px-2 py-1 text-right font-semibold">
               {afrr ? t["pq.col.reaction"] : t["pq.col.pcp"]}
             </th>
-            <th scope="col" className="px-2 py-1 text-right font-medium">
+            <th scope="col" className="px-2 py-1 text-right font-semibold">
               {t["pq.col.bands"]}
             </th>
-            <th scope="col" className="py-1 pl-2 text-left font-medium">
+            <th scope="col" className="py-1 pl-2 text-left font-semibold">
               {t["pq.col.result"]}
             </th>
           </tr>
@@ -618,7 +623,7 @@ function PhaseTable({
               key={p.phase}
               className={`border-t border-[var(--separator)] ${p.passed ? "" : "bg-[var(--p1-fill)]"}`}
             >
-              <th scope="row" className="py-1 pr-2 text-left font-medium">
+              <th scope="row" className="py-1 pr-2 text-left font-semibold">
                 {p.phase}{" "}
                 <abbr
                   title={
@@ -646,18 +651,20 @@ function PhaseTable({
               <td className="py-1 pl-2">
                 {p.passed ? (
                   <span className="text-[var(--done)]">
-                    <span aria-hidden>✓ </span>
+                    <Mark tone="done" />
                     {t["pq.ok"]}
                   </span>
                 ) : (
-                  <span className="font-medium text-[var(--p1)]">
-                    <span aria-hidden>✗ </span>
+                  <span className="font-semibold text-[var(--p1)]">
+                    <Mark tone="critical" />
                     {t["pq.notok"]}
                     {p.check ? ` · ${p.check}` : ""}
                   </span>
                 )}
                 {p.storage_limited ? (
-                  <span className="ml-1 text-xs text-[var(--p2)]">· {t["pq.storage.limited"]}</span>
+                  <span className="ml-1 text-callout text-[var(--p2)]">
+                    · {t["pq.storage.limited"]}
+                  </span>
                 ) : null}
               </td>
             </tr>
@@ -672,17 +679,17 @@ function Storage({ t, loc, r }: { t: Catalogue; loc: string; r: RehearsalView })
   if (r.storage.length === 0) return null;
   return (
     <section aria-labelledby="pq-storage">
-      <h3 id="pq-storage" className="m-0 mb-1 text-sm font-semibold">
+      <h3 id="pq-storage" className="m-0 mb-1 text-body font-semibold">
         {t["pq.storage.heading"]}
       </h3>
-      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-body">
         {r.storage.map((c) => (
           <li key={c.id} className="flex flex-wrap items-baseline gap-x-2">
-            <span className={c.passed ? "text-[var(--done)]" : "font-medium text-[var(--p1)]"}>
-              <span aria-hidden>{c.passed ? "✓" : "✗"}</span>
+            <span className={c.passed ? "text-[var(--done)]" : "font-semibold text-[var(--p1)]"}>
+              <Mark tone={c.passed ? "done" : "critical"} />
               <span className="sr-only">{c.passed ? t["pq.ok"] : t["pq.notok"]}</span>
             </span>
-            <span className="font-medium">
+            <span className="font-semibold">
               {t[`pq.storage.${c.id}` as "pq.storage.fcr-power"] ?? c.id}
             </span>
             <span className="text-[var(--text-2)] tabular-nums">
@@ -700,10 +707,10 @@ function Storage({ t, loc, r }: { t: Catalogue; loc: string; r: RehearsalView })
 
 function Evidence({ t, r }: { t: Catalogue; r: RehearsalView }) {
   const link =
-    "rounded-md border border-[var(--separator)] bg-[var(--surface)] px-3 py-1 text-sm font-medium";
+    "rounded-md border border-[var(--separator)] bg-[var(--surface)] px-3 py-1 text-body font-semibold";
   return (
     <section aria-labelledby="pq-evidence" className="flex flex-col gap-1.5">
-      <h3 id="pq-evidence" className="m-0 text-sm font-semibold">
+      <h3 id="pq-evidence" className="m-0 text-body font-semibold">
         {t["pq.evidence.heading"]}
       </h3>
       <div className="flex flex-wrap gap-2">
@@ -714,8 +721,8 @@ function Evidence({ t, r }: { t: Catalogue; r: RehearsalView }) {
           ↓ {t["pq.evidence.report"]}
         </a>
       </div>
-      <p className="m-0 font-mono text-xs break-all text-[var(--text-2)]">{r.digest}</p>
-      <p className="m-0 max-w-3xl text-xs text-[var(--text-2)]">{t["pq.evidence.hint"]}</p>
+      <p className="m-0 font-mono text-callout break-all text-[var(--text-2)]">{r.digest}</p>
+      <p className="m-0 max-w-3xl text-callout text-[var(--text-2)]">{t["pq.evidence.hint"]}</p>
     </section>
   );
 }
@@ -735,13 +742,13 @@ function History({
 }) {
   return (
     <section aria-labelledby="pq-history" className={card}>
-      <h2 id="pq-history" className="m-0 text-base font-semibold">
+      <h2 id="pq-history" className="m-0 text-title3 font-semibold">
         {t["pq.history.heading"]}
       </h2>
       {rehearsals.length === 0 ? (
-        <p className="m-0 text-sm text-[var(--text-2)]">{t["pq.history.empty"]}</p>
+        <p className="m-0 text-body text-[var(--text-2)]">{t["pq.history.empty"]}</p>
       ) : (
-        <ul className="m-0 flex list-none flex-col p-0 text-sm">
+        <ul className="m-0 flex list-none flex-col p-0 text-body">
           {rehearsals.map((h) => (
             <li key={h.seq} className="border-t border-[var(--separator)] first:border-t-0">
               <button
@@ -753,15 +760,17 @@ function History({
               >
                 <span className="text-[var(--text-2)]">#{h.seq}</span>
                 <span>
-                  <span className="font-medium">
+                  <span className="font-semibold">
                     {productName(h.product)} {amount(h.mw, loc, "MW", 3)}
                   </span>{" "}
                   <span className="text-[var(--text-2)]">
                     {h.group_name} · {h.by} · {berlinDateTime(h.start, loc)}
                   </span>
                 </span>
-                <span className={h.passed ? "text-[var(--done)]" : "font-medium text-[var(--p1)]"}>
-                  <span aria-hidden>{h.passed ? "✓ " : "✗ "}</span>
+                <span
+                  className={h.passed ? "text-[var(--done)]" : "font-semibold text-[var(--p1)]"}
+                >
+                  <Mark tone={h.passed ? "done" : "critical"} />
                   {h.passed ? t["pq.ok"] : (h.check ?? t["pq.notok"])}
                 </span>
               </button>

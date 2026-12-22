@@ -17,6 +17,8 @@ repository guards, the dependency policy, API docs, the site build, the OpenAPI 
 desk checks and the desk's end-to-end tests with axe in light and dark.
 A change is ready for review when it is green.
 
+By opening a pull request, you license your contribution under the [Platform Contributor License Agreement](CLA.md).
+
 ## Rules the guards enforce
 
 | Guard | Rule |

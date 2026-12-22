@@ -121,9 +121,9 @@ export function Anlagen({ lang, screen, setScreen, portfolio, searchFocus }: Pro
   if (portfolio.problem?.code === "not-found" && !p) {
     return (
       <div className="mx-auto max-w-3xl p-6">
-        <h1 className="m-0 mb-4 text-2xl font-semibold tracking-tight">{t["anlagen.heading"]}</h1>
+        <h1 className="m-0 mb-4 text-large-title font-semibold">{t["anlagen.heading"]}</h1>
         <section className="flex flex-col gap-3 rounded-xl border border-[var(--separator)] bg-[var(--surface)] p-6">
-          <h2 className="m-0 text-lg font-semibold">{t["anlagen.none.title"]}</h2>
+          <h2 className="m-0 text-title2 font-semibold">{t["anlagen.none.title"]}</h2>
           <p className="m-0 text-[var(--text-2)]">{t["anlagen.none.text"]}</p>
           <a
             className="text-[var(--accent)]"
@@ -147,15 +147,15 @@ export function Anlagen({ lang, screen, setScreen, portfolio, searchFocus }: Pro
         onClick={() => setScreen({ pool: id, asset: undefined })}
         className={`flex w-full flex-col items-start rounded-lg px-3 py-2 text-left ${screen.pool === id ? "bg-[var(--fill-strong)]" : "hover:bg-[var(--fill)]"}`}
       >
-        <span className="font-medium">{label}</span>
-        <span className="text-xs text-[var(--text-2)]">{line}</span>
+        <span className="font-semibold">{label}</span>
+        <span className="text-callout text-[var(--text-2)]">{line}</span>
       </button>
     </li>
   );
 
   return (
     <div className="mx-auto flex max-w-[96rem] flex-col gap-4 p-4 sm:p-6">
-      <h1 className="m-0 text-2xl font-semibold tracking-tight">{t["anlagen.heading"]}</h1>
+      <h1 className="m-0 text-large-title font-semibold">{t["anlagen.heading"]}</h1>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[14rem_1fr]">
         <nav aria-label={t["anlagen.pools"]}>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
@@ -180,7 +180,7 @@ export function Anlagen({ lang, screen, setScreen, portfolio, searchFocus }: Pro
 
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-end gap-3">
-            <label className="flex w-full flex-col gap-1 text-sm sm:w-auto">
+            <label className="flex w-full flex-col gap-1 text-body sm:w-auto">
               <span className="text-[var(--text-2)]">{t["anlagen.search"]}</span>
               <input
                 ref={search}
@@ -192,7 +192,7 @@ export function Anlagen({ lang, screen, setScreen, portfolio, searchFocus }: Pro
                 className={`${control} w-full sm:w-72`}
               />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="flex flex-col gap-1 text-body">
               <span className="text-[var(--text-2)]">{t["anlagen.kind"]}</span>
               <select
                 value={screen.kind ?? ""}
@@ -207,7 +207,7 @@ export function Anlagen({ lang, screen, setScreen, portfolio, searchFocus }: Pro
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="flex flex-col gap-1 text-body">
               <span className="text-[var(--text-2)]">{t["anlagen.quality"]}</span>
               <select
                 value={screen.quality ?? ""}
@@ -224,7 +224,7 @@ export function Anlagen({ lang, screen, setScreen, portfolio, searchFocus }: Pro
                 ))}
               </select>
             </label>
-            <span className="pb-1 text-sm text-[var(--text-2)]" aria-live="polite">
+            <span className="pb-1 text-body text-[var(--text-2)]" aria-live="polite">
               {list.loading ? t.loading : t["anlagen.count"](list.items.length, Boolean(list.next))}
             </span>
           </div>
@@ -238,7 +238,7 @@ export function Anlagen({ lang, screen, setScreen, portfolio, searchFocus }: Pro
               ) : !list.loading && list.items.length === 0 ? (
                 <p className="m-0 p-6 text-[var(--text-2)]">{t["anlagen.empty"]}</p>
               ) : (
-                <table className="w-full border-collapse text-sm whitespace-nowrap tabular-nums">
+                <table className="w-full border-collapse text-body whitespace-nowrap tabular-nums">
                   <thead>
                     <tr className="text-left text-[var(--text-2)]">
                       {(
@@ -255,7 +255,7 @@ export function Anlagen({ lang, screen, setScreen, portfolio, searchFocus }: Pro
                         <th
                           key={k}
                           scope="col"
-                          className={`px-3 py-2 font-medium ${k === "anlagen.col.malo" ? "hidden 2xl:table-cell" : ""}`}
+                          className={`px-3 py-2 font-semibold ${k === "anlagen.col.malo" ? "hidden 2xl:table-cell" : ""}`}
                         >
                           {t[k]}
                         </th>
@@ -273,7 +273,7 @@ export function Anlagen({ lang, screen, setScreen, portfolio, searchFocus }: Pro
                             type="button"
                             aria-current={screen.asset === a.id ? "true" : undefined}
                             onClick={() => setScreen({ asset: a.id })}
-                            className="font-medium text-[var(--accent)]"
+                            className="font-semibold text-[var(--accent)]"
                           >
                             {a.id}
                           </button>
@@ -287,7 +287,7 @@ export function Anlagen({ lang, screen, setScreen, portfolio, searchFocus }: Pro
                         <td className="px-3 py-1.5">
                           {a.quality ? <QualityChip t={t} quality={a.quality} /> : t.none}
                         </td>
-                        <td className="hidden px-3 py-1.5 font-mono text-xs 2xl:table-cell">
+                        <td className="hidden px-3 py-1.5 font-mono text-callout 2xl:table-cell">
                           {a.malo ?? t.none}
                         </td>
                       </tr>
@@ -300,7 +300,7 @@ export function Anlagen({ lang, screen, setScreen, portfolio, searchFocus }: Pro
                   <button
                     type="button"
                     onClick={() => void more()}
-                    className="text-sm text-[var(--accent)]"
+                    className="text-body text-[var(--accent)]"
                   >
                     {t["anlagen.more"]}
                   </button>
@@ -310,7 +310,7 @@ export function Anlagen({ lang, screen, setScreen, portfolio, searchFocus }: Pro
 
             <aside
               aria-label={t["anlagen.detail.path"]}
-              className={`${detail.data || detail.problem ? "order-first xl:order-none" : "hidden xl:block"} self-start rounded-xl border border-[var(--separator)] bg-[var(--surface)] p-4 text-sm xl:sticky xl:top-16`}
+              className={`${detail.data || detail.problem ? "order-first xl:order-none" : "hidden xl:block"} self-start rounded-xl border border-[var(--separator)] bg-[var(--surface)] p-4 text-body xl:sticky xl:top-16`}
             >
               {detail.data ? (
                 <Detail
@@ -347,14 +347,14 @@ function Detail({
   const row = (label: string, value: string | null | undefined, mono = false) => (
     <div className="contents">
       <dt className="text-[var(--text-2)]">{label}</dt>
-      <dd className={`m-0 ${mono ? "font-mono text-xs" : ""}`}>{value || t.none}</dd>
+      <dd className={`m-0 ${mono ? "font-mono text-callout" : ""}`}>{value || t.none}</dd>
     </div>
   );
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="m-0 text-base font-semibold">{a.id}</h2>
+          <h2 className="m-0 text-title3 font-semibold">{a.id}</h2>
           <p className="m-0 text-[var(--text-2)]">
             {kindLabel(t, a.kind)} · {kilo(a.rated_kw, loc, "kW")}
             {a.energy_kwh ? ` · ${kilo(a.energy_kwh, loc, "kWh")}` : ""}
@@ -366,7 +366,7 @@ function Detail({
       </div>
       <LiveBlock key={a.id} t={t} loc={loc} id={a.id} battery={a.kind === "battery"} />
       <section>
-        <h3 className="m-0 mb-1 text-xs font-semibold tracking-wide text-[var(--text-2)] uppercase">
+        <h3 className="m-0 mb-1 text-callout font-semibold text-[var(--text-2)]">
           {t["anlagen.detail.path"]}
         </h3>
         <ol
@@ -393,7 +393,7 @@ function Detail({
         {row(t["anlagen.detail.tu"], d.technical_unit.id)}
       </dl>
       <section>
-        <h3 className="m-0 mb-1 text-xs font-semibold tracking-wide text-[var(--text-2)] uppercase">
+        <h3 className="m-0 mb-1 text-callout font-semibold text-[var(--text-2)]">
           {t["anlagen.detail.ids"]}
         </h3>
         <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
@@ -403,13 +403,13 @@ function Detail({
         </dl>
       </section>
       <section>
-        <h3 className="m-0 mb-1 text-xs font-semibold tracking-wide text-[var(--text-2)] uppercase">
+        <h3 className="m-0 mb-1 text-callout font-semibold text-[var(--text-2)]">
           {t["anlagen.detail.slices"]}
         </h3>
         <ul className="m-0 flex list-none flex-col gap-1 p-0">
           {d.slices.map((s) => (
             <li key={s.id}>
-              <span className="font-medium">{s.owner.name || s.owner.id}</span>{" "}
+              <span className="font-semibold">{s.owner.name || s.owner.id}</span>{" "}
               <span className="text-[var(--text-2)]">
                 {s.implicit
                   ? t["anlagen.detail.implicit"]
@@ -447,7 +447,7 @@ function LiveBlock({
   const since =
     live.fetchedAt === undefined ? 0 : Math.max(0, Math.round((now - live.fetchedAt) / 1000));
   const heading = (
-    <h3 className="m-0 mb-1 text-xs font-semibold tracking-wide text-[var(--text-2)] uppercase">
+    <h3 className="m-0 mb-1 text-callout font-semibold text-[var(--text-2)]">
       {t["live.heading"]}
     </h3>
   );
@@ -476,7 +476,7 @@ function LiveBlock({
           className={`flex flex-wrap items-baseline gap-x-4 gap-y-1 ${p.quality === "stale" || lagging ? "stale" : ""}`}
         >
           <span
-            className={`text-2xl font-semibold tabular-nums ${p.quality === "invalid" ? "line-through" : ""}`}
+            className={`text-large-title font-semibold tabular-nums ${p.quality === "invalid" ? "line-through" : ""}`}
           >
             {power(p.value, loc)}
           </span>
@@ -489,7 +489,7 @@ function LiveBlock({
               </span>
             </span>
           ) : null}
-          <span className="flex items-center gap-2 text-xs text-[var(--text-2)]">
+          <span className="flex items-center gap-2 text-callout text-[var(--text-2)]">
             <QualityChip t={t} quality={lagging ? "stale" : p.quality} />
             <time dateTime={p.at}>{ageSecs(t, p.age_secs + since)}</time>
           </span>
@@ -498,7 +498,7 @@ function LiveBlock({
         <p className="m-0 text-[var(--text-2)]">{t["live.nodata"]}</p>
       )}
       <div>
-        <div className="mb-1 text-xs text-[var(--text-2)]">{t["live.day"]}</div>
+        <div className="mb-1 text-callout text-[var(--text-2)]">{t["live.day"]}</div>
         <Sparkline
           quarters={d.quarters}
           dayStart={d.day_start}

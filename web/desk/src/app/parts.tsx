@@ -1,6 +1,7 @@
 // Small shared pieces: event labels, ages, the instant display, a tile.
 import type { ReactNode } from "react";
 import type { EventView } from "../data/schema.ts";
+import { Icon, type IconName, STATUS_ICON } from "../design/Icon.tsx";
 import { berlinTime, utc } from "../format/time.ts";
 import type { Catalogue } from "../i18n/index.ts";
 
@@ -43,11 +44,9 @@ export function Tile({
       aria-label={title}
       className={`flex min-h-36 flex-col gap-2 rounded-xl border border-[var(--separator)] bg-[var(--surface)] p-4 ${stale ? "stale" : ""}`}
     >
-      <h2 className="m-0 text-xs font-semibold tracking-wide text-[var(--text-2)] uppercase">
-        {title}
-      </h2>
-      <div className="flex-1 text-[15px] leading-snug">{children}</div>
-      {footer ? <div className="text-xs text-[var(--text-2)]">{footer}</div> : null}
+      <h2 className="m-0 text-callout font-semibold text-[var(--text-2)]">{title}</h2>
+      <div className="flex-1 text-title3">{children}</div>
+      {footer ? <div className="text-callout text-[var(--text-2)]">{footer}</div> : null}
     </section>
   );
 }
@@ -59,16 +58,16 @@ export function QualityChip({ t, quality }: { t: Catalogue; quality: string }) {
   const q = (
     ["good", "stale", "invalid", "offline"].includes(quality) ? quality : "offline"
   ) as QualityName;
-  const look: Record<QualityName, [string, string]> = {
-    good: ["●", "text-[var(--done)]"],
-    stale: ["◌", "text-[var(--quality-stale)]"],
-    invalid: ["⚠", "text-[var(--p2)]"],
-    offline: ["○", "text-[var(--text-2)]"],
+  const look: Record<QualityName, [IconName, string]> = {
+    good: [STATUS_ICON.done, "text-[var(--done)]"],
+    stale: [STATUS_ICON.soon, "text-[var(--quality-stale)]"],
+    invalid: [STATUS_ICON.critical, "text-[var(--p2)]"],
+    offline: ["unknown", "text-[var(--text-2)]"],
   };
   const [icon, colour] = look[q];
   return (
-    <span className={`inline-flex items-center gap-1 text-xs font-medium ${colour}`}>
-      <span aria-hidden>{icon}</span>
+    <span className={`inline-flex items-center gap-1 text-callout font-semibold ${colour}`}>
+      <Icon name={icon} size={14} />
       {t[`quality.${q}`]}
     </span>
   );

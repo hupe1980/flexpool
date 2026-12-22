@@ -1,15 +1,18 @@
 # Provenance
 
-Files copied from the mako desk (github.com/hupe1980/mako, `desk/`). `npm run drift` compares each copy
-with the sibling checkout when it exists and reports any difference.
+Files copied unchanged from the Open Utility Stack's design (`open-utility-stack/design/`). Their first
+line carries the stack's stamp. Biome skips them, so a copy stays the file it claims to be. `npm run drift`
+fails on a copy without a stamp and reports any difference from `../open-utility-stack` (or
+`FLEXPOOL_UMBRELLA`) when that checkout is present.
 
-| Copy                         | Origin                       | mako commit                                |
-| ---------------------------- | ---------------------------- | ------------------------------------------ |
-| `src/design/mako-tokens.css` | `desk/src/design/tokens.css` | `129b9e6b2676251c27fe963d2a13640b86ec767b` |
+| Copy                   | Origin             | Stamp          |
+| ---------------------- | ------------------ | -------------- |
+| `src/design/stack.css` | `design/stack.css` | `31dab65b844a` |
+| `src/design/Icon.tsx`  | `design/Icon.tsx`  | `31dab65b844a` |
 
-Conventions adopted (not copied as files): the token-only colour rule, one accent, status as tinted text with
-icon and word, `light-dark()` pairs with system/light/dark, prefers-contrast and reduced-motion handling,
-de-first typed catalogues, the UI computes nothing that decides.
+To update: copy both files again unchanged, run `npm run check`, and update the stamps above.
 
-flexpool's own additions live in `src/design/tokens.css`: alarm priorities P1–P3, data quality, modes, and a
-muted data palette for chart series.
+flexpool's own additions live in `src/design/tokens.css` and never redefine a stack token: alarm
+priorities P1–P3, data quality, modes, chart extras (band, now and gate lines), the popover's shadow and
+the dialog scrim. `npm run design` (in `npm run check`) fails on a raw colour, a raw duration, an
+off-ramp font size or weight, a token that is not defined, and a hard-coded `aria-label`.

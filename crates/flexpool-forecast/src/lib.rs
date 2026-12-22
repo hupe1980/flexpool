@@ -6,7 +6,8 @@
 //! - [`Models`]: the built-in models, submissions chosen by the instant they were issued, and the
 //!   median ensemble of both, each forecasting from a bitemporal [`flexpool_sim::View`], so a
 //!   forecast can never use what was not yet known;
-//! - [`Ridge`]: a small linear model that needs 28 days of prices and nothing else;
+//! - [`Ridge`]: a small linear model that needs 28 days of prices and nothing else, and
+//!   [`RidgeWeather`], the same with the day-ahead load, wind and solar forecasts;
 //! - [`auction`]: an intraday auction's prices, from the latest auction with results;
 //! - [`Board`]: every model forecast thirty minutes before the day-ahead gate, scored once prices are
 //!   published, and compared with intervals and tests that say which differences are real.
@@ -25,4 +26,4 @@ pub use model::{
     NoForecast, WINDOW_DAYS, error_lag1, submitted,
 };
 pub use probcast::{self, Forecaster};
-pub use ridge::{RIDGE, RIDGE_DAYS, Ridge};
+pub use ridge::{DRIVERS, RIDGE, RIDGE_DAYS, RIDGE_WEATHER, Ridge, RidgeWeather};

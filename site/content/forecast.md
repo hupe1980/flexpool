@@ -65,8 +65,11 @@ MAE relative to `naive-week` (lower is better). *Bids* is the share of perfect f
 
 `ridge` has the lowest error, `ensemble` makes the best bids: in every zone better than `blend`
 (Diebold–Mariano p < 0.001). `ridge`'s constants were chosen on earlier days; early tests of other
-model forms did show DE-LU results from this period. Models with weather inputs do better still:
-submit one.
+model forms did show DE-LU results from this period. Models with weather inputs do better still.
+
+`ridge-weather` adds the delivery day's load, wind and solar forecasts to `ridge`, each as its
+deviation from its own 28-day profile: `flexpool forecast day prices.csv --model ridge-weather`
+reads them as the columns `load_mw,wind_ms,solar_wm2`, the day to forecast with an empty price.
 
 Prices: [Energy-Charts](https://www.energy-charts.info) (Fraunhofer ISE),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); flexpool does not ship them. Try it on your
@@ -153,4 +156,4 @@ The built-in models learn from prices alone. In the sandbox the synthetic market
 before the replayed day (`history_days`, up to 60); a price file brings its own earlier days, and
 `ridge` reads the last 28 and needs at least 11 of them, yesterday and the same weekday last week
 included. A model without the days it needs has *no forecast*, and the desk says so. External forecasts are kept in memory; a restart forgets them.
-Weather inputs enter through a submitted model.
+In the daemon, weather enters through a submitted model; `ridge-weather` runs in the CLI.

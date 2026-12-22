@@ -2,6 +2,7 @@
 import type { CheckView } from "../data/schema.ts";
 import { amount, euros } from "../format/number.ts";
 import type { Catalogue } from "../i18n/index.ts";
+import { Mark } from "./Status.tsx";
 
 export function checkText(t: Catalogue, c: CheckView, loc: string): string {
   switch (c.id) {
@@ -52,23 +53,21 @@ export function CheckList({
 }) {
   return (
     <div>
-      <h3 className="m-0 mb-1 text-sm font-semibold">{heading}</h3>
+      <h3 className="m-0 mb-1 text-body font-semibold">{heading}</h3>
       <ul className="m-0 grid list-none gap-1 p-0 sm:grid-cols-2">
         {checks.map((c) => {
           const text = checkText(t, c, loc);
           return (
-            <li key={c.id} className="flex items-baseline gap-2 text-sm">
-              <span
-                aria-hidden
-                className={c.passed ? "text-[var(--done)]" : "font-bold text-[var(--p1)]"}
-              >
-                {c.passed ? "✓" : "✗"}
+            <li key={c.id} className="flex items-baseline gap-2 text-body">
+              <span className={c.passed ? "text-[var(--done)]" : "text-[var(--p1)]"}>
+                <Mark tone={c.passed ? "done" : "critical"} />
               </span>
               <span>
-                <span className="font-medium">{checkLabel(t, c.id, auction)}</span>{" "}
-                <span className="sr-only">
+                <span className="font-semibold">{checkLabel(t, c.id, auction)}</span>{" "}
+                {/* A violation is said in words; a passed check in a long list stays quiet. */}
+                <span className={c.passed ? "sr-only" : "font-semibold text-[var(--p1)]"}>
                   {c.passed ? t["book.passed"] : t["book.failed.check"]}
-                </span>
+                </span>{" "}
                 {text ? <span className="text-[var(--text-2)]">— {text}</span> : null}
               </span>
             </li>

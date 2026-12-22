@@ -8,6 +8,7 @@ import type { ControlsView, ControlView } from "../data/schema.ts";
 import { berlinDateTime } from "../format/time.ts";
 import type { Catalogue } from "../i18n/index.ts";
 import { ProblemView } from "./ProblemView.tsx";
+import { Mark } from "./Status.tsx";
 
 /** A message by computed key; the id itself when the catalogue has none (a newer server). */
 function word(t: Catalogue, key: string, fallback = ""): string {
@@ -93,7 +94,7 @@ export function controlsFilename(v: ControlsView): string {
 function Settings({ c }: { c: ControlView }) {
   if (c.settings.length === 0) return null;
   return (
-    <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-0.5 p-0 text-xs">
+    <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-0.5 p-0 text-callout">
       {c.settings.map((s) => (
         <li key={s.key} className="font-mono break-all">
           <span className="text-[var(--text-2)]">{s.key}</span> = {s.value}
@@ -107,23 +108,23 @@ function Control({ t, c }: { t: Catalogue; c: ControlView }) {
   const gap = c.status === "gap";
   return (
     <li className="flex flex-col gap-1 border-t border-[var(--separator)] py-2 first:border-t-0">
-      <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-sm">
-        <span aria-hidden className={gap ? "font-bold text-[var(--p2)]" : "text-[var(--done)]"}>
-          {gap ? "!" : "✓"}
+      <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-body">
+        <span className={gap ? "text-[var(--p2)]" : "text-[var(--done)]"}>
+          <Mark icon={gap ? "warn" : "check"} />
         </span>
-        <span className="font-medium">{controlName(t, c)}</span>
+        <span className="font-semibold">{controlName(t, c)}</span>
         {gap ? <span className="sr-only">{t["controls.gap"]}</span> : null}
-        <span className="text-xs text-[var(--text-2)]">{groupName(t, c)}</span>
+        <span className="text-callout text-[var(--text-2)]">{groupName(t, c)}</span>
       </p>
-      <p className="m-0 text-sm text-[var(--text-2)]">{what(t, c)}</p>
+      <p className="m-0 text-body text-[var(--text-2)]">{what(t, c)}</p>
       {gap && closeBy(t, c) ? (
-        <p className="m-0 text-sm">
-          <span className="font-medium">{t["controls.close"]}:</span> {closeBy(t, c)}
+        <p className="m-0 text-body">
+          <span className="font-semibold">{t["controls.close"]}:</span> {closeBy(t, c)}
         </p>
       ) : null}
       <Settings c={c} />
       {!gap && c.evidence.length > 0 ? (
-        <p className="m-0 text-xs text-[var(--text-2)]">
+        <p className="m-0 text-callout text-[var(--text-2)]">
           {t["controls.evidence"]}:{" "}
           <span className="font-mono break-all">{c.evidence.join(", ")}</span>
         </p>
@@ -157,30 +158,35 @@ export function Controls({ t, loc, day }: { t: Catalogue; loc: string; day: stri
       className="flex flex-col gap-3 rounded-xl border border-[var(--separator)] bg-[var(--surface)] p-4"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="book-controls" className="m-0 text-lg font-semibold">
+        <h2 id="book-controls" className="m-0 text-title2 font-semibold">
           {t["controls.heading"]}
         </h2>
-        <button type="button" onClick={download} className="text-sm text-[var(--accent)] underline">
+        <button
+          type="button"
+          onClick={download}
+          className="text-body text-[var(--accent)] underline"
+        >
           {t["controls.download"]}
         </button>
       </div>
-      <p className="m-0 max-w-3xl text-sm text-[var(--text-2)]">{t["controls.lead"]}</p>
-      <p className="m-0 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+      <p className="m-0 max-w-3xl text-body text-[var(--text-2)]">{t["controls.lead"]}</p>
+      <p className="m-0 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-body">
         <span
-          className={`rounded-md px-2 py-0.5 font-medium ${gaps.length > 0 ? "bg-[var(--p2-fill)] text-[var(--text)]" : "bg-[var(--done-fill)] text-[var(--done)]"}`}
+          className={`rounded-md px-2 py-0.5 font-semibold ${gaps.length > 0 ? "bg-[var(--p2-fill)] text-[var(--text)]" : "bg-[var(--done-fill)] text-[var(--done)]"}`}
         >
+          <Mark icon={gaps.length > 0 ? "warn" : "check"} />
           {t["controls.summary"](gaps.length, inForce.length)}
         </span>
-        <span className="font-mono text-xs break-all text-[var(--text-2)]">
+        <span className="font-mono text-callout break-all text-[var(--text-2)]">
           {t["controls.fingerprint"]} {v.fingerprint}
         </span>
       </p>
       {v.sandbox ? (
-        <p className="m-0 text-xs text-[var(--text-2)]">{t["controls.sandbox"]}</p>
+        <p className="m-0 text-callout text-[var(--text-2)]">{t["controls.sandbox"]}</p>
       ) : null}
       {gaps.length > 0 ? (
         <div>
-          <h3 className="m-0 text-sm font-semibold">{t["controls.gaps"]}</h3>
+          <h3 className="m-0 text-body font-semibold">{t["controls.gaps"]}</h3>
           <ul className="m-0 list-none p-0">
             {gaps.map((c) => (
               <Control key={c.id} t={t} c={c} />
@@ -189,7 +195,7 @@ export function Controls({ t, loc, day }: { t: Catalogue; loc: string; day: stri
         </div>
       ) : null}
       <details className="group">
-        <summary className="cursor-pointer text-sm font-semibold">
+        <summary className="cursor-pointer text-body font-semibold">
           {t["controls.inforce"](inForce.length)}
         </summary>
         <ul className="m-0 mt-1 list-none p-0">
@@ -197,13 +203,13 @@ export function Controls({ t, loc, day }: { t: Catalogue; loc: string; day: stri
             <Control key={c.id} t={t} c={c} />
           ))}
         </ul>
-        <dl className="m-0 mt-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
-          <dt className="font-medium">{t["controls.models"]}</dt>
-          <dd className="m-0 font-mono text-xs">{v.algorithm.models.join(", ")}</dd>
-          <dt className="font-medium">{t["controls.risks"]}</dt>
-          <dd className="m-0 font-mono text-xs">{v.algorithm.risks.join(", ")}</dd>
-          <dt className="font-medium">{t["controls.rules"]}</dt>
-          <dd className="m-0 font-mono text-xs break-all">{v.algorithm.rules}</dd>
+        <dl className="m-0 mt-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-body">
+          <dt className="font-semibold">{t["controls.models"]}</dt>
+          <dd className="m-0 font-mono text-callout">{v.algorithm.models.join(", ")}</dd>
+          <dt className="font-semibold">{t["controls.risks"]}</dt>
+          <dd className="m-0 font-mono text-callout">{v.algorithm.risks.join(", ")}</dd>
+          <dt className="font-semibold">{t["controls.rules"]}</dt>
+          <dd className="m-0 font-mono text-callout break-all">{v.algorithm.rules}</dd>
         </dl>
       </details>
     </section>

@@ -63,6 +63,7 @@ twice after a crash and deduplicates on `source` + `id`
 | `urn:open-utility-stack:flex-order:1` | records the order against the offer it orders |
 | `urn:open-utility-stack:flex-settlement:1` | recomputes it and records a verdict |
 | `urn:open-utility-stack:erasure:1` | acts on it ([Data protection](@/privacy.md)) |
+| `urn:open-utility-stack:fahrplan-acceptance:1` | records the TSO's answer to a Fahrplan ([Book](@/book.md#what-came-of-the-fahrplan)) |
 
 The rules, in the order flexpool applies them:
 
@@ -76,10 +77,10 @@ The rules, in the order flexpool applies them:
 3. **Classified.** An event without `dataclassification`, or with a value flexpool does not
    recognise, is refused. So is `dataregulation` without `datacategory`.
 4. **Once.** Events are deduplicated on `source` + `id`. A repeat is answered `duplicate`
-   and changes nothing.
+   and changes nothing; an AS4 receipt after a business answer is answered `unchanged`.
 
-The answer lists what happened to each event (`accepted`, `duplicate` or `refused`, with a
-reason). When every event is refused, the answer is `400`, so a sender can tell a bad
+The answer lists what happened to each event (`accepted`, `duplicate`, `unchanged` or `refused`,
+with a reason). When every event is refused, the answer is `400`, so a sender can tell a bad
 batch from a good one.
 
 ```sh

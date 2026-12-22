@@ -10,6 +10,7 @@ import { amount, euros, percent, price } from "../format/number.ts";
 import { axisLabel, berlinHourSplits, berlinTime, utc } from "../format/time.ts";
 import type { Catalogue } from "../i18n/index.ts";
 import { colour } from "./chart.ts";
+import { Mark } from "./Status.tsx";
 
 /** A quarter is notable when it deviates by more than 1 % of the pool's power or was not fully measured. */
 function notable(p: PoolDeliveryView, u: PoolDeliveryView["units"][number]): boolean {
@@ -39,11 +40,11 @@ export function Lieferung({
   if (!d) return null;
   return (
     <section aria-labelledby="book-delivery" className="flex flex-col gap-3">
-      <h2 id="book-delivery" className="m-0 text-lg font-semibold">
+      <h2 id="book-delivery" className="m-0 text-title2 font-semibold">
         {t["book.delivery"]}
       </h2>
       {d.pools.every((p) => p.completed === 0 && !p.outlook) ? (
-        <p className="m-0 text-sm text-[var(--text-2)]">
+        <p className="m-0 text-body text-[var(--text-2)]">
           {t["book.delivery.begins"](berlinTime(d.begins, loc))}
         </p>
       ) : (
@@ -66,11 +67,9 @@ function Figure({
 }) {
   return (
     <div className="flex min-w-32 flex-col gap-0.5" title={hint}>
-      <span className="text-xs font-semibold tracking-wide text-[var(--text-2)] uppercase">
-        {label}
-      </span>
+      <span className="text-callout font-semibold text-[var(--text-2)]">{label}</span>
       <span
-        className={`text-lg font-semibold tabular-nums ${tone === "bad" ? "text-[var(--p1)]" : ""}`}
+        className={`text-title2 font-semibold tabular-nums ${tone === "bad" ? "text-[var(--p1)]" : ""}`}
       >
         {value}
       </span>
@@ -85,9 +84,9 @@ function PoolDelivery({ t, loc, pool }: { t: Catalogue; loc: string; pool: PoolD
   const afrr = pool.afrr_mwh !== null && pool.afrr_mwh !== undefined;
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-[var(--separator)] bg-[var(--surface)] p-4">
-      <h3 className="m-0 flex flex-wrap items-baseline gap-x-2 text-base font-semibold">
+      <h3 className="m-0 flex flex-wrap items-baseline gap-x-2 text-title3 font-semibold">
         {pool.name}
-        <span className="text-sm font-normal text-[var(--text-2)]">
+        <span className="text-body font-normal text-[var(--text-2)]">
           {t["book.delivery.progress"](pool.completed, pool.of)}
         </span>
       </h3>
@@ -117,12 +116,12 @@ function PoolDelivery({ t, loc, pool }: { t: Catalogue; loc: string; pool: PoolD
           />
         ) : null}
       </div>
-      <p className="m-0 text-xs text-[var(--text-2)]">{t["book.delivery.value.hint"]}</p>
+      <p className="m-0 text-callout text-[var(--text-2)]">{t["book.delivery.value.hint"]}</p>
       <DeliveryChart t={t} loc={loc} pool={pool} />
       {marked.length === 0 ? (
-        <p className="m-0 text-sm">{t["book.delivery.ok"]}</p>
+        <p className="m-0 text-body">{t["book.delivery.ok"]}</p>
       ) : (
-        <details className="text-sm" open={off}>
+        <details className="text-body" open={off}>
           <summary className="cursor-pointer text-[var(--accent)]">
             {t["book.delivery.table"](marked.length)}
           </summary>
@@ -131,24 +130,24 @@ function PoolDelivery({ t, loc, pool }: { t: Catalogue; loc: string; pool: PoolD
               <caption className="sr-only">{`${pool.name}: ${t["book.delivery.table"](marked.length)}`}</caption>
               <thead>
                 <tr className="text-left text-[var(--text-2)]">
-                  <th scope="col" className="px-2 py-1 font-medium">
+                  <th scope="col" className="px-2 py-1 font-semibold">
                     {t["zeit.col.quarter"]}
                   </th>
-                  <th scope="col" className="px-2 py-1 text-right font-medium">
+                  <th scope="col" className="px-2 py-1 text-right font-semibold">
                     {t["book.col.scheduled"]}
                   </th>
-                  <th scope="col" className="px-2 py-1 text-right font-medium">
+                  <th scope="col" className="px-2 py-1 text-right font-semibold">
                     {t["book.col.measured"]}
                   </th>
                   {afrr ? (
-                    <th scope="col" className="px-2 py-1 text-right font-medium">
+                    <th scope="col" className="px-2 py-1 text-right font-semibold">
                       {t["book.col.afrr"]}
                     </th>
                   ) : null}
-                  <th scope="col" className="px-2 py-1 text-right font-medium">
+                  <th scope="col" className="px-2 py-1 text-right font-semibold">
                     {t["book.col.deviation"]}
                   </th>
-                  <th scope="col" className="px-2 py-1 text-right font-medium">
+                  <th scope="col" className="px-2 py-1 text-right font-semibold">
                     {t["book.col.share"]}
                   </th>
                 </tr>
@@ -174,7 +173,7 @@ function PoolDelivery({ t, loc, pool }: { t: Catalogue; loc: string; pool: PoolD
                           : amount(u.afrr_mwh, loc, "MWh", 2)}
                       </td>
                     ) : null}
-                    <td className="px-2 py-0.5 text-right font-medium">
+                    <td className="px-2 py-0.5 text-right font-semibold">
                       {u.deviation_mwh === null || u.deviation_mwh === undefined
                         ? t.none
                         : amount(u.deviation_mwh, loc, "MWh", 2)}
@@ -230,8 +229,8 @@ function DeliveryChart({ t, loc, pool }: { t: Catalogue; loc: string; pool: Pool
           axes: [quiet, { ...axis, label: "MW", size: 56 }],
           series: [
             {},
-            { stroke: colour("--series-1"), width: 1.5, dash: [5, 4], ...step },
-            { stroke: colour("--series-3"), width: 2, ...step },
+            { stroke: colour("--chart-1"), width: 1.5, dash: [5, 4], ...step },
+            { stroke: colour("--chart-3"), width: 2, ...step },
           ],
         },
         [xs, p.units.map((u) => u.scheduled_mw), p.units.map((u) => u.measured_mw ?? null)],
@@ -278,16 +277,16 @@ function DeliveryChart({ t, loc, pool }: { t: Catalogue; loc: string; pool: Pool
     <div className="flex flex-col gap-1">
       <div ref={host} role="img" aria-label={t["book.delivery.chart"](pool.name)} />
       <div ref={devHost} role="img" aria-label={t["book.delivery.dev.chart"](pool.name)} />
-      <ul className="m-0 flex list-none flex-wrap gap-x-4 p-0 text-xs text-[var(--text-2)]">
+      <ul className="m-0 flex list-none flex-wrap gap-x-4 p-0 text-callout text-[var(--text-2)]">
         <li className="flex items-center gap-1.5">
           <span
             aria-hidden
-            className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--series-1)]"
+            className="inline-block h-0 w-4 border-t-2 border-dashed border-[var(--chart-1)]"
           />
           {t["book.legend.schedule"]}
         </li>
         <li className="flex items-center gap-1.5">
-          <span aria-hidden className="inline-block h-0.5 w-4 bg-[var(--series-3)]" />
+          <span aria-hidden className="inline-block h-0.5 w-4 bg-[var(--chart-3)]" />
           {t["book.legend.measured"]}
         </li>
         <li className="flex items-center gap-1.5">
@@ -320,10 +319,8 @@ function Now({
     <div
       className={`flex flex-col gap-2 rounded-lg p-3 ${off ? "bg-[var(--p1-fill)]" : "bg-[var(--fill)]"}`}
     >
-      <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-sm">
-        <span className="text-xs font-semibold tracking-wide text-[var(--text-2)] uppercase">
-          {t["now.heading"]}
-        </span>
+      <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-body">
+        <span className="text-callout font-semibold text-[var(--text-2)]">{t["now.heading"]}</span>
         <span>{t["now.running"](berlinTime(o.unit_start, loc))}:</span>
         <span className={`font-semibold ${off ? "text-[var(--p1)]" : ""}`}>
           {off || Math.abs(o.projected_deviation_mwh) >= 0.05
@@ -333,12 +330,12 @@ function Now({
         {o.unknown_mw > 0 ? <span>· {t["now.unknown"](mw(o.unknown_mw))}</span> : null}
       </p>
       {o.impaired.length > 0 ? (
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm">
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-body">
           {o.impaired.map((i) => (
             <li key={i.asset}>
-              <span aria-hidden>
-                {i.measured_mw === null || i.measured_mw === undefined ? "? " : "✗ "}
-              </span>
+              <Mark
+                icon={i.measured_mw === null || i.measured_mw === undefined ? "unknown" : "warn"}
+              />
               {i.measured_mw === null || i.measured_mw === undefined
                 ? t["now.impaired.silent"](i.asset, mw(i.setpoint_mw))
                 : t["now.impaired.off"](i.asset, mw(i.measured_mw), mw(i.setpoint_mw))}
@@ -348,24 +345,24 @@ function Now({
       ) : null}
       {o.impaired.length > 0 ? (
         <div>
-          <h4 className="m-0 mb-1 text-sm font-semibold">{t["now.proposals"]}</h4>
+          <h4 className="m-0 mb-1 text-body font-semibold">{t["now.proposals"]}</h4>
           {proposals.length === 0 ? (
-            <p className="m-0 text-sm">{t["now.nothing"]}</p>
+            <p className="m-0 text-body">{t["now.nothing"]}</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-sm whitespace-nowrap tabular-nums">
+              <table className="w-full border-collapse text-body whitespace-nowrap tabular-nums">
                 <thead>
                   <tr className="text-left text-[var(--text-2)]">
-                    <th scope="col" className="px-2 py-1 font-medium">
+                    <th scope="col" className="px-2 py-1 font-semibold">
                       {t["zeit.col.quarter"]}
                     </th>
-                    <th scope="col" className="px-2 py-1 text-right font-medium">
+                    <th scope="col" className="px-2 py-1 text-right font-semibold">
                       {t["now.col.expected"]}
                     </th>
-                    <th scope="col" className="px-2 py-1 font-medium">
+                    <th scope="col" className="px-2 py-1 font-semibold">
                       {t["now.col.proposal"]}
                     </th>
-                    <th scope="col" className="px-2 py-1 text-right font-medium">
+                    <th scope="col" className="px-2 py-1 text-right font-semibold">
                       {t["now.col.price"]}
                     </th>
                   </tr>
@@ -375,7 +372,7 @@ function Now({
                     <tr key={u.start} className="border-t border-[var(--separator)]">
                       <td className="px-2 py-0.5">{berlinTime(u.start, loc)}</td>
                       <td className="px-2 py-0.5 text-right">{mw(u.expected_deviation_mw)}</td>
-                      <td className="px-2 py-0.5 font-medium">
+                      <td className="px-2 py-0.5 font-semibold">
                         {u.proposal?.side === "buy"
                           ? t["now.side.buy"](mw(Number(u.proposal.mw)))
                           : t["now.side.sell"](mw(Number(u.proposal?.mw ?? 0)))}
@@ -389,7 +386,7 @@ function Now({
               </table>
             </div>
           )}
-          <p className="m-0 mt-1 text-xs text-[var(--text-2)]">{t["now.proposals.hint"]}</p>
+          <p className="m-0 mt-1 text-callout text-[var(--text-2)]">{t["now.proposals.hint"]}</p>
         </div>
       ) : null}
     </div>

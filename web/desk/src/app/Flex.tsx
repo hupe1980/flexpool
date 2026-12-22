@@ -14,12 +14,14 @@ import type {
   FlexSettlementView,
   Verdict,
 } from "../data/schema.ts";
+import type { IconName } from "../design/Icon.tsx";
 import { amount, euros } from "../format/number.ts";
 import { berlinDateTime, berlinTime, ispStart } from "../format/time.ts";
 import type { Catalogue } from "../i18n/index.ts";
 import { type Lang, locale, useT } from "../i18n/index.ts";
 import { DeliveryList } from "./Deliveries.tsx";
 import { ProblemView } from "./ProblemView.tsx";
+import { Mark } from "./Status.tsx";
 
 type Props = { lang: Lang; clockNow: string | undefined };
 
@@ -117,16 +119,16 @@ export function Flex({ lang, clockNow }: Props) {
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6">
       <div>
         <div className="flex flex-wrap items-baseline gap-x-3">
-          <h1 tabIndex={-1} className="m-0 text-2xl font-semibold tracking-tight">
+          <h1 tabIndex={-1} className="m-0 text-large-title font-semibold">
             {t["flex.heading"]}
           </h1>
           {failed > 0 ? (
-            <a href="#flex-out-h" className="text-sm font-medium text-[var(--p1)]">
+            <a href="#flex-out-h" className="text-body font-semibold text-[var(--p1)]">
               {t["flex.out.failed"](failed)}
             </a>
           ) : null}
         </div>
-        <p className="m-0 mt-1 text-sm text-[var(--text-2)]">{t["flex.lede"]}</p>
+        <p className="m-0 mt-1 text-body text-[var(--text-2)]">{t["flex.lede"]}</p>
       </div>
       {market.problem && !m ? <ProblemView problem={market.problem} /> : null}
       {pending.length > 0 ? <Erasures t={t} pending={pending} /> : null}
@@ -166,10 +168,10 @@ export function Flex({ lang, clockNow }: Props) {
 function Empty({ t }: { t: Catalogue }) {
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-dashed border-[var(--separator)] p-5">
-      <h2 className="m-0 text-lg font-semibold">{t["flex.empty.title"]}</h2>
-      <p className="m-0 text-sm text-[var(--text-2)]">{t["flex.empty.dso"]}</p>
-      <p className="m-0 text-sm text-[var(--text-2)]">{t["flex.empty.sandbox"]}</p>
-      <pre className="m-0 overflow-x-auto rounded-md bg-[var(--fill)] p-3 text-xs">
+      <h2 className="m-0 text-title2 font-semibold">{t["flex.empty.title"]}</h2>
+      <p className="m-0 text-body text-[var(--text-2)]">{t["flex.empty.dso"]}</p>
+      <p className="m-0 text-body text-[var(--text-2)]">{t["flex.empty.sandbox"]}</p>
+      <pre className="m-0 overflow-x-auto rounded-md bg-[var(--fill)] p-3 text-callout">
         {`[dso]\ncongestion_point = "ea1.2026-11.netz-nord.example:cp-hh-nord"\nrequest_at       = "2025-10-01T16:00:00+02:00"\nisps             = [69, 76]\nmin_kw           = -600\nmax_kw           = -200`}
       </pre>
     </section>
@@ -182,11 +184,11 @@ function Erasures({ t, pending }: { t: Catalogue; pending: ErasureView[] }) {
       aria-labelledby="erasures"
       className="flex flex-col gap-2 rounded-xl border border-[var(--p2)] bg-[var(--p2-fill)] p-4"
     >
-      <h2 id="erasures" className="m-0 text-base font-semibold">
+      <h2 id="erasures" className="m-0 text-title3 font-semibold">
         {t["flex.erasure.title"](pending.length)}
       </h2>
-      <p className="m-0 text-sm">{t["flex.erasure.hint"]}</p>
-      <ul className="m-0 flex flex-col gap-1 pl-5 text-sm">
+      <p className="m-0 text-body">{t["flex.erasure.hint"]}</p>
+      <ul className="m-0 flex flex-col gap-1 pl-5 text-body">
         {pending.flatMap((e) =>
           e.actions.map((a) => (
             <li key={`${e.erasure}-${a.asset}`}>
@@ -208,7 +210,13 @@ function Erasures({ t, pending }: { t: Catalogue; pending: ErasureView[] }) {
 type Step = { label: string; state: "done" | "now" | "todo" | "bad" | "warn" };
 
 function Steps({ steps }: { steps: Step[] }) {
-  const mark = { done: "✓", now: "●", todo: "○", bad: "✕", warn: "!" } as const;
+  const mark: Record<Step["state"], IconName | null> = {
+    done: "check",
+    now: "chevron",
+    todo: null,
+    bad: "close",
+    warn: "warn",
+  };
   const tone = {
     done: "text-[var(--done)]",
     now: "text-[var(--accent)] font-semibold",
@@ -217,18 +225,21 @@ function Steps({ steps }: { steps: Step[] }) {
     warn: "text-[var(--p2)] font-semibold",
   } as const;
   return (
-    <ol className="m-0 flex list-none flex-wrap items-center gap-x-1 gap-y-1 p-0 text-sm">
-      {steps.map((s, i) => (
-        <li key={s.label} className={`flex items-center gap-1 ${tone[s.state]}`}>
-          {i > 0 ? (
-            <span aria-hidden className="px-1 text-[var(--text-2)]">
-              →
-            </span>
-          ) : null}
-          <span aria-hidden>{mark[s.state]}</span>
-          {s.label}
-        </li>
-      ))}
+    <ol className="m-0 flex list-none flex-wrap items-center gap-x-1 gap-y-1 p-0 text-body">
+      {steps.map((s, i) => {
+        const icon = mark[s.state];
+        return (
+          <li key={s.label} className={`flex items-center gap-1 ${tone[s.state]}`}>
+            {i > 0 ? (
+              <span aria-hidden className="px-1 text-[var(--text-2)]">
+                →
+              </span>
+            ) : null}
+            {icon ? <Mark icon={icon} /> : null}
+            {s.label}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -307,21 +318,21 @@ function RequestCard({
       className={`flex flex-col gap-3 rounded-xl border border-[var(--separator)] bg-[var(--surface)] p-4 ${req.status === "superseded" ? "opacity-60" : ""}`}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={`req-${req.message_id}`} className="m-0 text-lg font-semibold">
+        <h2 id={`req-${req.message_id}`} className="m-0 text-title2 font-semibold">
           {t["flex.request.title"](req.date, window)}
         </h2>
-        <span className="rounded-md bg-[var(--fill)] px-2 py-0.5 text-xs">{status}</span>
+        <span className="rounded-md bg-[var(--fill)] px-2 py-0.5 text-callout">{status}</span>
       </div>
-      <p className="m-0 flex flex-wrap gap-x-3 text-sm text-[var(--text-2)]">
+      <p className="m-0 flex flex-wrap gap-x-3 text-body text-[var(--text-2)]">
         <span>{t["flex.request.from"](req.sender)}</span>
-        <span className="font-mono text-xs">{req.congestion_point}</span>
+        <span className="font-mono text-callout">{req.congestion_point}</span>
         <span>{t["flex.request.revision"](req.revision)}</span>
         <span>{t["flex.request.expires"](berlinDateTime(req.expiration, loc))}</span>
       </p>
       <Steps steps={steps} />
 
       {!offer && req.no_offer ? (
-        <p className="m-0 rounded-md bg-[var(--fill)] p-3 text-sm">
+        <p className="m-0 rounded-md bg-[var(--fill)] p-3 text-body">
           {t["flex.nooffer"](req.no_offer)}
         </p>
       ) : null}
@@ -350,11 +361,11 @@ function RequestCard({
             />
           </dl>
           <BandChart t={t} loc={loc} date={req.date} rows={rows} disputed={disputedIsp} />
-          <p className="m-0 text-sm text-[var(--text-2)]">
+          <p className="m-0 text-body text-[var(--text-2)]">
             {t["flex.offer.split"](offer.split.length)}
           </p>
           {offer.status === "sent" ? (
-            <p className="m-0 text-sm">
+            <p className="m-0 text-body">
               {t["flex.offer.sent"](
                 offer.sent_by ?? "",
                 offer.sent_at ? berlinDateTime(offer.sent_at, loc) : "",
@@ -367,9 +378,9 @@ function RequestCard({
               ) : null}
             </p>
           ) : offer.status === "withdrawn" ? (
-            <p className="m-0 text-sm text-[var(--text-2)]">{t["flex.offer.withdrawn"]}</p>
+            <p className="m-0 text-body text-[var(--text-2)]">{t["flex.offer.withdrawn"]}</p>
           ) : draftOpen && !offer.market_configured ? (
-            <p role="note" className="m-0 rounded-lg bg-[var(--p2-fill)] px-3 py-2 text-sm">
+            <p role="note" className="m-0 rounded-lg bg-[var(--p2-fill)] px-3 py-2 text-body">
               {t["flex.send.nomarket"](offer.recipient)}
             </p>
           ) : draftOpen ? (
@@ -377,19 +388,19 @@ function RequestCard({
               <button
                 type="button"
                 onClick={() => onSend(offer)}
-                className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-semibold text-[var(--text-on-accent)]"
+                className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-body font-semibold text-[var(--text-on-accent)]"
               >
                 {t["flex.send"]}
               </button>
             </div>
           ) : (
-            <p className="m-0 text-sm text-[var(--text-2)]">{t["flex.offer.unsendable"]}</p>
+            <p className="m-0 text-body text-[var(--text-2)]">{t["flex.offer.unsendable"]}</p>
           )}
         </div>
       ) : null}
 
       {order ? (
-        <p className="m-0 text-sm">
+        <p className="m-0 text-body">
           {t["flex.order"](
             order.client_reference,
             order.activation_factor,
@@ -405,9 +416,9 @@ function RequestCard({
 function Figure({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="flex flex-col">
-      <dt className="text-xs uppercase tracking-wide text-[var(--text-2)]">{label}</dt>
-      <dd className="m-0 text-xl font-semibold tabular-nums">{value}</dd>
-      {note ? <dd className="m-0 text-xs text-[var(--text-2)]">{note}</dd> : null}
+      <dt className="text-callout text-[var(--text-2)]">{label}</dt>
+      <dd className="m-0 text-title1 font-semibold tabular-nums">{value}</dd>
+      {note ? <dd className="m-0 text-callout text-[var(--text-2)]">{note}</dd> : null}
     </div>
   );
 }
@@ -425,14 +436,19 @@ function VerdictView({
 }) {
   if (verdict.verdict === "agreed")
     return (
-      <p className="m-0 rounded-md bg-[var(--done-fill)] p-3 text-sm text-[var(--done)]">
+      <p className="m-0 rounded-md bg-[var(--done-fill)] p-3 text-body text-[var(--done)]">
+        <Mark tone="done" />
         <strong>{t["flex.verdict.agreed"]}</strong>{" "}
-        <span className="font-mono text-xs">{verdict.digest.slice(0, 19)}…</span>
+        <span className="font-mono text-callout">{verdict.digest.slice(0, 19)}…</span>
       </p>
     );
   if (verdict.verdict === "disputed")
     return (
-      <div role="alert" className="m-0 rounded-md bg-[var(--p1-fill)] p-3 text-sm text-[var(--p1)]">
+      <div
+        role="alert"
+        className="m-0 rounded-md bg-[var(--p1-fill)] p-3 text-body text-[var(--p1)]"
+      >
+        <Mark tone="critical" />
         <strong>
           {verdict.isp
             ? t["flex.verdict.disputed.at"](
@@ -446,7 +462,7 @@ function VerdictView({
       </div>
     );
   return (
-    <p className="m-0 rounded-md bg-[var(--p2-fill)] p-3 text-sm">
+    <p className="m-0 rounded-md bg-[var(--p2-fill)] p-3 text-body">
       <strong className="text-[var(--p2)]">{t["flex.verdict.held"]}</strong> {verdict.reason}
     </p>
   );
@@ -493,7 +509,7 @@ function BandChart({
             x={pad.l - 6}
             y={y(v) + 4}
             textAnchor="end"
-            fontSize="11"
+            className="text-caption"
             fill="var(--text-2)"
           >
             {(v / 1_000_000).toLocaleString(loc, { maximumFractionDigits: 2 })}
@@ -514,7 +530,7 @@ function BandChart({
                 x={x(i) + step / 2}
                 y={H - 6}
                 textAnchor="middle"
-                fontSize="11"
+                className="text-caption"
                 fill="var(--text-2)"
               >
                 {berlinTime(ispStart(date, r.isp), loc)}
@@ -531,7 +547,7 @@ function BandChart({
             .join(" ")}
         />
       </svg>
-      <figcaption className="flex flex-wrap gap-x-4 text-xs text-[var(--text-2)]">
+      <figcaption className="flex flex-wrap gap-x-4 text-callout text-[var(--text-2)]">
         <span>
           <span
             aria-hidden
@@ -547,9 +563,9 @@ function BandChart({
           {t["flex.chart.offer"]}
         </span>
       </figcaption>
-      <details className="mt-1 text-sm">
+      <details className="mt-1 text-body">
         <summary className="cursor-pointer text-[var(--accent)]">{t["flex.chart.table"]}</summary>
-        <table className="mt-2 w-full text-left text-sm tabular-nums">
+        <table className="mt-2 w-full text-left text-body tabular-nums">
           <thead>
             <tr className="text-[var(--text-2)]">
               <th className="font-normal">{t["flex.col.isp"]}</th>
@@ -610,15 +626,15 @@ function SendDialog({
       ref={ref}
       onClose={onClose}
       aria-labelledby="send-title"
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-[var(--separator)] bg-[var(--surface-raised)] p-5 text-[var(--text)] shadow-[var(--shadow-popover)] backdrop:bg-black/30"
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-[var(--separator)] bg-[var(--surface-raised)] p-5 text-[var(--text)] shadow-[var(--shadow-popover)] backdrop:bg-[var(--scrim)]"
     >
-      <h2 id="send-title" className="m-0 mb-1 text-base font-semibold">
+      <h2 id="send-title" className="m-0 mb-1 text-title3 font-semibold">
         {t["flex.send.title"]}
       </h2>
-      <p className="m-0 mb-3 text-sm text-[var(--text-2)]">
+      <p className="m-0 mb-3 text-body text-[var(--text-2)]">
         {t["flex.send.commit"](doc.market.recipient)}
       </p>
-      <ul className="m-0 mb-3 flex flex-col gap-1 pl-5 text-sm">
+      <ul className="m-0 mb-3 flex flex-col gap-1 pl-5 text-body">
         {spans.map((s) => (
           <li key={s.start}>
             {t["flex.send.span"](
@@ -632,7 +648,7 @@ function SendDialog({
         <li>{t["flex.send.price"](euros(Number(option?.price.value ?? 0), loc))}</li>
       </ul>
       {problem ? (
-        <p role="alert" className="m-0 mb-3 text-sm text-[var(--p1)]">
+        <p role="alert" className="m-0 mb-3 text-body text-[var(--p1)]">
           {t["book.failed"](problem.detail ?? problem.title)}
         </p>
       ) : null}
@@ -640,7 +656,7 @@ function SendDialog({
         <button
           type="button"
           onClick={() => ref.current?.close()}
-          className="rounded-lg bg-[var(--fill-strong)] px-3 py-1 text-sm"
+          className="rounded-lg bg-[var(--fill-strong)] px-3 py-1 text-body"
         >
           {t["book.cancel"]}
         </button>
@@ -657,7 +673,7 @@ function SendDialog({
               else setProblem(r.problem);
             });
           }}
-          className="rounded-lg bg-[var(--accent)] px-3 py-1 text-sm font-semibold text-[var(--text-on-accent)] disabled:opacity-60"
+          className="rounded-lg bg-[var(--accent)] px-3 py-1 text-body font-semibold text-[var(--text-on-accent)] disabled:opacity-60"
         >
           {t["flex.send.confirm"]}
         </button>
@@ -687,10 +703,10 @@ function Outbox({
   };
   return (
     <section aria-labelledby="flex-out-h" className="flex flex-col gap-2">
-      <h2 id="flex-out-h" className="m-0 text-lg font-semibold">
+      <h2 id="flex-out-h" className="m-0 text-title2 font-semibold">
         {t["flex.out"]}
       </h2>
-      <p className="m-0 max-w-3xl text-sm text-[var(--text-2)]">{t["flex.out.lede"]}</p>
+      <p className="m-0 max-w-3xl text-body text-[var(--text-2)]">{t["flex.out.lede"]}</p>
       <DeliveryList
         t={t}
         loc={loc}

@@ -81,7 +81,7 @@ nothing reaches a market until a person releases it. In German and English, ligh
 | 🔮 | **Forecast** | Nine day-ahead price deciles per quarter hour, your own model beside the built-in ones, scored by error and by the bids each would have made ([results on real prices](https://hupe1980.github.io/flexpool/forecast/#on-real-prices)) |
 | 🧮 | **Plan** | Scenarios and a storage optimiser with a risk knob: a schedule, water values and protective orders per battery pool, planned only as far as every battery can follow |
 | 🔥 | **Heat** | A CHP or a heat pump with its tank and peak boiler planned on the day's prices, the cost with and without the tank side by side, and demand met in every interval ([docs](https://hupe1980.github.io/flexpool/heat/)) |
-| 📒 | **Book** | Pre-trade checks, a release a person makes, a kill switch, positions and the Fahrplan nomination for mako |
+| 📒 | **Book** | Pre-trade checks, a release a person makes, a kill switch, positions, the Fahrplan nomination for mako and the TSO's answer to it |
 | 🔋 | **Balancing reserve** | FCR and aFRR capacity bids chosen in the same storage model as the energy, priced from their opportunity cost, secured N-1, released by a person and kept free in every later plan |
 | 🎯 | **Prequalification** | The TSO's operating test for FCR and aFRR rehearsed on the sandbox and judged by the PQ conditions; evidence per technical unit recomputed from the journal; the portfolio against the KRITIS thresholds |
 | 🔁 | **Intraday auctions** | IDA1, IDA2 and IDA3: after each result the plan re-solved against it, per pool only the change worth trading, released by a person and recomputable, with what each auction [earned against what it promised](https://hupe1980.github.io/flexpool/book/#expected-and-earned) |

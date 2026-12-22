@@ -70,7 +70,11 @@ dieser Prognose plant.
 `ridge` hat den kleinsten Fehler, `ensemble` ergibt die besten Gebote: in jeder Zone bessere als
 `blend` (Diebold-Mariano, p < 0,001). Die Konstanten von `ridge` wurden an früheren Tagen gewählt;
 frühe Tests anderer Modellformen zeigten allerdings DE-LU-Ergebnisse aus diesem Zeitraum. Modelle mit
-Wetterdaten sind noch besser: Reiche eines ein.
+Wetterdaten sind noch besser.
+
+`ridge-weather` ergänzt `ridge` um die Last-, Wind- und Solarprognosen des Liefertags, jeweils als
+Abweichung vom eigenen 28-Tage-Profil: `flexpool forecast day prices.csv --model ridge-weather` liest
+sie aus den Spalten `load_mw,wind_ms,solar_wm2`, den Prognosetag mit leerem Preis.
 
 Preise: [Energy-Charts](https://www.energy-charts.info) (Fraunhofer ISE),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); flexpool liefert sie nicht mit. Auf eigenen
@@ -166,5 +170,5 @@ Die eingebauten Modelle lernen allein aus Preisen. In der Sandbox erzeugt der sy
 Tage vor dem abgespielten Tag (`history_days`, bis 60); eine Preisdatei bringt ihre eigenen früheren
 Tage mit, und `ridge` liest die letzten 28 und braucht davon mindestens 11, darunter gestern und denselben
 Wochentag der Vorwoche. Fehlen einem Modell die nötigen Tage, hat es *keine Prognose*, und der
-Desk sagt das. Externe Prognosen liegen im Speicher; ein Neustart vergisst sie. Wetterdaten kommen über
-ein eingereichtes Modell herein.
+Desk sagt das. Externe Prognosen liegen im Speicher; ein Neustart vergisst sie. Im Daemon kommen Wetterdaten über
+ein eingereichtes Modell herein; `ridge-weather` läuft im CLI.

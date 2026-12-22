@@ -1,4 +1,5 @@
 // Fixtures mode (`npm run dev:fixtures`): recorded daemon responses, no backend needed.
+import acceptance from "../../fixtures/acceptance.json";
 import advanced from "../../fixtures/advanced.json";
 import alarms from "../../fixtures/alarms.json";
 import assetDetail from "../../fixtures/asset.json";
@@ -65,6 +66,7 @@ const recorded: Record<string, unknown> = {
   "/api/v1/book/halt": halt,
   "/api/v1/book/controls": controls,
   "/api/v1/book/day-ahead/delivery": delivery,
+  "/api/v1/book/day-ahead/acceptance": acceptance,
   "/api/v1/book/day-ahead/replay": replay,
   "/api/v1/plan/day-ahead/why": why,
   "/api/v1/plan/day-ahead/what-if": whatIf,

@@ -56,7 +56,7 @@ export function Sparkline({ quarters, dayStart, dayEnd, day, now, loc }: Props) 
             width={0.8}
             y={up ? zero - h : zero}
             height={Math.max(h, 0.3)}
-            fill={up ? "var(--series-1)" : "var(--series-2)"}
+            fill={up ? "var(--chart-1)" : "var(--chart-2)"}
             opacity={0.35 + 0.65 * coverage(q.start, q.good_share, now)}
           />
         );

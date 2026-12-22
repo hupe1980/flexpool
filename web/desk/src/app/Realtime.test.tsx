@@ -57,7 +57,7 @@ describe("a reserve group", () => {
   it("marks every mode with an icon, not colour alone", () => {
     for (const m of ["following", "setpoint-lost", "manual", "no-plan", "off"]) {
       const { container } = render(<ModeChip t={en} mode={m} />);
-      expect(container.querySelector("[aria-hidden]")?.textContent).toBeTruthy();
+      expect(container.querySelector("svg[aria-hidden]")).toBeTruthy();
       cleanup();
     }
   });

@@ -14,6 +14,7 @@ import { amount, euros } from "../format/number.ts";
 import { berlinTime } from "../format/time.ts";
 import type { Catalogue } from "../i18n/index.ts";
 import { CheckList } from "./Checks.tsx";
+import { Mark } from "./Status.tsx";
 
 const PRODUCTS = ["fcr", "afrr-pos", "afrr-neg"] as const;
 const PRODUCT_NAME = { fcr: "FCR", "afrr-pos": "aFRR⁺", "afrr-neg": "aFRR⁻" } as const;
@@ -24,7 +25,7 @@ const families = (f: string[]) => f.map((x) => FAMILY_NAME[x] ?? x).join(", ");
 function Chip({ name, at, open, loc, t }: GateProps) {
   return (
     <span
-      className={`rounded-md px-2 py-0.5 text-sm font-medium ${open ? "bg-[var(--info-fill)] text-[var(--text)]" : "bg-[var(--fill)] text-[var(--text-2)]"}`}
+      className={`rounded-md px-2 py-0.5 text-body font-semibold ${open ? "bg-[var(--info-fill)] text-[var(--text)]" : "bg-[var(--fill)] text-[var(--text-2)]"}`}
     >
       {open ? t["bal.gate.open"](name, berlinTime(at, loc)) : t["bal.gate.closed"](name)}
     </span>
@@ -41,18 +42,18 @@ function Cell({ bid, t, loc }: { bid: BidView | undefined; t: Catalogue; loc: st
     <td
       className={`px-2 py-1.5 text-right align-top ${bid.withdrawn ? "text-[var(--text-2)] line-through" : a && !a.awarded ? "text-[var(--text-2)]" : ""}`}
     >
-      <span className="block font-medium">{amount(bid.mw, loc, "MW", 0)}</span>
+      <span className="block font-semibold">{amount(bid.mw, loc, "MW", 0)}</span>
       <span className="block">{amount(price, loc, "€/MW", 2)}</span>
-      <span className="block text-xs text-[var(--text-2)]">
+      <span className="block text-callout text-[var(--text-2)]">
         {a ? (
           a.awarded ? (
             <span className="text-[var(--done)]">
-              <span aria-hidden>✓ </span>
+              <Mark tone="done" />
               {t["bal.won"](euros(a.revenue_eur, loc))}
             </span>
           ) : (
             <span>
-              <span aria-hidden>✗ </span>
+              <Mark tone="critical" />
               {t["bal.lost"](amount(a.clearing, loc, "€", 2))}
             </span>
           )
@@ -61,7 +62,7 @@ function Cell({ bid, t, loc }: { bid: BidView | undefined; t: Catalogue; loc: st
         )}
       </span>
       {bid.energy_price ? (
-        <span className="block text-xs text-[var(--text-2)]">
+        <span className="block text-callout text-[var(--text-2)]">
           {t["bal.energy"](amount(Number(bid.energy_price), loc, "€/MWh", 2))}
         </span>
       ) : null}
@@ -89,7 +90,7 @@ function Gauge({
   const up = mw("fcr") + mw("afrr-pos");
   const down = mw("fcr") + mw("afrr-neg");
   const bar = (v: number, arrow: string) => (
-    <span className="flex items-center gap-1 text-[10px] leading-none">
+    <span className="flex items-center gap-1 text-caption leading-none">
       {arrow}
       <span className="block h-1 w-full overflow-hidden rounded-full bg-[var(--fill)]">
         <span
@@ -125,9 +126,11 @@ function Gauge({
 
 function PoolGrid({ p, t, loc }: { p: BalancingPoolView; t: Catalogue; loc: string }) {
   return (
-    <div className="relative overflow-x-auto">
-      <table className="w-full border-collapse text-sm whitespace-nowrap tabular-nums">
-        <caption className="pb-1 text-left text-sm">
+    // A table wider than the window scrolls in its own box, which the keyboard can reach too.
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus (WCAG 2.1.1)
+    <section className="relative overflow-x-auto" aria-label={p.name} tabIndex={0}>
+      <table className="w-full border-collapse text-body whitespace-nowrap tabular-nums">
+        <caption className="pb-1 text-left text-body">
           <span className="font-semibold">{p.name}</span>{" "}
           <span className="text-[var(--text-2)]">
             {t["bal.group"](
@@ -139,14 +142,14 @@ function PoolGrid({ p, t, loc }: { p: BalancingPoolView; t: Catalogue; loc: stri
         </caption>
         <thead>
           <tr className="text-[var(--text-2)]">
-            <th scope="col" className="py-1 pr-2 text-left font-medium">
+            <th scope="col" className="py-1 pr-2 text-left font-semibold">
               <span className="sr-only">{t["bal.col.product"]}</span>
             </th>
             {p.blocks.map((b) => (
               <th
                 key={b.start}
                 scope="col"
-                className="px-2 py-1 text-right align-bottom font-medium"
+                className="px-2 py-1 text-right align-bottom font-semibold"
               >
                 {berlinTime(b.start, loc)}–{berlinTime(b.end, loc)}
                 <Gauge bids={b.bids} limit={p.direction_mw} t={t} loc={loc} />
@@ -157,7 +160,7 @@ function PoolGrid({ p, t, loc }: { p: BalancingPoolView; t: Catalogue; loc: stri
         <tbody>
           {PRODUCTS.map((k) => (
             <tr key={k} className="border-t border-[var(--separator)]">
-              <th scope="row" className="py-1.5 pr-2 text-left align-top font-medium">
+              <th scope="row" className="py-1.5 pr-2 text-left align-top font-semibold">
                 {PRODUCT_NAME[k]}
               </th>
               {p.blocks.map((b) => (
@@ -167,7 +170,7 @@ function PoolGrid({ p, t, loc }: { p: BalancingPoolView; t: Catalogue; loc: stri
           ))}
         </tbody>
       </table>
-    </div>
+    </section>
   );
 }
 
@@ -198,20 +201,20 @@ function Replay({ t, day, digest }: { t: Catalogue; day: string; digest: string 
             } else setProblem(r.problem);
           });
         }}
-        className="rounded-md border border-[var(--separator)] bg-[var(--surface)] px-2 py-0.5 text-sm"
+        className="rounded-md border border-[var(--separator)] bg-[var(--surface)] px-2 py-0.5 text-body"
       >
         {t["replay.button"]}
       </button>
-      <span role="status" className="text-sm">
+      <span role="status" className="text-body">
         {verdict ? (
           verdict.identical ? (
-            <span className="font-medium text-[var(--done)]">
-              <span aria-hidden>✓ </span>
+            <span className="font-semibold text-[var(--done)]">
+              <Mark tone="done" />
               {t["replay.ok"](verdict.seq)}
             </span>
           ) : (
-            <span className="font-medium text-[var(--p1)]">
-              <span aria-hidden>✗ </span>
+            <span className="font-semibold text-[var(--p1)]">
+              <Mark tone="critical" />
               {t["replay.diff"]} {verdict.difference ?? t["replay.diff.orders"]}
             </span>
           )
@@ -266,7 +269,7 @@ export function Balancing({
       className="flex flex-col gap-3 rounded-xl border border-[var(--separator)] bg-[var(--surface)] p-4"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="book-balancing" className="m-0 text-lg font-semibold">
+        <h2 id="book-balancing" className="m-0 text-title2 font-semibold">
           {t["bal.heading"]}
         </h2>
         <div className="flex flex-wrap gap-2">
@@ -275,11 +278,11 @@ export function Balancing({
         </div>
       </div>
       {bal.state === "unavailable" ? (
-        <p className="m-0 text-sm text-[var(--text-2)]">{bal.reason}</p>
+        <p className="m-0 text-body text-[var(--text-2)]">{bal.reason}</p>
       ) : (
         <>
           <Fold folded={bal.state === "closed"} summary={t["bal.blocks"]}>
-            <p className="m-0 text-sm text-[var(--text-2)]">
+            <p className="m-0 text-body text-[var(--text-2)]">
               {t["bal.plan"](bal.issued_at ? berlinTime(bal.issued_at, loc) : "—")}
             </p>
             {bal.pools.map((p) => (
@@ -287,7 +290,7 @@ export function Balancing({
             ))}
           </Fold>
           {bal.skipped.length > 0 ? (
-            <ul className="m-0 list-none p-0 text-sm text-[var(--text-2)]">
+            <ul className="m-0 list-none p-0 text-body text-[var(--text-2)]">
               {bal.skipped.map((s) => (
                 <li key={s.pool}>
                   {t["bal.skipped"](
@@ -298,12 +301,12 @@ export function Balancing({
               ))}
             </ul>
           ) : null}
-          <p className="m-0 text-sm">
-            <span className="font-medium">{t["bal.expected"](euros(bal.expected_eur, loc))}</span>
+          <p className="m-0 text-body">
+            <span className="font-semibold">{t["bal.expected"](euros(bal.expected_eur, loc))}</span>
             {bal.awarded_eur !== null && bal.awarded_eur !== undefined ? (
               <>
                 {" · "}
-                <span className="font-medium text-[var(--done)]">
+                <span className="font-semibold text-[var(--done)]">
                   {t["bal.awarded"](euros(bal.awarded_eur, loc))}
                 </span>
               </>
@@ -321,22 +324,22 @@ export function Balancing({
         </>
       )}
       {r ? (
-        <div className="rounded-lg bg-[var(--fill)] p-3 text-sm">
-          <p className="m-0 font-medium">
+        <div className="rounded-lg bg-[var(--fill)] p-3 text-body">
+          <p className="m-0 font-semibold">
             {t["bal.released"](r.by, berlinTime(r.at, loc), families(r.families))}
           </p>
-          <p className="m-0 mt-1 font-mono text-xs break-all text-[var(--text-2)]">
+          <p className="m-0 mt-1 font-mono text-callout break-all text-[var(--text-2)]">
             {t["book.digest"]} {r.digest}
           </p>
           <Replay t={t} day={day} digest={r.digest} />
           {r.withdrawn.map((w) => (
-            <p key={w.family} className="m-0 mt-1 font-medium text-[var(--p1)]">
+            <p key={w.family} className="m-0 mt-1 font-semibold text-[var(--p1)]">
               {t["bal.withdrawn"](families([w.family]), w.by, berlinTime(w.at, loc))}
             </p>
           ))}
         </div>
       ) : bal.state !== "unavailable" ? (
-        <p className="m-0 text-sm font-medium">{t["bal.none"]}</p>
+        <p className="m-0 text-body font-semibold">{t["bal.none"]}</p>
       ) : null}
       {canAct && bal.pools.length > 0 ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -346,17 +349,17 @@ export function Balancing({
             aria-busy={busy}
             aria-describedby="bal-release-hint"
             onClick={() => void release()}
-            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--text-on-accent)] disabled:opacity-40"
+            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-body font-semibold text-[var(--text-on-accent)] disabled:opacity-40"
           >
             {t["bal.release"](families(open))}
           </button>
-          <span id="bal-release-hint" className="max-w-xl text-xs text-[var(--text-2)]">
+          <span id="bal-release-hint" className="max-w-xl text-callout text-[var(--text-2)]">
             {t["bal.release.hint"]}
           </span>
         </div>
       ) : null}
       {problem ? (
-        <p role="alert" className="m-0 text-sm text-[var(--p1)]">
+        <p role="alert" className="m-0 text-body text-[var(--p1)]">
           {t["book.failed"](problem.detail ?? problem.title)}
         </p>
       ) : null}
@@ -378,7 +381,7 @@ function Fold({
   if (!folded) return <>{children}</>;
   return (
     <details className="group">
-      <summary className="cursor-pointer text-sm font-medium text-[var(--accent)]">
+      <summary className="cursor-pointer text-body font-semibold text-[var(--accent)]">
         {summary}
       </summary>
       <div className="mt-2 flex flex-col gap-3">{children}</div>
